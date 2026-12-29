@@ -1077,7 +1077,11 @@ Owner, 28 Dec: option A for gate 10; 8280fcc5 approved exactly; option 1; "re-ru
   CAPS_PINNED 180 → 360). The gate now prints `DIAG MR2A-TIME` lines (step id + seconds only), which run-quiet shows
   for a failed or timed-out gate. Commit c0ab0885: offline 279/279; pushed 20:22Z; push CI 52378189613 green;
   deploy 52381458850 green. Production c0ab088 is healthy.
-- **The 28 Dec 21:00Z nightly never ran: GitHub dropped it.**
+- **Correction, 29 Dec 04:40Z: the 28 Dec 21:00Z nightly was late, not dropped.** It ran as run 52440052900 at
+  03:19:42Z (6 h 20 min late), on c0ab0885. It skipped its live gates by design (NIGHTLY-SKIP, after dispatch 52433021620)
+  and ended green. account-erase was also 6 h 23 min late; payments-reconcile and payments-emails really did lose slots.
+  The check below, made at 01:58Z, stands as written.
+- **The 28 Dec 21:00Z nightly had not run by 01:58Z** (first read as "GitHub dropped it").
   - ci-gates.yml's `on:` block is identical to b9037390, the commit of the last nightly that ran (52194891757).
   - The nightly skip (OPS-LEAN-1 B1 / NIGHTLY-AS-DISPATCH) is a step inside a run, so a skipped nightly still shows as
     a run. There was none.

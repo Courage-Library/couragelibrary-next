@@ -4,13 +4,16 @@ Each item has an owner condition. It is not started until the architect schedule
 
 ## SCHEDULE-WATCH (owner priority, 2026-12-29 — before payments go-live): alert when a scheduled workflow does not run (OPEN)
 
-GitHub dropped all four scheduled workflows on 28 Dec 2026, with no error anywhere:
-- **ci-gates nightly** (`0 21 * * *`): no run for the 28 Dec 21:00Z slot. The `on:` block is identical to b9037390,
-  the commit of the last nightly that ran (52194891757). The nightly skip is a step inside a run, so a skip would still
-  show as a run.
-- **account-erase** (`30 21 * * *`): no run since 28 Dec 01:27Z.
-- **payments-reconcile** (`*/15 * * * *`): 0 runs from 14:52Z to 00:06Z.
-- **payments-emails** (`7 * * * *`): 0 runs from 18:53Z to 02:18Z.
+On 28/29 Dec 2026 GitHub delayed or dropped all four scheduled workflows, with no error anywhere.
+
+Correction, 29 Dec 04:40Z: the daily ones were late, not dropped, as first reported.
+- **ci-gates nightly** (`0 21 * * *`): the 28 Dec 21:00Z slot ran as run 52440052900, created 03:19:42Z (6 h 20 min
+  late). It then skipped its live gates by design (NIGHTLY-SKIP: c0ab0885 had passed dispatch 52433021620 1.1 h earlier).
+  The `on:` block is unchanged since b9037390.
+- **account-erase** (`30 21 * * *`): the slot ran at 03:53:04Z (6 h 23 min late).
+- **payments-reconcile** (`*/15 * * * *`): no run between 14:52Z and 00:06Z (about 37 slots). GitHub never catches up
+  on a frequent cron's missed slots.
+- **payments-emails** (`7 * * * *`): no run between 18:53Z and 02:18Z (7 slots).
 
 GitHub's normal delays are already large: the ci-gates nightly has started 3–12 h after 21:00Z. Fix: a watcher that
 alerts the owner when any of the four has no run within its expected window. The window is per workflow, from its
