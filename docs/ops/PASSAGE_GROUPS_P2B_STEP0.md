@@ -1,6 +1,6 @@
 # PASSAGE-GROUPS P2b — Step 0 (read-only report)
 
-**Status: OPEN, 29 Dec 2026. Waiting for the owner's answers (§9). Nothing is built.**
+**Status: ANSWERED, 29 Dec 2026 (§10). The K-14 fix + stopgap go first as their own small release; the P2b build waits for the "P2b · Practice" mockup approval and a DB turn.**
 - Read on origin/main a107d560. That main includes P2a (192, released 28 Dec, dispatch 52294697159 green) and MOCK-RULES 2a
   (193, live).
 - Branch `docs/passage-groups-p2b-step0` in `C:\cl-passage-groups`. Only this file is new.
@@ -278,3 +278,26 @@ It has **no practice-session screen with a passage**. Proposed before the build,
 7. **Language toggle:** none on set questions in P2b (recommended)?
 8. **Memory Lock / drill:** one question + its passage folded, no other set questions pulled in (recommended)?
 9. **Mockup:** I add the "P2b · Practice" tab (§7) for your OK before the build?
+
+## 10. Owner answers (29 Dec 2026)
+
+1. **K-14 fix:** approved (#175). QBKEY1 K-14 accepts the same rule as the 192 mock guard (servable, or a member of a
+   whole, published, current set), with a negative control. Nothing else in that gate. Its own small release ahead of P2b
+   (before DAILY-STUDY-PLAN if that has not pushed yet).
+2. **Stopgap:** yes, in the same release. Set questions are left out of Memory Lock due counts and sessions, and the
+   vault shows no "Drill" for them (the passage stays readable). Tests with negative controls.
+3. **Servable:** keep `fn_qf_version_is_servable` unchanged; widen only the 4 functions (§3.2).
+4. **Topic of a set in practice (one line):** a set is offered in topic T when **any** of its questions is in T, and then
+   the whole set is served in passage order (members of other topics included).
+5. **Diagnostic:** no sets.
+6. **Chooser:** no "Start set" button; sets mix into the 5/10/20 topic sessions.
+7. **Language toggle:** none on set questions until P3.
+8. **Memory Lock / drill:** one question with its passage folded; no other set questions pulled in.
+9. **Mockup:** the architect adds the "P2b · Practice" tab.
+
+**Order:** the P2b build waits for that mockup approval and a DB turn for its migration.
+
+**Read-only counts (29 Dec 2026 05:41Z, CI idle, SAFE-NET, one read-only transaction, counts only):** 0 mocks hold a set
+question (the database holds 0 mocks in total and 8 templates); 0 attempt answers on set questions; 0 vault / Memory Lock
+rows on set questions (0 students; the vault holds 3 rows in total). The live bank holds 24 passages and 117 set question
+versions. So K-14 is not red today; it would go red with the first mock built with a set.
