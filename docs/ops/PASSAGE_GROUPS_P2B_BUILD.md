@@ -254,3 +254,16 @@ Owner rule: root CSS over 41,472 B → STOP. No cap raised, no DB action.
   PAY1-B3, PAY1-REVOKE all pass, FLAGS-LIVE 4/4, QBKEY1 14/14, SECDEF-RATCHET 8/8.
 - Offline **281/281** (14:28Z). Rollback ready: docs/database/rollback/194_rollback.sql (proven on the throwaway DB, L-1b).
 - STOP for the owner's "release" (push + deploy + ONE live dispatch, before the 21:00Z nightly).
+
+### 8.2 RELEASED + dispatch 52556731600 RED (one gate, lane miss)
+
+- Owner "release": offline 281/281 on bffc6d97 → ff push 2071c432..bffc6d97 15:18Z; push run 52550664337 green;
+  cloudflare-deploy 52554750326 green; prod /api/health bffc6d9; anonymous smoke: / /practice /mock-tests 200,
+  /memory-lock /mistakes 307 → sign-in, /dev/practice-set-fixture 404.
+- ONE live dispatch 52556731600 (live, admin_mfa=true), 15:50–16:56Z: **red on one job** — live-gates (dbtail):
+  EXAM-INTAKE-E2-LIVE **L-0a** (class "other"). Every other job green: security (27), db (45), dbfree, pages, journeys,
+  serial, server-checks, offline; P2B-LIVE, P2A-LIVE, P1-LIVE passed inside dbtail.
+- Cause: L-0a allows only listed migrations after 154; 194 was not added (P2a added 192 in the same place). Deterministic,
+  not a flake; no app or database fault. The local `--pre`/post-apply list did not include this gate (it names no function).
+- Fix (local, unpushed): 194 added to the L-0a list. EXAM-INTAKE-E2-LIVE locally after CI-DB-WAIT (16:57Z): 18/18.
+- `gh run rerun --failed` would rerun bffc6d97's code and fail again; the fix needs a push (owner "release").
