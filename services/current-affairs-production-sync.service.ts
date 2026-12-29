@@ -367,6 +367,7 @@ export class CurrentAffairsProductionSyncService {
         taxonomyNodeMap: options.taxonomyNodeMap,
         examIdMap: options.examIdMap,
         defaultTaxonomyNodeId: options.defaultTaxonomyNodeId,
+        categoryAllowList: options.categoryAllowList,
       });
       if (!transformResult.success || !transformResult.payload) {
         metrics.rejectedCount++;

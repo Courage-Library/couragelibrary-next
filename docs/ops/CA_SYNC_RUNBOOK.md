@@ -27,9 +27,26 @@ automatically. A person reviews, approves and publishes every article in Studio,
 `/date/DDMMYYYY.json` for today and yesterday (India time). It reads HTTPS only, from that host only, with no query and
 no redirect. Limits: 256 KiB per file, 100 items per file, 10 s per read.
 
-**Mapping:** every machine draft is mapped to the one canonical topic with slug `current-affairs`. Reviewers refine the
-mapping in Studio. Exam tags map only to the adapter's canonical exam slugs. A feed category the adapter does not know
-makes the item REJECTED (`ADAPTER`). These show on the card as "not mappable".
+**Mapping:** every machine draft is mapped to the one canonical topic with slug `current-affairs` (owner D-TAX, 30 Dec;
+0 or 2+ such nodes → the run stops with `TAXONOMY_UNRESOLVED`). Reviewers refine the mapping in Studio. Exam tags map only
+to the adapter's canonical exam slugs.
+
+**Categories (owner D-CAT, 30 Dec):** a fixed allow-list, `CA_FEED_CATEGORY_ALLOWLIST` in
+`services/current-affairs-feed-adapter.service.ts`. The feed's category is trimmed and lower-cased, then:
+
+| Feed category | Category |
+|---|---|
+| state-affairs | STATE_SPECIFIC |
+| defense-security | DEFENCE |
+| judiciary, polity, education, health, national | NATIONAL |
+| technology, science | SCIENCE_TECH |
+| finance, economy | ECONOMY |
+| government-schemes | GOVT_SCHEMES |
+| international | INTERNATIONAL |
+| environment | ENVIRONMENT |
+
+Any other value (also `sports` or `world`, which the manual import knows) makes the item REJECTED (`ADAPTER`), shown on
+the card as "not mappable". A reviewer can change the category during review.
 
 ## Switches (owner only, both OFF by default)
 
@@ -101,8 +118,8 @@ The workflow log prints one JSON line:
    `FEED_TOO_MANY_ITEMS`): the next run tries again by itself. If it lasts more than 24 hours, check the external
    pipeline. That pipeline belongs to the owner, and the app never changes it.
 5. **Incomplete or bad DRAFT:** a reviewer archives it in Studio.
-6. **Many "not mappable" rejects:** the feed uses a category the adapter does not know. The aliases change only on an
-   owner decision. Raising `CA_FEED_MAPPING_VERSION` in the same change gives the earlier rejects one new look. Gate 5
+6. **Many "not mappable" rejects:** the feed uses a category that is not on the allow-list. The list changes only on
+   an owner decision (CA75-RESILIENCE R-14 pins it). Raising `CA_FEED_MAPPING_VERSION` in the same change gives the earlier rejects one new look. Gate 5
    still refuses a second draft of the same content.
 7. **Kill:** set either switch to off. **Rollback:** `docs/database/rollback/195_rollback.sql`. Roll the code back first,
    or switch it off first. The tables hold no content; the drafts already created stay for review.

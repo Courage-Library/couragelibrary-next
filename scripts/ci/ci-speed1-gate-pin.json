@@ -721,6 +721,10 @@
    "job": "live-gates (dbtail, 45)",
    "passed": 13
   },
+  "CA75-LIVE": {
+   "job": "live-gates (dbtail, 45)",
+   "passed": 11
+  },
   "RBAC-SWITCH-LIVE": {
    "job": "live-serial",
    "passed": 18

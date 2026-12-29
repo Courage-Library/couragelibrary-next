@@ -150,8 +150,10 @@ either one as a check.
     them on (Worker variable, then repo variable, then a dry-run `workflow_dispatch`).
   - Gates: CA75-RESILIENCE R-07..R-13 (offline); CA75-LIVE (`scripts/live/test_ca75_live.cjs`) 14/14 on a throwaway
     local copy (pre-194 backup), with three negative controls. 195 apply + rollback proven locally (data unchanged).
-  - Waits for: the owner's named OK on 4 CA75-RESILIENCE pin lines (7.5a → 8.1) and on adding CA75-LIVE to CI;
-    decisions D-TAX / D-CAT; P2b's nightly green → DB window → "go DB" → "release".
+  - Owner 30 Dec (#175, approved exactly): the 4 CA75-RESILIENCE pin lines (7.5a → 8.1); CA75-LIVE in CI (dbtail after
+    MOCK-RULES2A-LIVE, `passed` 11 = the default mode's count, estimate 60 s / cap 180 s, class security, group CA-ARTICLES).
+    D-TAX yes (single `current-affairs` node). D-CAT: fixed feed allow-list `CA_FEED_CATEGORY_ALLOWLIST` (14 aliases,
+    unknown → REJECTED; R-14). Waits for: P2b's nightly green → DB window → "go DB" → "release".
 
 - **Migration (probably 194):**
   - `ca_sync_runs` + `ca_sync_items` (RLS on, server-only, counts / codes only, kept 90 days);

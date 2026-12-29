@@ -43,9 +43,11 @@ const OLD_DB_ORDER = ['QA-SESSION-PROBE', 'RLS', 'GAP2-4A', 'READERS', 'SYLIMPOR
   'EXAM-CATEGORIES-LIVE', 'COURSE-UX-1-LIVE', 'SYLLABUS-MAP-B1-LIVE', 'SYLLABUS-MAP-B2-LIVE', 'SYLLABUS-MAP-B3-READER-LIVE',
   'SINGLE-SOURCE-LIVE', 'EXAM-INTAKE-E1-LIVE', 'EXAM-INTAKE-E2-LIVE', 'TEST-CONTENT-155-LIVE', 'ADMIN-QA-EXCLUDE-LIVE',
   'PATTERN-INTAKE-P1-LIVE', 'MOCK-SAFETY-LIVE', 'SECTION-CHOICE-GROUP-LIVE', 'SYLLABUS-ALIAS-GUARD-LIVE', 'MOCK-MEDIUM-LIVE',
-  'QUESTION-SUBTOPIC-MAP-LIVE', 'PASSAGE-GROUPS-P1-LIVE', 'PASSAGE-GROUPS-P2A-LIVE', 'PASSAGE-GROUPS-P2B-LIVE', 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE', 'SEC-HARDEN-167-LIVE', 'MOCK-RULES2A-LIVE', 'LOGO-UX1-E2E'];
+  'QUESTION-SUBTOPIC-MAP-LIVE', 'PASSAGE-GROUPS-P1-LIVE', 'PASSAGE-GROUPS-P2A-LIVE', 'PASSAGE-GROUPS-P2B-LIVE', 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE', 'SEC-HARDEN-167-LIVE', 'MOCK-RULES2A-LIVE', 'CA75-LIVE', 'LOGO-UX1-E2E'];
 // MOCK-RULES 2a (migration 193, owner go 2026-12-27): MOCK-RULES2A-LIVE joined dbtail after SEC-HARDEN-167-LIVE (it writes a
 // QA-exam template / mock and the QA student's attempts: group PATTERN-QA; C-19 keeps it out of dbfree).
+// CA-8.1 (migration 195, owner OK 30 Dec 2026, #175): CA75-LIVE joined dbtail right after MOCK-RULES2A-LIVE (it writes QA
+// Current Affairs DRAFTs + run-log rows in ONE rolled-back transaction: group CA-ARTICLES with CA2-INTAKE-LIVE).
 const DB_GROUP_SHARDS = ['db', 'dbtail'];
 const PROBE = 'QA-SESSION-PROBE';
 
@@ -89,6 +91,9 @@ const MEASURED = {
   // MR2A-CAP-FINAL (owner 29 Dec 2026, #175): dispatch 52433021620 (c0ab0885, green) measured 228 s (13/13) → pinned 228,
   // cap 345 (~1.5 x 228); dbtail 34.5 -> 32.3 of 35 min.
   'MOCK-RULES2A-LIVE': 228,
+  // CA75-LIVE (migration 195, dbtail after MOCK-RULES2A-LIVE): never measured in CI → a 60 s ESTIMATE with cap 180 (as
+  // PASSAGE-GROUPS-P2B-LIVE started); its --local run takes a few seconds. Re-pin from the first dispatch after 195.
+  'CA75-LIVE': 60,
 };
 // set-up before the first gate (checkout, install, build, server start: 128 s in job 148469099987) + teardown, rounded up
 const JOB_OVERHEAD_S = 150;
@@ -111,6 +116,7 @@ const CAPS_PINNED = {
   'TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE': 240,
   'LESSON-PERF-B3-LIVE': 240,
   'MOCK-RULES2A-LIVE': 345,
+  'CA75-LIVE': 180,
 };
 
 // The conflict map: object groups (what is written / locked, inside each gate's ONE rolled-back transaction with
@@ -179,6 +185,10 @@ const CONFLICT_MAP = {
   'QA-USERS': {
     objects: 'user_profiles / auth.users rows of the QA users',
     gates: ['RLS', 'ADMIN-QA-EXCLUDE-LIVE'],
+  },
+  'CA-ARTICLES': {
+    objects: 'current_affairs_articles / versions / sources / mappings (QA DRAFTs, unique slug + checksum) and ca_sync_runs (the one-RUNNING index) / ca_sync_items (the item key)',
+    gates: ['CA2-INTAKE-LIVE', 'CA75-LIVE'],
   },
   'PROMPT-EXAM_NOTE': {
     objects: 'prompt_templates type EXAM_NOTE (advisory prompt_template:EXAM_NOTE, version key)',

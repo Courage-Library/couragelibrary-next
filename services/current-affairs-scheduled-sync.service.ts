@@ -17,6 +17,7 @@
  */
 import type { ExternalNewsFeedItem, ProductionSyncArticleResult, ProductionSyncReport } from '@/types/current-affairs';
 import { CurrentAffairsProductionSyncService, type SyncSeams } from '@/services/current-affairs-production-sync.service';
+import { CA_FEED_CATEGORY_ALLOWLIST } from '@/services/current-affairs-feed-adapter.service';
 import type { DbQueryInterface } from '@/services/current-affairs-validation.service';
 import { SYNC_RETRY, SleepBudget, backoffDelayMs } from '@/lib/current-affairs/sync-retry';
 import {
@@ -269,6 +270,7 @@ export async function runScheduledSync(input: { trigger: CaSyncTrigger; dryRun: 
             taxonomyNodeMap: {},
             defaultTaxonomyNodeId: maps.taxonomyNodeId,
             examIdMap: maps.examIdMap,
+            categoryAllowList: CA_FEED_CATEGORY_ALLOWLIST,
           },
           deps.db,
           { importDraft: deps.importDraft, sleep, random, budget, deadlineAtMs: startMs + CA_SYNC_WALL_BUDGET_MS, now },

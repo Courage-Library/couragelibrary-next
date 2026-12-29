@@ -548,6 +548,8 @@ export interface ProductionSyncOptions {
   taxonomyNodeMap?: Record<string, string>;
   examIdMap?: Record<string, string>;
   defaultTaxonomyNodeId?: string;
+  /** CA-8.1 D-CAT: the scheduled feed's fixed category allow-list (unknown → rejected at the adapter) */
+  categoryAllowList?: Readonly<Record<string, CurrentAffairsCategory>>;
   isHistoricalMigration?: boolean;
   maxBatchCap?: number;
 }

@@ -490,7 +490,7 @@ async function checkHealth(Svc) {
     ['no key, switch off', {}, okReader, 'HEALTHY', 'CONNECTED', 'NOT_USED', false, []],
     ['key set', { CURRENT_AFFAIRS_INGESTION_KEY: SECRETS.CURRENT_AFFAIRS_INGESTION_KEY }, okReader, 'HEALTHY', 'CONNECTED', 'AVAILABLE', false, []],
     ['legacy key name set', { INGESTION_SERVICE_SECRET: 'fixture-legacy-0123456789' }, okReader, 'HEALTHY', 'CONNECTED', 'AVAILABLE', false, []],
-    ['switch "true" before the route exists', { CA_SYNC_ENABLED: 'true' }, okReader, 'DEGRADED', 'CONNECTED', 'NOT_USED', true, ['SWITCH_ON_BEFORE_ROUTE']],
+    ['switch "true" with the route built (CA-8.1)', { CA_SYNC_ENABLED: 'true' }, okReader, 'HEALTHY', 'CONNECTED', 'NOT_USED', true, []],
     ['switch "TRUE" is off', { CA_SYNC_ENABLED: 'TRUE' }, okReader, 'HEALTHY', 'CONNECTED', 'NOT_USED', false, []],
     ['switch "1" is off', { CA_SYNC_ENABLED: '1' }, okReader, 'HEALTHY', 'CONNECTED', 'NOT_USED', false, []],
     ['switch " true" is off', { CA_SYNC_ENABLED: ' true' }, okReader, 'HEALTHY', 'CONNECTED', 'NOT_USED', false, []],
@@ -503,13 +503,13 @@ async function checkHealth(Svc) {
     const got = `${h.status}/${h.database}/${h.ingestionGateway}/${h.scheduledSync.switchOn}/${JSON.stringify(h.warnings)}`;
     const want = `${status}/${dbs}/${gw}/${sw}/${JSON.stringify(warns)}`;
     if (got !== want) bad.push(`${label}: ${got} (want ${want})`);
-    if (h.scheduledSync.built !== false) bad.push(`${label}: built must be false in 7.5a`);
+    if (h.scheduledSync.built !== true) bad.push(`${label}: built must be true since CA-8.1`);
     if (dbs === 'CONNECTED' && (!h.authorlessDrafts || h.authorlessDrafts.count !== 3)) bad.push(`${label}: drafts ${JSON.stringify(h.authorlessDrafts)}`);
     if (dbs !== 'CONNECTED' && h.authorlessDrafts !== null) bad.push(`${label}: drafts must be null when not read`);
     const json = JSON.stringify(h);
     for (const v of Object.values(SECRETS).concat(['fixture-legacy-0123456789', 'fixture-host', 'supabase'])) if (json.includes(v)) bad.push(`${label}: the answer contains "${v.slice(0, 12)}…"`);
     const keys = Object.keys(h).sort().join(',');
-    if (keys !== 'authorlessDrafts,database,ingestionGateway,scheduledSync,status,timestamp,validationEngine,warnings') bad.push(`${label}: keys ${keys}`);
+    if (keys !== 'authorlessDrafts,database,ingestionGateway,runLog,scheduledSync,status,timestamp,validationEngine,warnings') bad.push(`${label}: keys ${keys}`);
   }
   assert(bad.length === 0, bad.join('\n        '));
   return `${cases.length} cases; answer has no key, host or URL`;
@@ -764,7 +764,7 @@ function checkStatic(srcs) {
   if (/method:\s*'(POST|PUT|PATCH|DELETE)'/.test(card)) bad.push('the sync card writes');
 
   const sw = srcs.switch;
-  if (!/env\[CA_SYNC_SWITCH_ENV\] === 'true'/.test(sw) || !/CA_SCHEDULED_SYNC_BUILT = false as const/.test(sw)) bad.push('kill switch: exact "true" only / not built');
+  if (!/env\[CA_SYNC_SWITCH_ENV\] === 'true'/.test(sw) || !/CA_SCHEDULED_SYNC_BUILT = true as const/.test(sw)) bad.push('kill switch: exact "true" only / not built');
 
   const gateAdapter = srcs.validation.slice(srcs.validation.indexOf('export function createGateDbAdapter'));
   if (/catch\s*\{[\s\S]{0,80}return \{ rows: \[\] \}/.test(gateAdapter)) bad.push('the gate adapter swallows read errors');
@@ -1037,6 +1037,47 @@ async function checkFeed(F) {
   return `${ok.length} allowed / ${no.length} refused URLs · IST dates · ${expect.length + 4} fetch cases · keys`;
 }
 
+// CA-8.1 D-CAT (owner 30 Dec 2026): the scheduled feed's FIXED category allow-list; unknown categories stay rejected
+const DCAT_OWNER = {
+  'state-affairs': 'STATE_SPECIFIC', 'defense-security': 'DEFENCE', judiciary: 'NATIONAL', polity: 'NATIONAL', education: 'NATIONAL',
+  health: 'NATIONAL', technology: 'SCIENCE_TECH', science: 'SCIENCE_TECH', finance: 'ECONOMY', economy: 'ECONOMY',
+  'government-schemes': 'GOVT_SCHEMES', international: 'INTERNATIONAL', environment: 'ENVIRONMENT', national: 'NATIONAL',
+};
+const DCAT_UNKNOWN = ['sports', 'world', 'business', 'defence', 'politics', 'awards', 'national-news', 'STATE_SPECIFIC', 'horoscope', 'state affairs', 'toString', '__proto__', 'constructor', 'hasOwnProperty'];
+async function checkCategoryAllow(M, V, gfc, A, s) {
+  const bad = [];
+  const list = A.CA_FEED_CATEGORY_ALLOWLIST;
+  const sorted = (o) => JSON.stringify(Object.keys(o).sort().map((k) => [k, o[k]]));
+  if (!list || sorted(list) !== sorted(DCAT_OWNER)) bad.push(`allow-list is not exactly the owner's 14 aliases: ${list && sorted(list)}`);
+  if (list && !Object.isFrozen(list)) bad.push('allow-list not frozen');
+  const Ad = A.CurrentAffairsFeedAdapter;
+  for (const [k, cat] of Object.entries(DCAT_OWNER)) {
+    for (const raw of [k, ` ${k.toUpperCase()} `]) {
+      const r = Ad.mapCategory(raw, list);
+      if (r.category !== cat) bad.push(`${JSON.stringify(raw)} → ${r.category || r.error} (want ${cat})`);
+    }
+  }
+  for (const u of DCAT_UNKNOWN) {
+    const r = Ad.mapCategory(u, list);
+    if (r.category || !/^CATEGORY_NOT_ALLOWED/.test(r.error || '')) bad.push(`unknown ${JSON.stringify(u)} accepted (${r.category})`);
+  }
+  // the manual import keeps its own map (no allow-list passed)
+  if (Ad.mapCategory('world').category !== 'INTERNATIONAL' || Ad.mapCategory('state-affairs').category) bad.push('the manual path changed');
+  const ok = Ad.transform(feedItem(1, { primaryCategory: 'state-affairs' }), { categoryAllowList: list, defaultTaxonomyNodeId: '00000000-0000-4000-8000-000000000001' });
+  if (!ok.success || ok.payload.category !== 'STATE_SPECIFIC') bad.push(`transform state-affairs: ${ok.success} ${ok.payload && ok.payload.category} ${ok.errors}`);
+  const no = Ad.transform(feedItem(1, { primaryCategory: 'world' }), { categoryAllowList: list, defaultTaxonomyNodeId: '00000000-0000-4000-8000-000000000001' });
+  if (no.success || !no.errors.some((e) => /^CATEGORY_NOT_ALLOWED/.test(e))) bad.push('transform world accepted under the allow-list');
+  // end to end: the scheduled run drafts the listed categories and rejects (ADAPTER) a category only CATEGORY_MAP knows
+  const w = world81(M, { V, gfc, latest: [feedItem(1, { primaryCategory: 'state-affairs' }), feedItem(2, { primaryCategory: 'defense-security' }), feedItem(3, { primaryCategory: 'judiciary' }), feedItem(4, { primaryCategory: 'sports' }), feedItem(5, { primaryCategory: 'world' })] });
+  const a = await w.run();
+  const gates = w.log.items.map((i) => `${i.outcome}:${i.gate}`).join(',');
+  if (a.status !== 'COMPLETED' || a.counts.drafted !== 3 || a.counts.rejected !== 2 || a.counts.rejected_adapter !== 2 || (gates.match(/REJECTED:ADAPTER/g) || []).length !== 2) bad.push(`run: ${a.status} ${JSON.stringify(a.counts)} ${gates}`);
+  if (!/categoryAllowList: CA_FEED_CATEGORY_ALLOWLIST,/.test(s.sched)) bad.push('the scheduled sync does not pass the allow-list');
+  if (!/categoryAllowList: options\.categoryAllowList,/.test(s.prod)) bad.push('syncBatch does not hand the allow-list to the adapter');
+  assert(bad.length === 0, bad.join('\n        '));
+  return `14 aliases (+ case / spaces) · ${DCAT_UNKNOWN.length} unknown rejected · manual path unchanged · run 3 drafted / 2 ADAPTER`;
+}
+
 async function checkScheduled(M, V, gfc) {
   const bad = [];
   const W = (o) => world81(M, { V, gfc, ...o });
@@ -1120,7 +1161,7 @@ async function checkScheduled(M, V, gfc) {
   if (a.status !== 'COMPLETED' || !w.log.runs.some((r) => r.status === 'STALE') || a.counts.drafted !== 2) bad.push(`f stale: ${a.status} ${w.log.runs.map((r) => r.status)}`);
 
   // g. dry run: gates only — no draft, no item row (not even for a reject); the run row says dry_run
-  w = W({ latest: [...items81(1, 3), feedItem(4, { primaryCategory: 'state-affairs' })] });
+  w = W({ latest: [...items81(1, 3), feedItem(4, { primaryCategory: 'horoscope' })] });
   a = await w.run({ trigger: 'manual', dryRun: true });
   if (a.status !== 'COMPLETED' || a.counts.drafted !== 3 || a.counts.rejected !== 1 || w.imp.calls !== 0 || w.gateStore.versions.length !== 0 || w.log.items.length !== 0 || !w.log.runs[0].dry_run || w.log.runs[0].trigger !== 'manual') bad.push(`g dry run: ${a.status} imports ${w.imp.calls} rows ${w.log.items.length}`);
 
@@ -1156,7 +1197,7 @@ async function checkScheduled(M, V, gfc) {
   if (a.status !== 'ABORTED' || a.errorCode !== 'RUN_LOG_UNAVAILABLE' || !a.alert || w.fetchImpl.calls.length !== 0 || w.imp.calls !== 0) bad.push(`j: ${a.status}/${a.errorCode}`);
 
   // k. rejects: an unknown category (ADAPTER) and a gate reject are decided once and keyed; a changed item gets one new look
-  w = W({ latest: [feedItem(1, { primaryCategory: 'state-affairs' }), feedItem(2, { link: 'ftp://not-https.example/x' })] });
+  w = W({ latest: [feedItem(1, { primaryCategory: 'horoscope' }), feedItem(2, { link: 'ftp://not-https.example/x' })] });
   a = await w.run();
   const gates = w.log.items.map((i) => `${i.outcome}:${i.gate}`).join(',');
   if (a.status !== 'COMPLETED' || a.counts.rejected !== 2 || a.counts.rejected_adapter < 1 || !/REJECTED:ADAPTER/.test(gates) || a.alert) bad.push(`k: ${a.status} ${JSON.stringify(a.counts)} ${gates}`);
@@ -1530,7 +1571,10 @@ function loadRoute81(calls, { src, switchSrc } = {}) {
     mig: read('supabase/migrations/20261230000195_ca_sync_run_log.sql'),
     rollback: read('docs/database/rollback/195_rollback.sql'),
     l0a: read('scripts/live/test_exam_intake_e2.cjs'),
+    adapter: read('services/current-affairs-feed-adapter.service.ts'),
+    prod: read('services/current-affairs-production-sync.service.ts'),
   };
+  const A81 = loadTs('services/current-affairs-feed-adapter.service.ts');
   await test('R-07 feed reader: allow-list, IST date files, limits, typed failures, keys', () => checkFeed(M81.feed));
   await test('R-08 scheduled run: batch 5, re-run 0 rows, partial, recovery, aborts, feed failures, lock, dry run, alerts', () => withEnv(FAKE_ENV, () => checkScheduled(M81, V, gfc)));
   await test('R-09 cron route: secret first, both switches exact, skipped with 0 reads, strict body', () => checkRoute((calls) => loadRoute81(calls)));
@@ -1545,6 +1589,7 @@ function loadRoute81(calls, { src, switchSrc } = {}) {
     if ((route.match(/console\./g) || []).length !== 1) throw new Error('route logs more than one line');
     return `answer keys ${ANSWER_KEYS} · item rows hashes / codes only · one log line`;
   }));
+  await test('R-14 D-CAT: the feed category allow-list is exactly the owner\'s; unknown categories stay rejected', () => withEnv(FAKE_ENV, () => checkCategoryAllow(M81, V, gfc, A81, s81)));
   await test('R-13 negative controls (CA-8.1): each mutation fails its check', () => withEnv(FAKE_ENV, async () => {
     const FS = s81.feed;
     const mF = (from, to) => loadTs('lib/current-affairs/feed-source.ts', { src: mut(FS, from, to) });
@@ -1583,7 +1628,11 @@ function loadRoute81(calls, { src, switchSrc } = {}) {
     await mustFail('maps: first of two topics taken', () => { const m = mLS('  if (rows.length !== 1 || typeof rows[0].id !== "string") {', '  if (rows.length === 0 || typeof rows[0].id !== "string") {'); return checkRunLogHealth(L81, Svc, m.createSupabaseSyncLog, m.resolveSyncMaps); });
     await mustFail('leak: planted string in the answer', () => checkNoLeak('nc', { ok: true, trigger: 'schedule', dryRun: false, status: 'COMPLETED', errorCode: PLANTED, counts: countsZero(), level: 'OK', alert: false, alertReasons: [] }, [], []));
     await mustFail('leak: a title column in an item row', () => checkNoLeak('nc', null, [{ run_id: 'r', feed: 'f', external_key: 'k', payload_checksum: 'c', outcome: 'REJECTED', recovered: false, gate: 'ADAPTER', error_code: null, attempts: 1, article_id: null, title: 'x' }], []));
-    return '30 mutations, each caught';
+    const mA = (from, to) => loadTs('services/current-affairs-feed-adapter.service.ts', { src: mut(s81.adapter, from, to) });
+    await mustFail('D-CAT: sports added to the allow-list', () => checkCategoryAllow(M81, V, gfc, mA("  national: 'NATIONAL',\n});", "  national: 'NATIONAL',\n  sports: 'SPORTS',\n});"), s81));
+    await mustFail('D-CAT: unknown falls back to CATEGORY_MAP', () => checkCategoryAllow(M81, V, gfc, mA("      return hit ? { category: hit } : { error: 'CATEGORY_NOT_ALLOWED: the feed category is not on the allow-list.' };", "      if (hit) return { category: hit };"), s81));
+    await mustFail('D-CAT: the scheduled sync drops the allow-list', () => checkCategoryAllow(mS81('            categoryAllowList: CA_FEED_CATEGORY_ALLOWLIST,\n', ''), V, gfc, A81, { ...s81, sched: mut(s81.sched, '            categoryAllowList: CA_FEED_CATEGORY_ALLOWLIST,\n', '') }));
+    return '33 mutations, each caught';
   }));
 
   console.log(`\nCA75-RESILIENCE: ${passed}/${passed + failed} passed`);

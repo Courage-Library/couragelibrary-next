@@ -103,6 +103,28 @@ const EXAM_ALIAS_MAP: Record<string, string> = {
 /** CA-8.1: the exam slugs the feed's exam tags resolve to (the scheduled sync reads only these exam ids). */
 export const CA_FEED_EXAM_SLUGS: readonly string[] = Object.freeze(Array.from(new Set(Object.values(EXAM_ALIAS_MAP))));
 
+/**
+ * CA-8.1 D-CAT (owner, 30 Dec 2026): the FIXED category allow-list of the scheduled feed. The scheduled sync maps a feed
+ * item's primaryCategory (trimmed, lower case) through this list ONLY: any other value — even one CATEGORY_MAP knows —
+ * is REJECTED at the adapter. A reviewer can change the category during review. The manual import keeps CATEGORY_MAP.
+ */
+export const CA_FEED_CATEGORY_ALLOWLIST: Readonly<Record<string, CurrentAffairsCategory>> = Object.freeze({
+  'state-affairs': 'STATE_SPECIFIC',
+  'defense-security': 'DEFENCE',
+  judiciary: 'NATIONAL',
+  polity: 'NATIONAL',
+  education: 'NATIONAL',
+  health: 'NATIONAL',
+  technology: 'SCIENCE_TECH',
+  science: 'SCIENCE_TECH',
+  finance: 'ECONOMY',
+  economy: 'ECONOMY',
+  'government-schemes': 'GOVT_SCHEMES',
+  international: 'INTERNATIONAL',
+  environment: 'ENVIRONMENT',
+  national: 'NATIONAL',
+});
+
 // Publisher Source Tier Classification
 const TIER_1_PUBLISHERS = [
   'press information bureau',
@@ -177,6 +199,8 @@ export interface FeedAdapterOptions {
   taxonomyNodeMap?: Record<string, string>; // category -> taxonomyNodeId
   examIdMap?: Record<string, string>; // examSlug -> examId
   defaultTaxonomyNodeId?: string;
+  /** CA-8.1 D-CAT: when set, the category is mapped through this list only (unknown → rejected) */
+  categoryAllowList?: Readonly<Record<string, CurrentAffairsCategory>>;
 }
 
 export class CurrentAffairsFeedAdapter {
@@ -258,9 +282,16 @@ export class CurrentAffairsFeedAdapter {
   /**
    * Maps incoming category string to frozen 12-category enum
    */
-  static mapCategory(rawCat: string): { category?: CurrentAffairsCategory; error?: string } {
+  static mapCategory(rawCat: string, allowList?: Readonly<Record<string, CurrentAffairsCategory>>): { category?: CurrentAffairsCategory; error?: string } {
     if (!rawCat || typeof rawCat !== 'string' || !rawCat.trim()) {
       return { error: 'Missing primaryCategory field.' };
+    }
+
+    // CA-8.1 D-CAT: a fixed allow-list (the scheduled feed) — exact key only, nothing else is accepted
+    if (allowList) {
+      const key = rawCat.trim().toLowerCase();
+      const hit = Object.prototype.hasOwnProperty.call(allowList, key) ? allowList[key] : undefined;
+      return hit ? { category: hit } : { error: 'CATEGORY_NOT_ALLOWED: the feed category is not on the allow-list.' };
     }
 
     const clean = rawCat.trim().toLowerCase();
@@ -354,7 +385,7 @@ export class CurrentAffairsFeedAdapter {
     const newsDate = dateRes.dateStr || '';
 
     // 3. Category
-    const catRes = this.mapCategory(feedItem.primaryCategory);
+    const catRes = this.mapCategory(feedItem.primaryCategory, options.categoryAllowList);
     if (catRes.error || !catRes.category) {
       errors.push(catRes.error || 'Invalid category.');
     }
