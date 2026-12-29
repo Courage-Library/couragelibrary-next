@@ -84,7 +84,9 @@ const MEASURED = {
   // MR2A-CAP-360 (owner 28 Dec 2026, #175): dispatch 52361271449 (the first after 193) stopped it at its 180 s cap after 10 of
   // 13 checks, 0 FAIL lines — real CI time > 180 s, unmeasured → cap 180 -> 360 and its cap is pinned (dbtail 29.0 -> 34.5
   // of 35 min). Its DIAG MR2A-TIME lines (step id + seconds) give the step times; re-pin from the first green run.
-  'MOCK-RULES2A-LIVE': 360,
+  // MR2A-CAP-FINAL (owner 29 Dec 2026, #175): dispatch 52433021620 (c0ab0885, green) measured 228 s (13/13) → pinned 228,
+  // cap 345 (~1.5 x 228); dbtail 34.5 -> 32.3 of 35 min.
+  'MOCK-RULES2A-LIVE': 228,
 };
 // set-up before the first gate (checkout, install, build, server start: 128 s in job 148469099987) + teardown, rounded up
 const JOB_OVERHEAD_S = 150;
@@ -106,7 +108,7 @@ const CAPS_PINNED = {
   'QUESTION-SUBTOPIC-MAP-LIVE': 240, 'PASSAGE-GROUPS-P1-LIVE': 120, 'PASSAGE-GROUPS-P2A-LIVE': 180, 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE': 180, 'SEC-HARDEN-167-LIVE': 240, 'LOGO-UX1-E2E': 240,
   'TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE': 240,
   'LESSON-PERF-B3-LIVE': 240,
-  'MOCK-RULES2A-LIVE': 360,
+  'MOCK-RULES2A-LIVE': 345,
 };
 
 // The conflict map: object groups (what is written / locked, inside each gate's ONE rolled-back transaction with

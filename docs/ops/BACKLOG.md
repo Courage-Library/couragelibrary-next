@@ -2,6 +2,23 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## SCHEDULE-WATCH (owner priority, 2026-12-29 — before payments go-live): alert when a scheduled workflow does not run (OPEN)
+
+GitHub dropped all four scheduled workflows on 28 Dec 2026, with no error anywhere:
+- **ci-gates nightly** (`0 21 * * *`): no run for the 28 Dec 21:00Z slot. The `on:` block is identical to b9037390,
+  the commit of the last nightly that ran (52194891757). The nightly skip is a step inside a run, so a skip would still
+  show as a run.
+- **account-erase** (`30 21 * * *`): no run since 28 Dec 01:27Z.
+- **payments-reconcile** (`*/15 * * * *`): 0 runs from 14:52Z to 00:06Z.
+- **payments-emails** (`7 * * * *`): 0 runs from 18:53Z to 02:18Z.
+
+GitHub's normal delays are already large: the ci-gates nightly has started 3–12 h after 21:00Z. Fix: a watcher that
+alerts the owner when any of the four has no run within its expected window. The window is per workflow, from its
+measured delays: e.g. the nightly within ~6 h, account-erase within ~6 h, reconcile and emails within ~2 h. The watcher
+must not be a GitHub schedule itself, or it would be dropped with the others: e.g. a Cloudflare Cron Trigger that
+checks the GitHub API and alerts through the existing alert channel. Payments rely on reconcile and emails, so this
+must land before payments go-live. Workflow / alert change → named OK.
+
 ## WORKER-SIZE-PREPUSH (owner, 2026-12-28 — from the MOCK-RULES 2a release): catch worker-size failures before the push (OPEN)
 
 The MOCK-RULES 2a push (main 33f0fa0f) passed the offline list, the server checks and push CI. Its deploy (run

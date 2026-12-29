@@ -219,8 +219,8 @@
       "cap": 120
     },
     "MOCK-RULES2A-LIVE": {
-      "measured": 30,
-      "cap": 360
+      "measured": 228,
+      "cap": 345
     },
     "RBAC-SWITCH-LIVE": {
       "measured": 28,
