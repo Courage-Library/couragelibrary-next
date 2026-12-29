@@ -1064,3 +1064,30 @@ Owner, 28 Dec: option A for gate 10; 8280fcc5 approved exactly; option 1; "re-ru
 - **Owner, 28 Dec (#175): (a) approved.** The `server-chunks` pin goes from 4611 to **4843 KiB**, with a `raises` entry
   for "MOCK-RULES 2a" only (+32 KiB Free/Pro server code); slack unchanged; nothing else. Backlog
   **WORKER-SIZE-PREPUSH** added. WORKER-SIZE-TRIM 6/6; ratchet self-test OK (11 cases).
+
+### 11.15 Released and proven — 28/29 Dec 2026: main + production c0ab0885, dispatch GREEN
+
+- **Pin raise released.** 9ec3c316 was pushed at 18:16Z; push CI 52356094265 green; deploy 52359837999 green on attempt 1.
+  WORKER-SIZE was 18,548 KiB, and the ratchet passed with server-chunks at 4843.
+- **OTHER from the default:** 0 templates between the apply (16:40:13Z) and the deploy (18:44:57Z).
+- **First dispatch, 52361271449: red on one gate.** MOCK-RULES2A-LIVE hit its 180 s cap (exit 124) after 10 of 13 checks,
+  with 0 FAIL lines. The 180 s cap came from a 30 s local estimate. A read-only check afterwards found nothing left
+  behind: switch false, 0 cycle-2055 rows, 0 AAL2 fixture rows, 0 sessions stuck in a transaction. Every other gate passed.
+- **MR2A-CAP-360 (owner, #175).** The cap went from 180 s to 360 s, with the matching dbtail pin (MEASURED 30 → 360,
+  CAPS_PINNED 180 → 360). The gate now prints `DIAG MR2A-TIME` lines (step id + seconds only), which run-quiet shows
+  for a failed or timed-out gate. Commit c0ab0885: offline 279/279; pushed 20:22Z; push CI 52378189613 green;
+  deploy 52381458850 green. Production c0ab088 is healthy.
+- **The 28 Dec 21:00Z nightly never ran: GitHub dropped it.**
+  - ci-gates.yml's `on:` block is identical to b9037390, the commit of the last nightly that ran (52194891757).
+  - The nightly skip (OPS-LEAN-1 B1 / NIGHTLY-AS-DISPATCH) is a step inside a run, so a skipped nightly still shows as
+    a run. There was none.
+  - `workflow_run` exists only in cloudflare-deploy.yml, where it listens for ci-gates. It cannot stop a ci-gates schedule.
+  - Other scheduled workflows also missed their slots in the same window: account-erase (21:30Z daily, last run
+    28 Dec 01:27Z), payments-reconcile (every 15 min, 0 runs from 14:52Z to 00:06Z), payments-emails (hourly, 0 runs
+    from 18:53Z to 02:18Z).
+- **Dispatch 52433021620 on c0ab0885 (live=true, admin_mfa=true): GREEN.** All 13 jobs that ran passed; check-claims and
+  nightly-alert were skipped as designed. **MOCK-RULES2A-LIVE: PASS 13/13 in 228 s** (real CI time).
+  - Warn counts on passing gates match dispatch 52361271449. The exception is QA-SESSION-PROBE, which shows warns=1
+    in 3 shards instead of 1; these are the known probe warnings.
+- **Proposed final cap (owner to decide):** 345 s (about 1.5 × 228), with the dbtail pin MEASURED 228. That puts dbtail
+  at about 32.3 of its 35 minutes.
