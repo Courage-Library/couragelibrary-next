@@ -5,6 +5,7 @@ import { ClipboardList } from "lucide-react";
 import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Container } from "@/components/ui/layout";
+import { PRACTICE_SET_CONTAINER_STYLE } from "@/lib/practice/set-layout";
 import { PracticeRunner } from "@/components/practice/practice-runner";
 import { PRACTICE_COPY } from "@/content/practice";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -139,7 +140,7 @@ export default async function PracticeSessionPage({ searchParams }: Props) {
   const articles = await topicArticles([...new Set(questions.map((q) => q.topicId).filter((t): t is string => Boolean(t)))]);
 
   return (
-    <Container className={hasSet ? "flex max-w-3xl flex-col gap-6 py-8 lg:py-10 xl:max-w-6xl" : "flex max-w-3xl flex-col gap-6 py-8 lg:py-10"}>
+    <Container className="flex max-w-3xl flex-col gap-6 py-8 lg:py-10" style={hasSet ? PRACTICE_SET_CONTAINER_STYLE : undefined}>
       <header className="flex flex-col gap-1">
         <p className="text-body-sm font-semibold text-fg-secondary">{C.title}</p>
         <h1 className="text-h1 font-bold text-fg">{title}</h1>

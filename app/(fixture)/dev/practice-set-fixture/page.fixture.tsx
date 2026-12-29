@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { Container } from "@/components/ui/layout";
+import { PRACTICE_SET_CONTAINER_STYLE } from "@/lib/practice/set-layout";
 import { PracticeRunner } from "@/components/practice/practice-runner";
 import { MistakeDrillRunner } from "@/components/mistakes/mistake-drill-runner";
 import type { PracticeQuestion } from "@/lib/practice/engine";
@@ -106,7 +107,7 @@ export default async function PracticeSetFixturePage({ searchParams }: { searchP
     );
   }
   return (
-    <Container className="flex max-w-3xl flex-col gap-6 py-8 lg:py-10 xl:max-w-6xl" data-practice-set-fixture="practice">
+    <Container className="flex max-w-3xl flex-col gap-6 py-8 lg:py-10" style={PRACTICE_SET_CONTAINER_STYLE} data-practice-set-fixture="practice">
       <header className="flex flex-col gap-1">
         <p className="text-body-sm font-semibold text-fg-secondary">Topic practice</p>
         <h1 className="text-h1 font-bold text-fg">Reading comprehension</h1>

@@ -314,7 +314,12 @@ function checkWiring(session, mlSession) {
   const diag = s.slice(s.indexOf('if (p.mode === "diagnostic" && exam) {'), s.indexOf('} else if (p.topic'));
   assert(/topicCandidates\(/.test(diag) && /pickDiagnostic\(/.test(diag) && !/pickUnits|topicUnits|setVersions/.test(diag), 'the diagnostic must take single questions only');
   assert(/const \{ questions, passages \} = await loadPracticeContent\(supabase, questionIds, language, setVersions\);/.test(s) && /passages=\{passages\}/.test(s), 'the session does not pass the set versions / passages');
-  assert(/xl:max-w-6xl/.test(s), 'the session does not widen for the passage column');
+  // ROUTE-JS-BUDGET (owner 29 Dec): the width is inline (no xl:max-w-6xl in the root stylesheet) — the same switch at 1280 px
+  assert(/style=\{hasSet \? PRACTICE_SET_CONTAINER_STYLE : undefined\}/.test(s), 'the session does not widen for the passage column');
+  const lay = read('lib/practice/set-layout.ts');
+  assert(lay.includes('maxWidth: "max(48rem, min(72rem, calc((100vw - 1279.98px) * 100000)))"'), 'the set width is not 48rem below 1280 px / 72rem from 1280 px');
+  const width = (vw) => Math.max(768, Math.min(1152, (vw - 1279.98) * 100000));
+  assert([[390, 768], [1024, 768], [1279, 768], [1280, 1152], [1366, 1152], [1920, 1152]].every(([vw, want]) => width(vw) === want), 'the inline width does not switch exactly at 1280 px');
   const m = code(mlSession);
   assert(/const questions = await loadPracticeQuestions\(supabase, ids, language\);/.test(m) && /const passages = await loadPracticePassages\(questions\);/.test(m) && /passages=\{passages\}/.test(m), 'the Memory Lock session does not pass the passages');
 }
