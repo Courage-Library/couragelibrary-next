@@ -24,6 +24,7 @@ import { ProgressBar } from "@/components/ui/progress";
 import { PillButton, PillLink } from "@/components/ui/pill-button";
 import { cn } from "@/components/ui/cn";
 import { PRACTICE_COPY } from "@/content/practice";
+import { PRACTICE_SET_COPY as SC } from "@/content/practice-sets";
 import { PastPaperTag } from "@/components/questions/past-paper-tag";
 import { takeaways, type ContentLanguage, type PracticeMode, type PracticeQuestion } from "@/lib/practice/engine";
 import { checkPracticeAnswerAction, type CheckAnswerResult } from "@/app/(site)/practice/actions";
@@ -154,8 +155,8 @@ export function PracticeRunner(props: {
 
   const renderSetStrip = () => (
     <div className="flex flex-wrap items-center gap-3" data-set-strip="">
-      <span className="rounded-badge bg-primary-50 px-2 py-0.5 text-body-sm font-semibold text-primary-700">{C.setPill(q.passage?.position ?? 1, q.passage?.count ?? members.length)}</span>
-      <ol aria-label={C.setStrip} className="flex flex-wrap gap-1.5">
+      <span className="rounded-badge bg-primary-50 px-2 py-0.5 text-body-sm font-semibold text-primary-700">{SC.setPill(q.passage?.position ?? 1, q.passage?.count ?? members.length)}</span>
+      <ol aria-label={SC.setStrip} className="flex flex-wrap gap-1.5">
         {members.map(({ x }, k) => {
           const r = results[x.questionId];
           const current = x.questionId === q.questionId;
@@ -170,7 +171,7 @@ export function PracticeRunner(props: {
               )}
             >
               {k + 1}
-              <span className="sr-only">{r ? ` ${r.isCorrect ? C.correct : C.incorrect}` : current ? ` ${C.setCurrent}` : ""}</span>
+              <span className="sr-only">{r ? ` ${r.isCorrect ? C.correct : C.incorrect}` : current ? ` ${SC.setCurrent}` : ""}</span>
             </li>
           );
         })}
@@ -295,14 +296,16 @@ export function PracticeRunner(props: {
         <ProgressBar label={C.progress(index + 1, questions.length)} hideLabel showValue={false} value={index + 1} max={questions.length} valueText={C.progress(index + 1, questions.length)} />
       </div>
       {setView && passage ? (
-        <div className="flex flex-col gap-4 xl:grid xl:grid-cols-2 xl:items-start xl:gap-6" data-practice-set="">
-          <div className="hidden rounded-card border border-line bg-surface-sunken p-5 xl:sticky xl:top-4 xl:block xl:max-h-[calc(100vh-6rem)] xl:overflow-y-auto" data-passage-column="">
+        // ROUTE-JS-BUDGET (owner 29 Dec): only classes main already ships. Below 1280 px the column is hidden, so its
+        // sticky / scroll classes act at 1280+ only; column-gap acts in the grid only (the phone column uses row-gap 16).
+        <div className="flex flex-col gap-y-4 gap-x-6 xl:grid xl:grid-cols-2" data-practice-set="">
+          <div className="hidden self-start sticky top-4 overflow-y-auto rounded-card border border-line bg-surface-sunken p-5 xl:block" style={{ maxHeight: "calc(100vh - 6rem)" }} data-passage-column="">
             <PassageBlock key={q.passage?.group} passage={passage} range={range} variant="column" />
           </div>
           <div className="rounded-card border border-line bg-surface-sunken p-4 xl:hidden">
             <PassageBlock key={q.passage?.group} passage={passage} range={range} variant="inline" />
           </div>
-          {card}
+          <div>{card}</div>
         </div>
       ) : (
         card
