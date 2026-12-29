@@ -562,6 +562,14 @@ a.cas-cal__d--sel:hover {
   margin: 0 0 16px;
 }
 
+/* phones: the day page's pill wraps under the heading at the start of the line, so its calendar opens to the right */
+@media (max-width: 639.98px) {
+  .cas-dayhead .cas-cal__pop {
+    right: auto;
+    left: 0;
+  }
+}
+
 @media (min-width: 768px) {
   .cas-page {
     padding: 32px 0 64px;
