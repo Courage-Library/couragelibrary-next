@@ -43,6 +43,7 @@ import {
   type ClassifiedSyncError,
 } from '@/lib/current-affairs/sync-retry';
 import { CA_SCHEDULED_SYNC_BUILT, caSyncSwitchOn } from '@/lib/current-affairs/sync-switch';
+import type { CaSyncRunLogHealth } from '@/lib/current-affairs/sync-log';
 
 type SyncDb = DbQueryInterface & { query: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }> };
 
@@ -54,12 +55,22 @@ export interface SyncSeams {
   importDraft?: (payload: CurrentAffairsImportPayload, authorUserId: string | null, db?: SyncDb) => Promise<DraftCreationResult>;
   sleep?: (ms: number) => Promise<void>;
   random?: () => number;
+  /**
+   * CA-8.1 scheduled sync (production use): the run's ONE sleep budget, shared with the feed reads (≤ 10 s of waiting
+   * per run), and the wall-clock deadline of the run (ms since epoch). An item not started before the deadline ends
+   * SKIPPED (error WALL_BUDGET): nothing is written for it and a later run takes it.
+   */
+  budget?: SleepBudget;
+  deadlineAtMs?: number;
+  now?: () => number;
 }
 
 /** What the health check reads (counts and one timestamp only). Built in services/current-affairs-sync-health-reader.ts. */
 export interface SyncHealthReader {
   /** DRAFT articles with no author; throws when the DB cannot be read. */
   authorlessDrafts(): Promise<{ count: number; lastCreatedAt: string | null }>;
+  /** CA-8.1: the run-log health (migration 195; lib/current-affairs/sync-log.ts computeRunLogHealth). Throws when unreadable. */
+  runLog?(nowMs: number, switchOn: boolean): Promise<CaSyncRunLogHealth>;
 }
 
 const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -170,6 +181,16 @@ export class CurrentAffairsProductionSyncService {
       }
     }
 
+    // CA-8.1: health from the run log (OK / WARN / ALERT); unreadable → null + a warning, never a made-up OK
+    let runLog: ProductionSyncHealthStatus['runLog'] = null;
+    if (reader?.runLog) {
+      try {
+        runLog = await reader.runLog(Date.now(), switchOn);
+      } catch {
+        warnings.push('RUN_LOG_READ_FAILED');
+      }
+    }
+
     let status: ProductionSyncHealthStatus['status'] = 'HEALTHY';
     if (database === 'UNREACHABLE') status = 'UNHEALTHY';
     else if (warnings.length > 0) status = 'DEGRADED';
@@ -181,6 +202,7 @@ export class CurrentAffairsProductionSyncService {
       validationEngine: 'OPERATIONAL',
       scheduledSync: { switchOn, built: CA_SCHEDULED_SYNC_BUILT },
       authorlessDrafts,
+      runLog,
       warnings,
       timestamp: new Date().toISOString(),
     };
@@ -239,7 +261,8 @@ export class CurrentAffairsProductionSyncService {
     const importDraft = seams.importDraft || ((p, a, d) => CurrentAffairsImportService.importDraft(p, a, d));
     const sleep = seams.sleep || realSleep;
     const random = seams.random || Math.random;
-    const budget = new SleepBudget();
+    const budget = seams.budget || new SleepBudget();
+    const clock = seams.now || Date.now;
 
     const runId = `CA75-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
     const auditLogs: ProductionSyncAuditLog[] = [];
@@ -332,6 +355,10 @@ export class CurrentAffairsProductionSyncService {
 
       if (run.status === 'ABORTED') {
         results.push({ ...base, outcome: 'SKIPPED', error: 'Skipped: the run was aborted.', retryAttempts: 0 });
+        continue;
+      }
+      if (typeof seams.deadlineAtMs === 'number' && clock() >= seams.deadlineAtMs) {
+        results.push({ ...base, outcome: 'SKIPPED', error: 'WALL_BUDGET', retryAttempts: 0 });
         continue;
       }
 

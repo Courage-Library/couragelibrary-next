@@ -147,7 +147,8 @@ async function pool(items, fn) {
       /000190_passage_groups_p1\.sql$/, // 190 → PASSAGE-GROUPS-P1-LIVE + PASSAGE-GROUPS-P1 + QBKEY1 K-6 (PINNED-GATES-1; owner go DB 26 Dec 2026)
       /000192_passage_groups_p2a\.sql$/, // 192 → PASSAGE-GROUPS-P2A-LIVE + PASSAGE-GROUPS-P2A (PINNED-GATES-1; P2a build 28 Dec 2026)
       /000193_mock_rules_2a\.sql$/, // 193 → MOCK-RULES2A-LIVE + MOCK-RULES2A (PINNED-GATES-1; owner go 27 Dec 2026)
-      /000194_passage_groups_p2b\.sql$/]; // 194 → PASSAGE-GROUPS-P2B-LIVE + PASSAGE-GROUPS-P2B + SEC-HARDEN-167-LIVE SH-0b (PINNED-GATES-1; owner go DB 29 Dec 2026; dispatch 52556731600 L-0a)
+      /000194_passage_groups_p2b\.sql$/, // 194 → PASSAGE-GROUPS-P2B-LIVE + PASSAGE-GROUPS-P2B + SEC-HARDEN-167-LIVE SH-0b (PINNED-GATES-1; owner go DB 29 Dec 2026; dispatch 52556731600 L-0a)
+      /000195_ca_sync_run_log\.sql$/]; // 195 → CA75-LIVE + CA75-RESILIENCE (CA-8.1, PINNED-GATES-1; owner brief 30 Dec 2026)
     const afterE1 = migs.filter((m) => m.slice(0, 14) > '20261204000154');
     check('L-0a E2 adds no migration (after 154 only 155 TEST-CONTENT-PUBLIC-COUNT, 156 FEEDBACK-1 and 157 PATTERN-INTAKE-P1, each with its own gate)', !migs.some((m) => /exam_intake_e2/.test(m)) && afterE1.every((m) => OWN.some((rx) => rx.test(m))), afterE1.join(', '));
     const live = {};

@@ -534,7 +534,9 @@ export interface ProductionSyncHealthStatus {
    * was deleted (ON DELETE SET NULL). 7.5b's item log identifies machine drafts exactly. null: the read failed.
    */
   authorlessDrafts: { count: number; lastCreatedAt: string | null } | null;
-  /** Stable warning codes, e.g. SWITCH_ON_BEFORE_ROUTE, DRAFT_READ_FAILED, DB_NOT_CHECKED. */
+  /** CA-8.1: health from the run log (migration 195); null when the reader has none or it could not be read. */
+  runLog: import('@/lib/current-affairs/sync-log').CaSyncRunLogHealth | null;
+  /** Stable warning codes, e.g. SWITCH_ON_BEFORE_ROUTE, DRAFT_READ_FAILED, DB_NOT_CHECKED, RUN_LOG_READ_FAILED. */
   warnings: string[];
   timestamp: string;
 }

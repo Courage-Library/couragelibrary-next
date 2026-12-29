@@ -1,0 +1,67 @@
+# CA-8.1 (owner brief 30 Dec 2026; CA-7.5 Step 0 §2, decisions D2–D8): the scheduled Current Affairs fetch. GitHub
+# Actions only TRIGGERS it; the work runs in the app route POST /api/cron/ca-sync (DRAFT only, all five gates, nothing
+# publishes). Runbook: docs/ops/CA_SYNC_RUNBOOK.md.
+#   - every 3 h (owner D4), batch max 5, one item at a time (the route decides)
+#   - auth: the one header `Authorization: Bearer $CRON_SECRET` (constant-time on the server); POST only. The URL is
+#     fixed to the production apex below, so the secret can only ever reach https://couragelibrary.in
+#   - switches (owner D2, owner-only, default OFF): this job runs only when the repository variable CA_SYNC_ENABLED is
+#     exactly "true"; its value goes to the route in X-CA-Sync-Switch, and the route ALSO needs its Worker variable
+#     CA_SYNC_ENABLED == "true" — otherwise it answers 200 { skipped: "SWITCH_OFF" } before it reads anything
+#   - DEPLOY-BEFORE-ACTIVATE: verified deploy → Worker variable → repository variable → a dry-run workflow_dispatch
+#   - manual run (workflow_dispatch, switch on): dry_run defaults to true (gates only, nothing written but the run row)
+#   - probe (manual run, input probe=true, only while the repository switch is off): one POST that must answer
+#     200 { skipped: "SWITCH_OFF" }; any other answer fails the run
+#   - alerts (owner D3): the run FAILS when the route's answer says alert (ABORTED, no success in 26 h, 3 FAILED in a
+#     row) or is not 200 → GitHub e-mails the owner. The log shows counts and codes only
+#   - overlapping runs are safe (the route's single-RUNNING lock); concurrency also queues them here
+name: ca-sync
+
+on:
+  schedule:
+    - cron: "23 */3 * * *"
+  workflow_dispatch:
+    inputs:
+      probe:
+        description: 'Probe once while CA_SYNC_ENABLED is off: the route must answer "skipped"'
+        type: boolean
+        default: false
+      dry_run:
+        description: "Manual run only: gates only, no draft written (default true)"
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: ca-sync
+  cancel-in-progress: false
+
+jobs:
+  trigger:
+    if: vars.CA_SYNC_ENABLED == 'true' || (github.event_name == 'workflow_dispatch' && inputs.probe && vars.CA_SYNC_ENABLED != 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: POST the CA sync route (counts and codes only in the answer)
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          CA_SYNC_URL: https://couragelibrary.in/api/cron/ca-sync
+          REPO_SWITCH: ${{ vars.CA_SYNC_ENABLED }}
+          PROBE: ${{ vars.CA_SYNC_ENABLED != 'true' }}
+          TRIGGER: ${{ github.event_name == 'schedule' && 'schedule' || 'manual' }}
+          DRY_RUN: ${{ github.event_name == 'schedule' && 'false' || (inputs.dry_run && 'true' || 'false') }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CRON_SECRET}" ]; then echo "CRON_SECRET not set"; exit 1; fi
+          if [ "${CA_SYNC_URL}" != "https://couragelibrary.in/api/cron/ca-sync" ]; then echo "CA_SYNC_URL must be https://couragelibrary.in/api/cron/ca-sync"; exit 1; fi
+          if [ "${DRY_RUN}" != "true" ] && [ "${DRY_RUN}" != "false" ]; then echo "DRY_RUN must be true or false"; exit 1; fi
+          body="{\"trigger\":\"${TRIGGER}\",\"dryRun\":${DRY_RUN}}"
+          code=$(curl -s -o body.json -w '%{http_code}' --max-time 90 --proto '=https' --max-redirs 0 -X POST \
+            -H "Authorization: Bearer ${CRON_SECRET}" -H "X-CA-Sync-Switch: ${REPO_SWITCH}" -H "Content-Type: application/json" \
+            --data "${body}" "${CA_SYNC_URL}")
+          echo "HTTP ${code}"
+          # the body holds counts and codes only (never a headline, link, host, key or id)
+          node -e 'const b=JSON.parse(require("fs").readFileSync("body.json","utf8"));const {ok,skipped,trigger,dryRun,status,errorCode,level,alert,alertReasons,counts}=b;console.log(JSON.stringify({ok,skipped,trigger,dryRun,status,errorCode,level,alert,alertReasons,counts}))' || true
+          test "${code}" = "200"
+          if [ "${PROBE}" = "true" ]; then node -e 'const b=JSON.parse(require("fs").readFileSync("body.json","utf8"));if(b.skipped!=="SWITCH_OFF"){console.log("PROBE FAIL: the route did not answer skipped=SWITCH_OFF");process.exit(1)}console.log("PROBE PASS: skipped=SWITCH_OFF")'; exit 0; fi
+          node -e 'const b=JSON.parse(require("fs").readFileSync("body.json","utf8"));if(b.skipped==="SWITCH_OFF"){console.log("ALERT: the repository switch is on but the Worker switch is off (or not deployed)");process.exit(1)}if(b.alert!==false){console.log("ALERT: "+(Array.isArray(b.alertReasons)?b.alertReasons.join(","):"no answer"));process.exit(1)}console.log("OK")'

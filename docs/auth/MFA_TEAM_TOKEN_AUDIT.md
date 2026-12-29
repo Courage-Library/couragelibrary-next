@@ -38,6 +38,7 @@ PUBLISH-CONFIRM-LIVE the crash at the first draft).
 | `scripts/live/test_ca4_lessons.cjs` | CA4-LESSONS-LIVE | converted | round 1 |
 | `scripts/live/test_ca5_courses.cjs` | CA5-COURSES-LIVE | converted | round 1 (service-only refusals, now with a real AAL2 admin) |
 | `scripts/live/test_ca7.cjs` | CA7-LIVE | converted | round 1 (service-only refusals, now with a real AAL2 admin) |
+| `scripts/live/test_ca75_live.cjs` | CA75-LIVE | not team | 195: a random AAL1 user (no QA team id) and anon → 42501 on ca_sync_runs / ca_sync_items (no grant, no policy); the rest runs as the service role in a rolled-back transaction |
 | `scripts/live/test_course_ux1.cjs` | COURSE-UX-1-LIVE | not team | E-3: QA staff as another user reads none of a student's evidence (no team read path) |
 | `scripts/live/test_exam_categories.cjs` | EXAM-CATEGORIES-LIVE | converted | round 1 |
 | `scripts/live/test_exam_intake_e1.cjs` | EXAM-INTAKE-E1-LIVE | converted | round 1 |
@@ -98,4 +99,4 @@ Closed (owner 2026-12-21, EDITOR-LIVE-E07): `scripts/test_gap2_4b_editor.cjs` wa
 mode archived leftover QA drafts as the QA admin with an AAL1 token in a committed transaction. The mode is dropped; the
 script is offline only and sets no claims any more (CI coverage unchanged: EDITOR offline, GAP2-4A, RLS P-8).
 
-Totals: 27 converted, 4 service-only refusal, 36 not team, 0 open.
+Totals: 27 converted, 4 service-only refusal, 37 not team, 0 open.

@@ -100,6 +100,9 @@ const EXAM_ALIAS_MAP: Record<string, string> = {
   nda: 'defence-services',
 };
 
+/** CA-8.1: the exam slugs the feed's exam tags resolve to (the scheduled sync reads only these exam ids). */
+export const CA_FEED_EXAM_SLUGS: readonly string[] = Object.freeze(Array.from(new Set(Object.values(EXAM_ALIAS_MAP))));
+
 // Publisher Source Tier Classification
 const TIER_1_PUBLISHERS = [
   'press information bureau',

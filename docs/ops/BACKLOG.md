@@ -142,6 +142,17 @@ either one as a check.
 
 ## CA-7.5b (owner, 2026-12-28 — after CA-7.5a; its migration waits its DB turn after 192/193): run log, scheduled sync, alerts (OPEN; D4 + D7 decided 28 Dec — the exact Pages host still to come from the owner)
 
+- **CA-8.1 (owner brief 30 Dec 2026; this entry's lane, renamed): BUILT on local branch `feat/ca-8-1`, not pushed.**
+  - Host given by the owner: `courage-library-news-feed.pages.dev` (D7 below). Migration **195** (194 = PASSAGE-GROUPS
+    P2b): `ca_sync_runs` + `ca_sync_items`, rollback `docs/database/rollback/195_rollback.sql`, 195 in EXAM-INTAKE-E2 L-0a.
+  - Route `POST /api/cron/ca-sync`, workflow `ca-sync.yml` (every 3 h, `permissions: {}`), runbook
+    `docs/ops/CA_SYNC_RUNBOOK.md`, status card reads the run log (no Run button). Both switches stay OFF; the owner turns
+    them on (Worker variable, then repo variable, then a dry-run `workflow_dispatch`).
+  - Gates: CA75-RESILIENCE R-07..R-13 (offline); CA75-LIVE (`scripts/live/test_ca75_live.cjs`) 14/14 on a throwaway
+    local copy (pre-194 backup), with three negative controls. 195 apply + rollback proven locally (data unchanged).
+  - Waits for: the owner's named OK on 4 CA75-RESILIENCE pin lines (7.5a → 8.1) and on adding CA75-LIVE to CI;
+    decisions D-TAX / D-CAT; P2b's nightly green → DB window → "go DB" → "release".
+
 - **Migration (probably 194):**
   - `ca_sync_runs` + `ca_sync_items` (RLS on, server-only, counts / codes only, kept 90 days);
   - a partial unique index (one RUNNING run);
