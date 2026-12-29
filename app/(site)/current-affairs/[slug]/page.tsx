@@ -1,269 +1,220 @@
-import React from 'react';
+import React, { cache } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { Container } from '@/components/ui/legacy/container';
-import { CurrentAffairsService } from '@/services/current-affairs.service';
-import { ExamMdxArticleRenderer } from '@/components/exams/exam-mdx-article-renderer';
-import { CurrentAffairsSourcesCard } from '@/components/current-affairs/current-affairs-sources-card';
-import { CurrentAffairsExamBadges } from '@/components/current-affairs/current-affairs-exam-badges';
-import { CurrentAffairsLearningCta } from '@/components/current-affairs/current-affairs-learning-cta';
-import { CurrentAffairsCard } from '@/components/current-affairs/current-affairs-card';
-import { formatEventDate } from '@/lib/current-affairs/format-event-date';
-import { constructMetadata } from '@/lib/seo/metadata';
-import { generateArticleSchema, generateBreadcrumbSchema } from '@/lib/seo/jsonld';
 import type { Metadata } from 'next';
-import {
-  Calendar,
-  Layers,
-  Sparkles,
-  ArrowLeft,
-  BookOpen,
-  CheckCircle2,
-  Share2,
-  ChevronRight,
-  Flame,
-} from 'lucide-react';
+import { Container } from '@/components/ui/legacy/container';
+import { JsonLd } from '@/components/seo/json-ld';
+import { CaErrorState } from '@/components/current-affairs/ca-states';
+import { CaStoryRow } from '@/components/current-affairs/ca-story-row';
+import '@/components/current-affairs/ca-student.css';
+import { CurrentAffairsStudentService } from '@/services/current-affairs-student.service';
+import { constructMetadata } from '@/lib/seo/metadata';
+import { isSupportTicketsEnabled } from '@/lib/support/tickets';
+import { SUPPORT_EMAIL } from '@/content/support';
+import { categoryLabel, categoryTone, dayLabel, istToday, plainText, sourceTierLabel, splitFact } from '@/lib/current-affairs/student-view';
+import { caBreadcrumbJsonLd, caDayPath, caStoryPath, newsArticleJsonLd, storyCrumbs, storyDates, storyMeta, CA_HUB_PATH } from '@/lib/current-affairs/student-seo';
 
+/**
+ * CA-8.3 story page (owner mockup "Story page"): category, headline, "Verified" (every story here passed review and was
+ * published), the exams it matters for, key points, the key facts table, sources with their tier, lesson / practice
+ * links, "Save to revise" (shown disabled, "Coming soon": wired in CA-8.4) and "Report an error".
+ * Only a PUBLISHED article through its published-version pointer is rendered (CurrentAffairsStudentService.readStory);
+ * a draft, an archived story or an unknown slug → 404; a failed read → the "Couldn't load" state (noindex), never a 404.
+ * SEO: NewsArticle (dateModified moves with a correction) + BreadcrumbList; the generated share card next to this file.
+ */
 export const revalidate = 60;
 
 interface ArticleReaderPageProps {
   params: Promise<{ slug: string }>;
 }
 
+const readStory = cache((slug: string) => CurrentAffairsStudentService.readStory(slug));
+const readDay = cache((date: string) => CurrentAffairsStudentService.readDay(date));
+
 export async function generateMetadata({ params }: ArticleReaderPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const article = await CurrentAffairsService.getBySlug(slug);
+  const res = await readStory(slug);
+  if (res.state === 'error') return constructMetadata({ title: 'Current Affairs', noIndex: true });
+  if (res.state !== 'ok') return constructMetadata({ title: 'Current Affairs story not found', noIndex: true });
+  return constructMetadata(storyMeta(res.story));
+}
 
-  if (!article || article.status !== 'PUBLISHED') {
-    return constructMetadata({
-      title: 'Current Affairs Article Not Found',
-      noIndex: true,
-    });
-  }
-
-  const cleanDescription = (article.summaryMd || '')
-    .replace(/[#*`_\[\]()]/g, '')
-    .trim()
-    .slice(0, 160);
-
-  const keywords = [
-    article.category.replace('_', ' '),
-    'Daily Current Affairs',
-    'General Awareness',
-    'UPSC Current Affairs',
-    'SSC CGL Current Affairs',
-    ...article.examMappings.map((em) => em.examTitle),
-  ].filter(Boolean);
-
-  return constructMetadata({
-    title: `${article.headline} — Current Affairs`,
-    description: cleanDescription || `Exam-oriented analysis and key takeaways for ${article.headline}.`,
-    canonicalUrl: `/current-affairs/${article.slug}`,
-    keywords,
-    ogType: 'article',
-    publishedTime: article.publishedAt || undefined,
-    modifiedTime: article.publishedAt || undefined,
-  });
+function reportHref(slug: string): string {
+  if (isSupportTicketsEnabled()) return '/help/tickets/new';
+  return `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`Error in current affairs story: ${slug}`)}`;
 }
 
 export default async function CurrentAffairsArticleReaderPage({ params }: ArticleReaderPageProps) {
   const { slug } = await params;
-  const article = await CurrentAffairsService.getBySlug(slug);
-
-  if (!article || article.status !== 'PUBLISHED') {
-    notFound();
+  const res = await readStory(slug);
+  if (res.state === 'missing') notFound();
+  if (res.state === 'error') {
+    return (
+      <div className="cas-page" data-ca-page="story" data-ca-state="error">
+        <Container className="max-w-3xl">
+          <CaErrorState retryHref={caStoryPath(slug)} page />
+        </Container>
+      </div>
+    );
   }
 
-  const formattedEventDate = formatEventDate(article.newsDate);
-
-  const cleanDescription = (article.summaryMd || '')
-    .replace(/[#*`_\[\]()]/g, '')
-    .trim()
-    .slice(0, 160);
-
-  // Structured Data (NewsArticle & Breadcrumbs)
-  const articleSchema = generateArticleSchema({
-    headline: article.headline,
-    description: cleanDescription || article.headline,
-    url: `/current-affairs/${article.slug}`,
-    datePublished: article.publishedAt || new Date().toISOString(),
-    dateModified: article.publishedAt || new Date().toISOString(),
-    articleType: 'NewsArticle',
-  });
-
-  const breadcrumbSchema = generateBreadcrumbSchema([
-    { label: 'Home', href: '/' },
-    { label: 'Current Affairs', href: '/current-affairs' },
-    { label: formattedEventDate, href: `/current-affairs/date/${article.newsDate}` },
-    { label: article.headline, href: `/current-affairs/${article.slug}` },
-  ]);
+  const s = res.story;
+  const day = await readDay(s.newsDate);
+  const quizMockId = day.state === 'ok' ? day.quizMockId : null;
+  const moreFromDay = day.state === 'ok' ? day.stories.filter((x) => x.slug !== s.slug).slice(0, 5) : [];
+  const { published, modified } = storyDates(s);
+  const corrected = s.versionNumber > 1 && Boolean(published && modified && modified > published);
+  const facts = s.keyFacts.map(splitFact);
+  const paragraphs = s.keyPoints.length ? [] : s.summaryMd.split(/\n\s*\n/).map(plainText).filter(Boolean);
 
   return (
-    <div className="min-h-screen bg-slate-50/50 py-8 md:py-12">
-      {/* JSON-LD Structured Data */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(articleSchema) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
-      />
-      <Container className="max-w-4xl space-y-8">
-        {/* Breadcrumb Navigation */}
-        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-slate-500 overflow-x-auto whitespace-nowrap pb-1">
-          <Link href="/" className="hover:text-blue-600 transition-colors">
-            Home
-          </Link>
-          <ChevronRight className="w-3.5 h-3.5 text-fg-secondary shrink-0" />
-          <Link href="/current-affairs" className="hover:text-blue-600 transition-colors">
-            Current Affairs
-          </Link>
-          <ChevronRight className="w-3.5 h-3.5 text-fg-secondary shrink-0" />
-          <Link
-            href={`/current-affairs/date/${article.newsDate}`}
-            className="hover:text-blue-600 transition-colors"
-          >
-            {formattedEventDate}
-          </Link>
-          <ChevronRight className="w-3.5 h-3.5 text-fg-secondary shrink-0" />
-          <span className="text-slate-800 font-semibold truncate max-w-[200px] sm:max-w-xs">
-            {article.headline}
-          </span>
+    <div className="cas-page" data-ca-page="story" data-ca-state="ok">
+      <JsonLd data={newsArticleJsonLd(s)} />
+      <JsonLd data={caBreadcrumbJsonLd(storyCrumbs(s))} />
+      <Container className="max-w-3xl">
+        <nav aria-label="Breadcrumb">
+          <ol className="cas-crumbs">
+            <li>
+              <Link href="/">Home</Link>
+            </li>
+            <li>
+              <Link href={CA_HUB_PATH}>Current Affairs</Link>
+            </li>
+            <li>
+              <Link href={caDayPath(s.newsDate)}>{dayLabel(s.newsDate)}</Link>
+            </li>
+          </ol>
         </nav>
 
-        {/* Back Link */}
-        <div>
-          <Link
-            href={`/current-affairs/date/${article.newsDate}`}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-blue-600 transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Back to {formattedEventDate} Intelligence Feed</span>
-          </Link>
-        </div>
-
-        {/* Article Main Header */}
-        <header className="space-y-4 pt-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800 border border-blue-200">
-              {article.category.replace('_', ' ')}
+        <article className="cas-panel cas-story" data-ca-story-page={s.slug}>
+          <span className={`cas-tag cas-tag--${categoryTone(s.category)}`}>{categoryLabel(s.category)}</span>
+          <h1 className="cas-story__h">{s.headline}</h1>
+          <div className="cas-meta">
+            <time dateTime={s.newsDate}>{dayLabel(s.newsDate)}</time>
+            <span aria-hidden="true">·</span>
+            <span className="cas-verified" data-ca-verified="">
+              ✓ Verified
             </span>
-
-            {article.importanceTier === 'CRITICAL' && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-rose-100 text-rose-800 border border-rose-300">
-                <Flame className="w-3.5 h-3.5 text-rose-600" />
-                Critical event
-              </span>
+            {s.exams.length > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span data-ca-exams="">For {s.exams.join(', ')}</span>
+              </>
             )}
-            {article.importanceTier === 'HIGH' && (
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-primary-50 text-primary-800 border border-primary-200">
-                High relevance
-              </span>
+            {corrected && modified && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span data-ca-corrected="">
+                  Updated <time dateTime={modified}>{dayLabel(istToday(Date.parse(modified)))}</time>
+                </span>
+              </>
             )}
-
-            <div className="flex items-center text-xs text-slate-500 font-medium ml-auto">
-              <Calendar className="w-3.5 h-3.5 mr-1 text-fg-secondary" />
-              <span>Event Date: {formattedEventDate}</span>
-            </div>
           </div>
 
-          <h1 className="text-2xl md:text-4xl font-extrabold tracking-tight text-slate-900 leading-tight">
-            {article.headline}
-          </h1>
-        </header>
-
-        {/* Key Takeaways & Exam Summary Callout */}
-        {article.keyTakeaways && article.keyTakeaways.length > 0 && (
-          <section
-            aria-labelledby="key-takeaways-heading"
-            className="rounded-card border border-line bg-surface-sunken p-5 md:p-6"
-          >
-            <div className="flex items-center gap-2 mb-3">
-              <Sparkles aria-hidden="true" className="w-5 h-5 text-primary-700" />
-              <h2 id="key-takeaways-heading" className="text-h3 font-bold text-fg">
-                Key Exam Takeaways
-              </h2>
-            </div>
-            <ul className="space-y-2 text-sm text-slate-800">
-              {article.keyTakeaways.map((point, idx) => (
-                <li key={idx} className="flex items-start gap-2.5">
-                  <CheckCircle2 aria-hidden="true" className="w-4 h-4 text-success-700 shrink-0 mt-0.5" />
-                  <span>{point}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        {/* Important Facts Section (if present) */}
-        {article.importantFacts && article.importantFacts.length > 0 && (
-          <section
-            aria-labelledby="important-facts-heading"
-            className="rounded-2xl border border-blue-200 bg-blue-50/30 p-5 md:p-6 shadow-sm"
-          >
-            <h2 id="important-facts-heading" className="text-sm font-bold uppercase tracking-wider text-blue-900 mb-3">
-              Important Memorization Points
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {article.importantFacts.map((fact, idx) => (
-                <div
-                  key={idx}
-                  className="p-3 rounded-xl bg-white border border-slate-200/80 text-xs font-medium text-slate-800"
-                >
-                  {fact}
-                </div>
+          {s.keyPoints.length > 0 ? (
+            <>
+              <h2 className="cas-h2">Key points</h2>
+              <ul className="cas-kp" data-ca-key-points="">
+                {s.keyPoints.map((p, i) => (
+                  <li key={i}>{p}</li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <div className="cas-body">
+              {paragraphs.map((p, i) => (
+                <p key={i}>{p}</p>
               ))}
             </div>
-          </section>
-        )}
+          )}
 
-        {/* Structured Analysis Body via ExamMdxArticleRenderer */}
-        <article className="prose prose-slate max-w-none pt-2">
-          <ExamMdxArticleRenderer content={article.summaryMd} />
+          {facts.length > 0 && (
+            <div className="cas-facts" data-ca-key-facts="">
+              <table>
+                <caption>Key facts for revision</caption>
+                <tbody>
+                  {facts.map((f, i) =>
+                    f.label ? (
+                      <tr key={i}>
+                        <th scope="row">{f.label}</th>
+                        <td>{f.value}</td>
+                      </tr>
+                    ) : (
+                      <tr key={i}>
+                        <td colSpan={2}>{f.value}</td>
+                      </tr>
+                    ),
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {(s.lessons.length > 0 || quizMockId || s.questionCount > 0) && (
+            <>
+              <h2 className="cas-h2">Learn &amp; practise</h2>
+              <div className="cas-rel" data-ca-learn="">
+                {s.lessons.map((l) => (
+                  <Link key={l.slug} href={`/articles/${l.slug}`}>
+                    Lesson: {l.title}
+                  </Link>
+                ))}
+                {quizMockId && <Link href={`/mock-tests/${quizMockId}`}>Daily quiz: {dayLabel(s.newsDate)}</Link>}
+                {s.questionCount > 0 && <Link href="/practice">Practice questions</Link>}
+              </div>
+            </>
+          )}
+
+          <div className="cas-actions">
+            <button type="button" className="cas-btn" disabled aria-describedby="cas-save-soon" data-ca-save="">
+              Save to revise{' '}
+              <span className="cas-soon" id="cas-save-soon">
+                Coming soon
+              </span>
+            </button>
+            <a href={reportHref(s.slug)} className="cas-btn" data-ca-report="">
+              Report an error
+            </a>
+          </div>
+
+          <div className="cas-src" data-ca-sources="">
+            {s.sources.length > 0 ? (
+              <>
+                <span>{s.sources.length === 1 ? 'Source:' : 'Sources:'}</span>
+                <ul>
+                  {s.sources.map((src, i) => (
+                    <li key={i}>
+                      <a href={src.url} target="_blank" rel="noopener noreferrer">
+                        {src.publisher || src.title}
+                        {src.title && src.publisher ? `: ${src.title}` : ''}
+                      </a>{' '}
+                      ({sourceTierLabel(src.tier)})
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+            <p style={{ margin: '6px 0 0' }}>Summary reviewed by Courage Library.</p>
+          </div>
         </article>
 
-        {/* Exam Applicability Badges */}
-        {article.examMappings && article.examMappings.length > 0 && (
-          <CurrentAffairsExamBadges
-            examMappings={article.examMappings}
-            examRelevanceNotes={article.examRelevanceNotes}
-          />
-        )}
-
-        {/* Learning Unit & Question CTAs */}
-        <CurrentAffairsLearningCta
-          learningUnits={article.relatedLearningUnits}
-          questions={article.relatedQuestions}
-        />
-
-        {/* Verified Sources & Fact Provenance */}
-        {article.sources && article.sources.length > 0 && (
-          <CurrentAffairsSourcesCard sources={article.sources} />
-        )}
-
-        {/* Related Articles in Same Category */}
-        {article.relatedArticles && article.relatedArticles.length > 0 && (
-          <section aria-labelledby="related-articles-heading" className="pt-8 border-t border-slate-200 space-y-4">
-            <h2 id="related-articles-heading" className="text-lg font-bold text-slate-900">
-              Related {article.category.replace('_', ' ')} Intelligence
+        {moreFromDay.length > 0 && (
+          <section aria-labelledby="cas-more" style={{ marginTop: 20 }}>
+            <h2 id="cas-more" className="cas-h2">
+              More from {dayLabel(s.newsDate)}
             </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {article.relatedArticles.map((rel) => (
-                <Link
-                  key={rel.id}
-                  href={`/current-affairs/${rel.slug}`}
-                  className="group block p-4 rounded-xl bg-white border border-slate-200 hover:border-blue-400 transition-colors shadow-sm"
-                >
-                  <div className="flex items-center justify-between gap-2 text-xs text-slate-500 mb-1.5">
-                    <span>{formatEventDate(rel.newsDate)}</span>
-                    <span className="font-semibold text-blue-600">{rel.category.replace('_', ' ')}</span>
-                  </div>
-                  <h3 className="text-sm font-bold text-slate-900 group-hover:text-blue-600 transition-colors line-clamp-2">
-                    {rel.headline}
-                  </h3>
+            <div className="cas-card">
+              <ul className="cas-list">
+                {moreFromDay.map((x) => (
+                  <CaStoryRow key={x.id} story={x} />
+                ))}
+              </ul>
+              <div className="cas-card__ft">
+                <span />
+                <Link href={caDayPath(s.newsDate)} className="cas-link">
+                  All stories of {dayLabel(s.newsDate)} →
                 </Link>
-              ))}
+              </div>
             </div>
           </section>
         )}

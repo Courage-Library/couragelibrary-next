@@ -232,6 +232,21 @@ export class CurrentAffairsService {
   }
 
   /**
+   * CA-8.3: the id of a date's PUBLISHED Daily 10Q mock (the narrow public read of PAY-1 B2b, migration 145), or null —
+   * the day page's quiz banner shows only a published quiz. A failed read → null (no banner, never a dead link).
+   */
+  static async getPublishedDailyQuizMockId(dateStr: string): Promise<string | null> {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
+    try {
+      const supabase = createPublicServerSupabaseClient();
+      const { data, error } = await supabase.rpc('fn_public_ca_daily_mock_id', { p_date: dateStr });
+      return !error && typeof data === 'string' && data.length > 0 ? data : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Fetches full detail of a published Current Affairs article by slug
    */
   static async getBySlug(slug: string, db?: DbQueryInterface): Promise<CurrentAffairsDetail | null> {

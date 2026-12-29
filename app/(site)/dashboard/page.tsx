@@ -28,10 +28,11 @@ import { getProEndingSoon } from "@/lib/payments/pro-server";
 import { ProEndingBanner } from "@/components/payments/pro-ending-banner";
 import { PlanCard } from "@/components/study-plan/plan-card";
 import { loadTodayPlan } from "@/lib/study-plan/server";
+import { CaTodayCard } from "@/components/current-affairs/ca-today-card";
 
 export const revalidate = 0; // Dynamic server page
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ ca?: string | string[] }> }) {
   // AUTH-1 2a: tri-state session first — a Supabase outage shows a retry state, never a login redirect
   const authSession = await getServerSession();
   if (authSession.state === "error") return <SessionUnavailable />;
@@ -52,6 +53,7 @@ export default async function DashboardPage() {
   // DAILY-STUDY-PLAN (D1): "Today's plan" replaces the next-step card — its continue-lesson and first steps are plan items
   // now. A read error, no main exam or an empty plan → no card (never a guessed plan); "Pick your exam" covers no exam.
   const todayPlan = await loadTodayPlan(await createServerSupabaseClient(), authSession.user.id);
+  const { ca: caParam } = await searchParams;
 
   return (
     <div className="py-8 bg-slate-50/50 min-h-[calc(100vh-4rem)]">
@@ -92,6 +94,9 @@ export default async function DashboardPage() {
         </div>
 
         {todayPlan.kind === "plan" && todayPlan.plan.items.length > 0 && <PlanCard plan={todayPlan.plan} />}
+
+        {/* CA-8.3: "Today's Current Affairs" — published stories only; ?ca=<YYYY-MM-DD> shows a past day (calendar links) */}
+        <CaTodayCard requested={typeof caParam === "string" ? caParam : null} />
 
         {/* Quick Action Hub */}
         <QuickActionCards mistakesCount={data.mistakesCount} battles={isFeatureEnabled("BATTLES")} memoryLock={isMemoryLockEnabled()} />

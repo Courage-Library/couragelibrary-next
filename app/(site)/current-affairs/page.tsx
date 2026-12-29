@@ -16,6 +16,11 @@ import {
 import { formatEventDate } from '@/lib/current-affairs/format-event-date';
 import { dailyQuizShape } from '@/lib/current-affairs/daily-quiz';
 import { constructMetadata } from '@/lib/seo/metadata';
+import { JsonLd } from '@/components/seo/json-ld';
+import { CaCalendar } from '@/components/current-affairs/ca-calendar';
+import '@/components/current-affairs/ca-student.css';
+import { CurrentAffairsStudentService } from '@/services/current-affairs-student.service';
+import { caBreadcrumbJsonLd, caDayPath, hubCrumbs, storyItemListJsonLd } from '@/lib/current-affairs/student-seo';
 
 export const revalidate = 60; // ISR cache revalidation every 60 seconds
 
@@ -38,6 +43,11 @@ export const metadata = constructMetadata({
 export default async function CurrentAffairsHubPage() {
   const hubData = await CurrentAffairsService.getHubData();
   const { todayDate, todayFeed, recentArticles, categoryCounts, dailyQuiz } = hubData;
+  // CA-8.3: the calendar's dots (published days of this month) and the hub's ItemList — today's stories, else the
+  // recently published ones (the same published rows the page shows)
+  const publishedDays = await CurrentAffairsStudentService.readPublishedDays(todayDate.slice(0, 7));
+  const listed = (todayFeed.articles.length > 0 ? todayFeed.articles : recentArticles).filter((a) => Boolean(a.slug) && Boolean(a.headline));
+  const itemList = storyItemListJsonLd(todayFeed.articles.length > 0 ? 'Today\'s current affairs' : 'Recently published current affairs', listed);
   // F7 (R12): the quiz card states only the published mock's own facts
   const quizShape = dailyQuiz.status === 'ALREADY_PUBLISHED' ? await dailyQuizShape(dailyQuiz.mockTestId) : null;
   // newest PUBLISHED news date other than today (recentArticles: status PUBLISHED, ordered by news_date desc)
@@ -60,12 +70,16 @@ export default async function CurrentAffairsHubPage() {
 
   return (
     <div className="min-h-screen bg-canvas py-8 md:py-12">
+      <JsonLd data={caBreadcrumbJsonLd(hubCrumbs())} />
+      {itemList && <JsonLd data={itemList} />}
       <Container className="space-y-10">
         {/* Hub Hero Header */}
         <div className="space-y-4 max-w-3xl">
           <h1 className="text-h1 font-bold text-fg">
             Current Affairs
           </h1>
+
+          <CaCalendar selected={todayDate} today={todayDate} publishedDays={publishedDays.days} daysOk={publishedDays.ok} dayHref={caDayPath} align="left" />
 
           <p className="text-base md:text-lg text-fg-secondary leading-relaxed">
             Daily current affairs for government exams. Each event comes with its key facts, its sources and the exams it

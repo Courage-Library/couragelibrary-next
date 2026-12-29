@@ -1,157 +1,117 @@
-import React from 'react';
+import React, { cache } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { Container } from '@/components/ui/legacy/container';
-import { CurrentAffairsService } from '@/services/current-affairs.service';
-import { CurrentAffairsDailyQuizService } from '@/services/current-affairs-daily-quiz.service';
-import { CurrentAffairsDailyQuizCard } from '@/components/current-affairs/current-affairs-daily-quiz-card';
-import { CurrentAffairsFeedContainer } from '@/components/current-affairs/current-affairs-feed-container';
-import {
-  Calendar,
-  ChevronLeft,
-  ChevronRight,
-  ArrowLeft,
-  Sparkles,
-} from 'lucide-react';
-import { formatEventDate } from '@/lib/current-affairs/format-event-date';
-import { constructMetadata } from '@/lib/seo/metadata';
 import type { Metadata } from 'next';
+import { Container } from '@/components/ui/legacy/container';
+import { JsonLd } from '@/components/seo/json-ld';
+import { CaCalendar } from '@/components/current-affairs/ca-calendar';
+import { CaDayBrowser } from '@/components/current-affairs/ca-day-browser';
+import { CaEmptyState, CaErrorState } from '@/components/current-affairs/ca-states';
+import '@/components/current-affairs/ca-student.css';
+import { CurrentAffairsStudentService } from '@/services/current-affairs-student.service';
+import { dailyQuizShape } from '@/lib/current-affairs/daily-quiz';
+import { constructMetadata } from '@/lib/seo/metadata';
+import { addDays, dayLabel, istToday, isDay, monthLabel, shortDayLabel } from '@/lib/current-affairs/student-view';
+import { caBreadcrumbJsonLd, caDayPath, caMonthPath, dayCrumbs, dayMeta, storyItemListJsonLd, CA_HUB_PATH } from '@/lib/current-affairs/student-seo';
 
+/**
+ * CA-8.3 day page (owner mockup "Day page"): the day's published stories with category chips + search, the Daily 10Q
+ * banner only when that day's quiz is PUBLISHED, the date pill + calendar, previous / next day and the month page.
+ * "Nothing published" and "Couldn't load" are separate states; both are noindex (dayMeta). Malformed date → 404.
+ */
 export const revalidate = 60;
 
 interface DateFeedPageProps {
   params: Promise<{ date: string }>;
 }
 
+const readDay = cache((date: string) => CurrentAffairsStudentService.readDay(date));
+const readDays = cache((month: string) => CurrentAffairsStudentService.readPublishedDays(month));
+
 export async function generateMetadata({ params }: DateFeedPageProps): Promise<Metadata> {
   const { date } = await params;
-  const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
-  if (!dateRegex.test(date)) {
-    return constructMetadata({ title: 'Invalid Date', noIndex: true });
-  }
-
-  const feed = await CurrentAffairsService.getByDate(date);
-  const formattedDate = formatEventDate(date);
-
-  // If there are 0 published articles on this historical date, do not index empty pages
-  const noIndex = feed.totalArticles === 0;
-
-  return constructMetadata({
-    title: `Current Affairs — ${formattedDate}`,
-    description: `Read ${feed.totalArticles} exam-oriented current affairs event(s) for ${formattedDate}. Each event lists its key facts and sources, for government exams.`,
-    canonicalUrl: `/current-affairs/date/${date}`,
-    keywords: [`Current Affairs ${formattedDate}`, `Daily Current Affairs ${date}`, 'Exam Intelligence'],
-    noIndex,
-    ogType: 'website',
-  });
+  if (!isDay(date)) return constructMetadata(dayMeta(date, 0, 'invalid'));
+  const day = await readDay(date);
+  return constructMetadata(dayMeta(date, day.stories.length, day.state));
 }
 
 export default async function CurrentAffairsDateFeedPage({ params }: DateFeedPageProps) {
   const { date } = await params;
+  if (!isDay(date)) notFound();
 
-  // Validate YYYY-MM-DD format
-  const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
-  if (!dateRegex.test(date)) {
-    notFound();
-  }
-
-  const feed = await CurrentAffairsService.getByDate(date);
-  let quizReport;
-  try {
-    quizReport = await CurrentAffairsDailyQuizService.calculateEligibility(date);
-  } catch {
-    quizReport = {
-      status: 'SHORTAGE_BLOCKED' as const,
-      totalEligibleCount: 0,
-      requiredCount: 10,
-      shortageCount: 10,
-      existingMockTestId: feed.dailyQuizMockId || null,
-    };
-  }
-
-  // Calculate prev and next dates
-  const currDateObj = new Date(date);
-  const prevDate = new Date(currDateObj.getTime() - 86400000).toISOString().split('T')[0];
-  const nextDate = new Date(currDateObj.getTime() + 86400000).toISOString().split('T')[0];
-  const todayDate = CurrentAffairsService.getTodayDateStr();
-  const hasNextDate = date < todayDate;
+  const today = istToday();
+  const [day, days] = await Promise.all([readDay(date), readDays(date.slice(0, 7))]);
+  const quizShape = day.quizMockId ? await dailyQuizShape(day.quizMockId) : null;
+  const prev = addDays(date, -1);
+  const next = addDays(date, 1);
+  const month = date.slice(0, 7);
+  const itemList = day.state === 'ok' ? storyItemListJsonLd(`Current Affairs ${dayLabel(date)}`, day.stories) : null;
+  const count = day.stories.length;
 
   return (
-    <div className="min-h-screen bg-slate-50/50 py-8 md:py-12">
-      <Container className="space-y-8">
-        {/* Top Breadcrumb & Navigation */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <Link
-            href="/current-affairs"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-blue-600 transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Back to Current Affairs Hub</span>
-          </Link>
+    <div className="cas-page" data-ca-page="day" data-ca-state={day.state}>
+      <JsonLd data={caBreadcrumbJsonLd(dayCrumbs(date))} />
+      {itemList && <JsonLd data={itemList} />}
+      <Container className="max-w-5xl">
+        <nav aria-label="Breadcrumb">
+          <ol className="cas-crumbs">
+            <li>
+              <Link href="/">Home</Link>
+            </li>
+            <li>
+              <Link href={CA_HUB_PATH}>Current Affairs</Link>
+            </li>
+            <li aria-current="page">{dayLabel(date)}</li>
+          </ol>
+        </nav>
+        <div className="cas-panel">
+          <div className="cas-dayhead">
+            <div>
+              <h1 className="cas-h1">Current Affairs · {dayLabel(date)}</h1>
+              <p className="cas-sub">
+                {day.state === 'ok' ? `${count} verified ${count === 1 ? 'story' : 'stories'}` : day.state === 'error' ? 'Stories could not be loaded' : 'No stories published'}
+              </p>
+            </div>
+            <CaCalendar selected={date} today={today} publishedDays={days.days} daysOk={days.ok} dayHref={caDayPath} />
+          </div>
 
-          {/* Date Pager */}
-          <div className="flex items-center gap-2">
-            <Link
-              href={`/current-affairs/date/${prevDate}`}
-              className="focus-ring inline-flex min-h-12 items-center gap-1 px-3 rounded-xl text-body-sm font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition-colors"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-              <span>{formatEventDate(prevDate)}</span>
+          {day.state === 'ok' && day.quizMockId && (
+            <div className="cas-quiz" data-ca-quiz="">
+              <span aria-hidden="true" style={{ fontSize: 24 }}>
+                ?
+              </span>
+              <div className="cas-quiz__t">
+                <span className="cas-quiz__h">{quizShape ? `Daily ${quizShape.totalQuestions}-question quiz` : 'Daily quiz'}</span>
+                <span className="cas-quiz__s">
+                  Built from this day&apos;s verified stories{quizShape ? ` · about ${quizShape.durationMinutes} minutes` : ''}
+                </span>
+              </div>
+              <Link href={`/mock-tests/${day.quizMockId}`} className="cas-btn cas-btn--p">
+                Start quiz
+              </Link>
+            </div>
+          )}
+
+          <div style={{ marginTop: 14 }}>
+            {day.state === 'ok' && <CaDayBrowser stories={day.stories} />}
+            {day.state === 'empty' && <CaEmptyState date={date} page />}
+            {day.state === 'error' && <CaErrorState retryHref={caDayPath(date)} page />}
+          </div>
+
+          <nav className="cas-pager" aria-label="Other days">
+            <Link href={caDayPath(prev)} className="cas-btn" rel="prev">
+              ← {shortDayLabel(prev)}
             </Link>
-
-            {hasNextDate && (
-              <Link
-                href={`/current-affairs/date/${nextDate}`}
-                className="focus-ring inline-flex min-h-12 items-center gap-1 px-3 rounded-xl text-body-sm font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition-colors"
-              >
-                <span>{formatEventDate(nextDate)}</span>
-                <ChevronRight className="w-3.5 h-3.5" />
+            {next <= today && (
+              <Link href={caDayPath(next)} className="cas-btn" rel="next">
+                {shortDayLabel(next)} →
               </Link>
             )}
-          </div>
+            <Link href={caMonthPath(month)} className="cas-btn">
+              {monthLabel(month)} month page
+            </Link>
+          </nav>
         </div>
-
-        {/* Page Header */}
-        <div className="space-y-2">
-          <div className="flex items-center gap-2 text-xs font-bold text-blue-600">
-            <Calendar className="w-4 h-4" />
-            <span>DAILY INTELLIGENCE FEED</span>
-          </div>
-
-          <h1 className="text-2xl md:text-4xl font-extrabold tracking-tight text-slate-900">
-            Current Affairs — {formatEventDate(date)}
-          </h1>
-
-          <p className="text-sm text-slate-600">
-            {feed.totalArticles} published event{feed.totalArticles === 1 ? '' : 's'} recorded on this date.
-          </p>
-        </div>
-
-        {/* Daily Quiz Card for this Date */}
-        <CurrentAffairsDailyQuizCard
-          dateStr={date}
-          dailyQuiz={{
-            status: quizReport.status,
-            totalEligibleCount: quizReport.totalEligibleCount,
-            requiredCount: 10,
-            shortageCount: quizReport.shortageCount,
-            mockTestSlug: `ca-daily-${date}`,
-            mockTestId: feed.dailyQuizMockId || quizReport.existingMockTestId,
-          }}
-        />
-
-        {/* Feed List */}
-        <section aria-labelledby="date-articles-heading" className="space-y-6 pt-4">
-          <h2 id="date-articles-heading" className="sr-only">
-            Articles for {formatEventDate(date)}
-          </h2>
-
-          <CurrentAffairsFeedContainer
-            articles={feed.articles}
-            emptyTitle={`Nothing published for ${formatEventDate(date)}`}
-            emptyDescription="We have not published current affairs for this date."
-          />
-        </section>
       </Container>
     </div>
   );
