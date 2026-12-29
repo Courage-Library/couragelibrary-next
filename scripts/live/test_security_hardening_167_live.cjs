@@ -118,7 +118,12 @@ const pinsOf = (block) => {
   return out;
 };
 const BEFORE = pinsOf(SQL.slice(SQL.indexOf('DO $pre$'), SQL.indexOf('$pre$;')));
-const AFTER = pinsOf(SQL.slice(SQL.indexOf('DO $proof$')));
+// PASSAGE-GROUPS P2b (194, owner OK by name): practice / Memory Lock add + answer were re-created by 194 (one condition
+// widened each); their after-pins come from 194's proof, every other function keeps the 167 after-pin
+const SQL194 = fs.readFileSync(path.join(ROOT, 'supabase/migrations/20261229000194_passage_groups_p2b.sql'), 'utf8');
+const AFTER194 = pinsOf(SQL194.slice(SQL194.indexOf('DO $proof$')));
+const AFTER = { ...pinsOf(SQL.slice(SQL.indexOf('DO $proof$'))), ...Object.fromEntries(Object.entries(AFTER194).filter(([, v]) => v)) };
+if (!['practice', 'mlAdd', 'mlAnswer'].every((k) => AFTER194[k]) || Object.values(AFTER194).filter(Boolean).length !== 3) throw new Error('194 proof pins: want exactly practice / mlAdd / mlAnswer');
 // the 146 fn_mock_test_published, as the rollback restores it (NC-4)
 const PUBLISHED_146 = (() => {
   const i = RB.indexOf('CREATE OR REPLACE FUNCTION public.fn_mock_test_published(');

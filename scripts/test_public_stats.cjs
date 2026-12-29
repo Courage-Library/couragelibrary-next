@@ -58,7 +58,8 @@ function checkIsolation(src = SRC, files = null) {
 // ---------------------------------------------------------------- S-2 / S-3
 const ALLOWED_SELECTS = new Set([
   'id',
-  'id, canonical_topic_id, question_versions!inner(id)',
+  // PASSAGE-GROUPS P2b (owner OK by name, #175): the count reads the passage status columns only (no text, no user data)
+  'id, canonical_topic_id, question_versions!inner(id, passage_version_id, passage_versions(is_current, lifecycle_status, passages(status)))',
   'id, question_id, language, question_text, question_image_url, question_options(option_key, option_text, option_image_url, order_index), question_answers(correct_option_key, explanation_md), questions!inner(status, canonical_topic_id)',
   'id, question_id',
   'question_version_id, mock_tests!inner(status, is_dynamic, created_for_user_id)',
@@ -103,11 +104,15 @@ function world() {
   questions.push({ ...q('q-time', 't-num'), time_sensitive: true });
   // PASSAGE-GROUPS P1: a published, valid question of a passage set — never counted, never a sample (sets are served in P2)
   questions.push(q('q-set', 't-num'));
+  // PASSAGE-GROUPS P2b: a question of a published set is counted; one of a draft set is not
+  questions.push(q('q-set-pub', 't-num'), q('q-set-draft', 't-num'));
   const opts = (vid, extra = {}) => ['A', 'B', 'C', 'D'].map((k, i) => ({ option_key: k, option_text: `opt ${k}`, option_image_url: null, order_index: i, ...(extra[k] || {}) }));
   const v = (qid, over = {}) => ({ id: 'v-' + qid, question_id: qid, language: 'en', question_text: `Question ${qid}?`, question_image_url: null, is_current: true, lifecycle_status: 'PUBLISHED',
     question_options: opts('v-' + qid), question_answers: [{ correct_option_key: 'C', explanation_md: 'Because the long explanation says so, clearly.' }], ...over });
   const versions = [v('q-good'), v('q-good2'), v('q-res'), v('q-mock'), v('q-arch'), v('q-img', { question_image_url: 'https://x/img.png' }), v('q-key', { question_answers: [{ correct_option_key: 'E', explanation_md: 'Because the long explanation says so, clearly.' }] }),
-    v('q-noexp', { question_answers: [{ correct_option_key: 'B', explanation_md: 'short' }] }), v('q-nolesson'), v('q-fix'), v('q-draft'), v('q-testlesson'), v('q-time'), v('q-set', { passage_version_id: 'pv-1' })];
+    v('q-noexp', { question_answers: [{ correct_option_key: 'B', explanation_md: 'short' }] }), v('q-nolesson'), v('q-fix'), v('q-draft'), v('q-testlesson'), v('q-time'), v('q-set', { passage_version_id: 'pv-1' }), v('q-set-pub', { passage_version_id: 'pv-pub' }), v('q-set-draft', { passage_version_id: 'pv-draft' })];
+  // PASSAGE-GROUPS P2b: the passage of a set (pv-1 has no passage row: never counted)
+  const passageVersions = { 'pv-pub': { is_current: true, lifecycle_status: 'PUBLISHED', passages: { status: 'published' } }, 'pv-draft': { is_current: true, lifecycle_status: 'DRAFT', passages: { status: 'draft' } } };
   const mockUse = [
     { question_version_id: 'v-q-mock', mock_tests: { status: 'published', is_dynamic: false, created_for_user_id: null } },
     { question_version_id: 'v-q-arch', mock_tests: { status: 'archived', is_dynamic: false, created_for_user_id: null } },
@@ -115,7 +120,7 @@ function world() {
   ];
   const servable = [{ node_id: 't-num', document_id: 'd-num' }, { node_id: 't-fix', document_id: 'd-fix' }, { node_id: 't-test', document_id: 'd-test' }];
   const docs = [{ id: 'd-num', is_test_content: false }, { id: 'd-fix', is_test_content: false }, { id: 'd-test', is_test_content: true }];
-  return { topics, questions, versions, mockUse, reserved: ['q-res'], servable, docs };
+  return { topics, questions, versions, mockUse, reserved: ['q-res'], servable, docs, passageVersions };
 }
 /** a chainable fake that applies the module's own filters to the world rows */
 function fakeAdmin(w, fail = null) {
@@ -139,7 +144,7 @@ function fakeAdmin(w, fail = null) {
       if (fail === table) return { data: null, error: { message: 'timeout' } };
       let rows;
       if (table === 'canonical_taxonomy_nodes') rows = w.topics.map((t) => ({ ...t }));
-      else if (table === 'questions') rows = w.questions.map((x) => ({ time_sensitive: false, ...x, question_versions: w.versions.filter((v) => v.question_id === x.id && v.is_current && v.lifecycle_status === 'PUBLISHED').map((v) => ({ id: v.id, is_current: v.is_current, lifecycle_status: v.lifecycle_status, passage_version_id: v.passage_version_id ?? null })) }));
+      else if (table === 'questions') rows = w.questions.map((x) => ({ time_sensitive: false, ...x, question_versions: w.versions.filter((v) => v.question_id === x.id && v.is_current && v.lifecycle_status === 'PUBLISHED').map((v) => ({ id: v.id, is_current: v.is_current, lifecycle_status: v.lifecycle_status, passage_version_id: v.passage_version_id ?? null, passage_versions: (w.passageVersions || {})[v.passage_version_id] ?? null })) }));
       else if (table === 'question_versions') rows = w.versions.map((v) => ({ ...v, questions: { status: qOf(v.question_id).status, canonical_topic_id: qOf(v.question_id).canonical_topic_id, time_sensitive: qOf(v.question_id).time_sensitive ?? false } }));
       else if (table === 'mock_questions') rows = w.mockUse.map((u) => ({ ...u }));
       else if (table === 'learning_documents') rows = w.docs.map((d) => ({ ...d }));
@@ -196,14 +201,20 @@ async function checkCount(src = SRC) {
   const w = world();
   const M = loadModule(src, fakeAdmin(w), []);
   const n = await M.loadServableQuestionCount();
-  // published + current PUBLISHED: 11 (q-draft out) − reserved q-res − fixture q-fix = 9. The count never uses lessons:
-  // q-testlesson (a topic whose only lesson is test content) IS counted (TEST-CONTENT-155: the landing 104 is unaffected)
-  assert(n === 9, `servable count ${n} (want 9: published, current PUBLISHED, not time-sensitive, not in a passage set, minus PRO-reserved and QA-fixture; lessons not used)`);
+  // published + current PUBLISHED: 11 (q-draft out) − reserved q-res − fixture q-fix = 9, + q-set-pub (P2b: a published
+  // set's question) = 10. The count never uses lessons: q-testlesson (a topic whose only lesson is test content) IS counted
+  // (TEST-CONTENT-155: the landing 104 is unaffected)
+  assert(n === 10, `servable count ${n} (want 10: published, current PUBLISHED, not time-sensitive, a set question only on a published passage, minus PRO-reserved and QA-fixture; lessons not used)`);
+  // PASSAGE-GROUPS P2b (owner condition C): the draft set is NOT counted — the same world with that set published counts it
+  const pub = world();
+  pub.passageVersions['pv-draft'] = { is_current: true, lifecycle_status: 'PUBLISHED', passages: { status: 'published' } };
+  const nPub = await loadModule(src, fakeAdmin(pub), []).loadServableQuestionCount();
+  assert(nPub === n + 1, `the draft set is counted (draft world ${n}, the same set published ${nPub}: want ${n} and ${n + 1})`);
   const bound = world();
   for (let i = 0; i < 5000; i++) { bound.questions.push({ id: 'bulk' + i, canonical_topic_id: 't-num', status: 'published' }); bound.versions.push({ id: 'vb' + i, question_id: 'bulk' + i, is_current: true, lifecycle_status: 'PUBLISHED' }); }
   assert((await loadModule(src, fakeAdmin(bound), []).loadServableQuestionCount()) === null, 'a full read page must give null (never a possibly cut number)');
   for (const fail of ['questions', 'fn_reserved_question_ids', 'canonical_taxonomy_nodes']) assert((await loadModule(src, fakeAdmin(world(), fail), []).loadServableQuestionCount()) === null, `a failed ${fail} read must give null`);
-  return 'count 9 = published current − reserved − fixture (lessons not used); full page → null; read errors → null';
+  return 'count 10 = published current − reserved − fixture + a published set\'s question (the draft set not counted; lessons not used); full page → null; read errors → null';
 }
 async function checkSamples(src = SRC) {
   const ids = ['q-res', 'q-good', 'q-mock', 'q-arch', 'q-img', 'q-key', 'q-noexp', 'q-nolesson', 'q-fix', 'q-draft', 'q-testlesson', 'q-time', 'q-set', 'q-good2'];
@@ -237,8 +248,9 @@ async function checkSamples(src = SRC) {
       ['fixtures not excluded from the count', () => checkCount(mut(SRC, ' && !(q.canonical_topic_id && fixtures.has(q.canonical_topic_id))', ''))],
       ['a time-sensitive question counted', () => checkCount(mut(SRC, '        .eq("time_sensitive", false) // IMPORTER-POLISH-B\n', ''))],
       ['a time-sensitive sample shown', () => checkSamples(mut(SRC, '.eq("questions.time_sensitive", false)', ''))],
-      ['a passage-set question counted', () => checkCount(mut(SRC, '        .is("question_versions.passage_version_id", null) // PASSAGE-GROUPS P1: a question of a passage set is not served yet (P2)\n', ''))],
-      ['a passage-set sample shown', () => checkSamples(mut(SRC, '\n        .is("passage_version_id", null), // PASSAGE-GROUPS P1: a question of a passage set is not served yet (P2)', ','))],
+      // PASSAGE-GROUPS P2b (owner OK by name, #175)
+      ['a set question on an unpublished passage counted', () => checkCount(mut(SRC, '&& onPublishedPassage(q.question_versions)).length;', ').length;'))],
+      ['a passage-set sample shown', () => checkSamples(mut(SRC, '\n        .is("passage_version_id", null), // PASSAGE-GROUPS P1 / P2b: the landing samples stay set-free (no passage on the landing)', ','))],
       ['no read bound on the count', () => checkCount(mut(SRC, '  if ((rows ?? []).length >= QUESTION_LIMIT) throw new Error("public stats: question count above the read bound");\n', ''))],
       ['a PRO-reserved sample shown', () => checkSamples(mut(SRC, 'if (!v || reserved.has(id) || inMock.has(id)) continue;', 'if (!v || inMock.has(id)) continue;'))],
       ['a sample used in a live mock shown', () => checkSamples(mut(SRC, 'if (!v || reserved.has(id) || inMock.has(id)) continue;', 'if (!v || reserved.has(id)) continue;'))],

@@ -59,7 +59,25 @@ for a member, NC-1…3, preflight + rollback round trip (bodies restored byte-ex
 | QBKEY1 K-9b | pins trigger functions only | no change |
 | F2 / F5 / MISTAKE-VERSION-1 / DRILL1 / QF-1 / TYPES-1 B2 / REVIEW-STUDENT-FIXPACK | source / wiring text | pass |
 
-## 4. Pinned checks — exact before / after (NOT applied; waiting for the named OK, #175)
+## 4. Pinned checks — exact before / after (APPLIED 29 Dec after the owner's named OK, #175)
+
+**Applied 29 Dec 2026** (owner: "Approved EXACTLY (#175): A–D as in §4", with conditions A–D). Results:
+- A: SH-0b now expects the 3 pins from 194's proof (practice 18c9895b…, mlAdd e36112f9…, mlAnswer b51adb7a…); the other 6
+  keep the 167 pins. SEC-HARDEN-167 offline 87/87. Condition A (main's code before the apply, the lane's after) is run in
+  the DB window (§6).
+- B: PG-07 10/10 gate checks, 13/13 controls; all 5 new controls fail when broken, each for its own reason (a missing
+  guard, the widened select, the unfiltered read, the landing guard). **Two implementation details beyond the text below**,
+  needed for the approved rule to work, reported to the owner:
+  1. after the pinned selects are blanked, the rows' property names are stripped too (`.passage_versions` and
+     `passage_versions:` only — `r.passage_versions`, a type field). `.from("passage_versions")` and a new embed
+     `passage_versions(…)` are still caught; a sixth control proves it ("a P2b file reads the passage table directly").
+  2. a pinned P2b read still counts toward `checked >= 7` (it is counted before it skips the `.is` test), so the floor
+     stays 7 (7 student selections found).
+- C: PUBLIC-STATS 5/5; S-4 count 10; condition C asserted: the draft set is not counted (the same world with that set
+  published counts exactly +1); S-6 21/21.
+- D: COVERAGE-PAGING 7/7; CP-6 / CP-7 new reads paged (order id + range); the old unpaged reads and the range-ignoring
+  fake still fail (1,000 of 2,500).
+
 
 The six from Step 0 §6.1: SH-0b (A), MOCK-RULES2A-LIVE (no change, §3.1), PG-07 (B), QBKEY1 K-14 (done 29 Dec,
 2071c432), PUBLIC-STATS (C), COVERAGE-MAPPINGS-PAGING (D). D now covers CP-6 as well as CP-7: CP-6 pins the

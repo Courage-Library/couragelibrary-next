@@ -369,6 +369,29 @@ const statements = (src) => [...src.matchAll(/\.from\(["'](questions|question_ve
 // PASSAGE-GROUPS P2a: the only student-facing passage readers — file → the exact number of pinned-version embeds
 const P2A_EMBED = 'passage_versions(title, passage_text, passages(kind))';
 const P2A_READERS = { 'services/assessment.service.ts': 2, 'services/mistake.service.ts': 1, 'lib/assessment/passage-groups.ts': 0 };
+// PASSAGE-GROUPS P2b (migration 194, owner OK by name, #175): practice (whole sets) and the landing count may return a set
+// question — ONLY through these exact selects, and only while the same file keeps every published-passage guard below.
+const P2B_SET_READS = {
+  'lib/practice/server.ts': {
+    selects: [
+      'id, question_id, passage_version_id, passage_position, questions!inner(status, time_sensitive, exam_id, canonical_topic_id), passage_versions!inner(language, question_count, is_current, lifecycle_status, passages!inner(status))',
+      'id, canonical_topic_id, question_versions!inner(id, passage_version_id)',
+      'id, passage_versions(title, passage_text, question_count, is_current, lifecycle_status, passages(kind, status))',
+      'id, question_id, language, question_text, question_image_url, options_type, passage_version_id, passage_position, passage_versions(title, passage_text, question_count, is_current, lifecycle_status, passages(kind, status)), question_options(option_key, option_text, option_image_url, order_index), questions!inner(canonical_topic_id, status, time_sensitive, question_sources(source_type, exam_name, year, exam_date, shift))',
+    ],
+    guards: [
+      'if (!pv || !pv.is_current || pv.lifecycle_status !== "PUBLISHED" || one(pv.passages)?.status !== "published") continue;',
+      'if (!group || out[group] || !pv || !pv.is_current || pv.lifecycle_status !== "PUBLISHED" || one(pv.passages)?.status !== "published") continue;',
+      'passageServable: Boolean(pv && pv.is_current && pv.lifecycle_status === "PUBLISHED" && one(pv.passages)?.status === "published"),',
+      'if (primary.passageVersionId && !primary.passageServable) return null;',
+    ],
+  },
+  'lib/landing/public-stats.server.ts': {
+    selects: ['id, canonical_topic_id, question_versions!inner(id, passage_version_id, passage_versions(is_current, lifecycle_status, passages(status)))'],
+    guards: ['return Boolean(pv && pv.is_current && pv.lifecycle_status === "PUBLISHED" && pa?.status === "published");', '&& onPublishedPassage(q.question_versions)).length;'],
+  },
+};
+const countOf = (s, t) => s.split(t).length - 1;
 function ruleNoStudentPath(overrides = {}) {
   const src = (f) => overrides[f] ?? read(f);
   const open = [];
@@ -385,12 +408,24 @@ function ruleNoStudentPath(overrides = {}) {
         code0 = code0.replace(/\bpassage_versions\b/g, ''); // property names of the embed row type only
       }
     }
+    const p2b = P2B_SET_READS[f];
+    if (p2b) {
+      for (const g of p2b.guards) if (countOf(code0, g) !== 1) open.push(`${f}: published-passage guard found ${countOf(code0, g)}× (want 1): ${g.slice(0, 70)}`);
+      for (const t of p2b.selects) {
+        if (countOf(code0, t) !== 1) open.push(`${f}: pinned P2b select found ${countOf(code0, t)}× (want 1): ${t.slice(0, 70)}`);
+        code0 = code0.split(t).join('');
+      }
+      // the rows of the pinned selects carry passage_versions as a property (r.passage_versions, a type field); a
+      // .from("passage_versions") or a new embed (passage_versions(…)) is still caught below
+      code0 = code0.replace(/\.passage_versions\b|\bpassage_versions(?=\??:)/g, '');
+    }
     if (/passage_versions|\.from\(["']passages["']\)|fn_(?:import|transition|publish|save)_passage_set/.test(code0)) open.push(`${f}: reads a passage table or set function`);
     for (const s of statements(s0)) {
       const published = (s.table === 'questions' ? /\.eq\(["']status["'], ["']published["']\)/ : /\.eq\(["']questions\.status["'], ["']published["']\)/).test(s.text);
       const selection = /\.eq\(["'](?:questions\.)?time_sensitive["'], false\)/.test(s.text);
       if (!published || !selection) continue;
       checked++;
+      if (p2b && p2b.selects.some((t) => s.text.includes(t))) continue; // a pinned P2b read: its guards are pinned above
       const filter = s.table === 'questions' ? /\.is\(["']question_versions\.passage_version_id["'], null\)/ : /\.is\(["']passage_version_id["'], null\)/;
       if (!filter.test(s.text)) open.push(`${f}: ${s.text.slice(0, 90).replace(/\s+/g, ' ')}`);
     }
@@ -534,9 +569,15 @@ function ruleNames(overrides = {}) {
   await test('PG-07 no student read path: every student selection leaves a question of a set out; no student file reads the passage tables', async () => {
     const note = ruleNoStudentPath();
     const c = await controls(ruleNoStudentPath, [
-      ['practice serves a set question', PRACTICE, '    .is("passage_version_id", null); // PASSAGE-GROUPS P1', '; // PASSAGE-GROUPS P1'],
+      // PASSAGE-GROUPS P2b (owner OK by name, #175): the five P2b controls replace "practice serves a set question"
+      ['practice without the published-passage check', PRACTICE, 'if (!pv || !pv.is_current || pv.lifecycle_status !== "PUBLISHED" || one(pv.passages)?.status !== "published") continue;', 'if (!pv) continue;'],
+      ['practice shows a set question on an unpublished passage', PRACTICE, 'if (primary.passageVersionId && !primary.passageServable) return null;', ''],
+      ['practice widens a P2b select', PRACTICE, '"id, canonical_topic_id, question_versions!inner(id, passage_version_id)"', '"id, canonical_topic_id, question_versions!inner(id, passage_version_id, passage_versions(passage_text))"'],
+      ['practice adds a new unfiltered student read', PRACTICE, '/** PASSAGE-GROUPS P2b: a set counts as its n questions', 'const extra = (sb: any) => sb.from("questions").select("id").eq("status", "published").eq("time_sensitive", false);\n/** PASSAGE-GROUPS P2b: a set counts as its n questions'],
+      ['the landing count without onPublishedPassage', STATS, '&& onPublishedPassage(q.question_versions)).length;', ').length;'],
+      ['a P2b file reads the passage table directly', PRACTICE, '/** PASSAGE-GROUPS P2b: a set counts as its n questions', 'const P = (sb: any) => sb.from("passage_versions");\n/** PASSAGE-GROUPS P2b: a set counts as its n questions'],
       ['adaptive selection serves a set question', SELECTION, '      .is("passage_version_id", null) // PASSAGE-GROUPS P1', '      // PASSAGE-GROUPS P1'],
-      ['public samples show a set question', STATS, '        .is("passage_version_id", null), // PASSAGE-GROUPS P1', '        , // PASSAGE-GROUPS P1'],
+      ['public samples show a set question', STATS, '        .is("passage_version_id", null), // PASSAGE-GROUPS P1 / P2b', '        , // PASSAGE-GROUPS P1 / P2b'],
       ['Daily 10Q picks a set question', DAILY, '        AND qv.passage_version_id IS NULL\n', ''],
       ['a student file reads the passages', 'lib/practice/engine.ts', '/**\n * F2 topic practice (decision #79)', 'const P = (sb: any) => sb.from("passage_versions");\n/**\n * F2 topic practice (decision #79)'],
       ['a P2a reader reads the passage table directly', 'services/mistake.service.ts', 'async function loadPassagesOfVersions(', 'const P2 = (sb: any) => sb.from("passages");\nasync function loadPassagesOfVersions('],

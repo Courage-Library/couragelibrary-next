@@ -303,16 +303,16 @@ test('CP-5 exam-topic questions: the read as written in the file sees every ques
 // ------------------------------------------------------------------ CP-6 practice pool
 const PR = 'lib/practice/server.ts';
 const PR_NEW = read(PR);
-const PR_OLD = mut(PR_NEW, PR_NEW.slice(PR_NEW.indexOf('  // COVERAGE-MAPPINGS-PAGING (owner, 2026-12-28): the WHOLE pool'), PR_NEW.indexOf('  for (const q of data ?? []) {', PR_NEW.indexOf('async function servableByTopic('))),
+const PR_OLD = mut(PR_NEW, PR_NEW.slice(PR_NEW.indexOf('  // COVERAGE-MAPPINGS-PAGING (owner, 2026-12-28): the WHOLE pool'), PR_NEW.indexOf('  const setKeys = new Set<string>();', PR_NEW.indexOf('async function practicePool('))),
   `  const { data } = await createAdminServerSupabaseClient()
     .from("questions")
-    .select("id, canonical_topic_id, question_versions!inner(id)")
+    .select("id, canonical_topic_id, question_versions!inner(id, passage_version_id)")
     .eq("status", "published")
     .in("exam_id", examIds)
     .eq("question_versions.is_current", true)
     .eq("question_versions.lifecycle_status", "PUBLISHED")
     .eq("time_sensitive", false)
-    .is("question_versions.passage_version_id", null) // PASSAGE-GROUPS P1: a question of a passage set is not served yet (P2)
+    // PASSAGE-GROUPS P2b: set members join through wholeSets (P2B gate)
     .in("canonical_topic_id", topicIds)
     .limit(5000);
 `);
@@ -368,10 +368,10 @@ const LS_OLD = mut(LS_NEW, LS_NEW.slice(LS_NEW.indexOf('    // COVERAGE-MAPPINGS
   `    bounded(
       admin
         .from("questions")
-        .select("id, canonical_topic_id, question_versions!inner(id)")
+        .select("id, canonical_topic_id, question_versions!inner(id, passage_version_id, passage_versions(is_current, lifecycle_status, passages(status)))")
         .eq("status", "published")
         .eq("time_sensitive", false) // IMPORTER-POLISH-B
-        .is("question_versions.passage_version_id", null) // PASSAGE-GROUPS P1: a question of a passage set is not served yet (P2)
+        // PASSAGE-GROUPS P2b: the passage filter is onPublishedPassage (PUBLIC-STATS S-4 / S-6, PG-07)
         .eq("question_versions.is_current", true)
         .eq("question_versions.lifecycle_status", "PUBLISHED")
         .limit(QUESTION_LIMIT),
