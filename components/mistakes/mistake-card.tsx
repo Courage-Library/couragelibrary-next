@@ -75,11 +75,17 @@ export function MistakeCard({ mistake, isBookmarked = false, learningContent }: 
         <ButtonLink href={`/mistakes/${mistake.vaultId}`} variant="secondary">
           Review solution<span className="sr-only">: {name}</span>
         </ButtonLink>
-        {/* REVIEW-STUDENT-FIXPACK F19: a time-sensitive question is never drilled */}
-        {!mistake.timeSensitive && (
-          <ButtonLink href={`/mistakes/drill?vaultId=${mistake.vaultId}`} variant="ghost">
-            Drill<span className="sr-only"> this mistake: {name}</span>
-          </ButtonLink>
+        {/* PASSAGE-GROUPS stopgap (until P2b): a question of a reading / cloze set is not drilled yet — its passage stays
+            readable under "Review solution" */}
+        {!mistake.passageSet && (
+          <>
+            {/* REVIEW-STUDENT-FIXPACK F19: a time-sensitive question is never drilled */}
+            {!mistake.timeSensitive && (
+              <ButtonLink href={`/mistakes/drill?vaultId=${mistake.vaultId}`} variant="ghost">
+                Drill<span className="sr-only"> this mistake: {name}</span>
+              </ButtonLink>
+            )}
+          </>
         )}
         {learningContent?.hasContent && learningContent.canonicalUrl && (
           <ButtonLink

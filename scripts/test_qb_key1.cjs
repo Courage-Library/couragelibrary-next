@@ -34,7 +34,7 @@
  *        directly (42501) and, since 090, neither is the practice RPC (42501); practice (manual + bookmarked + 4 modes,
  *        run as service_role with qa-student's claims; 2 with a pre-existing 42703), drill generate, battle room and the
  *        assembled mocks serve only valid-key published questions and do not error — all on QA fixture questions / a
- *        QA fixture mock built in ONE rolled-back transaction (each probe in its own savepoint)
+ *        QA fixture mock built in ONE rolled-back transaction (each probe in its own savepoint); passage sets: K14_BAD
  * LIVE-REAL-ROW-WRITES (owner 2026-12-10, CONTENT-PURGE-1): no live check reads or writes a real question, version,
  * option, answer, mock, attempt or vault row any more — every one builds its own QA fixture rows (scripts/live/_qa-mock.cjs:
  * the permanent QA_FIXTURE topic of migration 166 on the QA exam; gate key QBKEY1) inside its rolled-back transaction.
@@ -755,11 +755,56 @@ function supaMock(results) {
         else assert(b.out && b.out.success && b.n >= 3 && b.bad === 0, `battle global (want ≥ 3 valid): ${brief(b)}`);
         out.push(`battle topic ${bt.n} + global ${b.n} valid`);
         // mock start serves the mock's assembled questions: every assembled question is valid (the start itself: E2E
-        // journey); the QA fixture mock's 3 questions are in scope (never vacuous)
+        // journey); the QA fixture mock's 3 questions are in scope (never vacuous).
+        // PASSAGE-GROUPS K-14 (owner 29 Dec 2026, #175): since 192 a mock may hold a reading / cloze set. Its questions are
+        // never servable on their own (servable unchanged), so "valid" is the 192 guard's rule plus the publish rule:
+        // servable, OR a member of a published, current set (fn_qf_passage_member_servable) in a mock that holds the set
+        // whole (fn_mock_sets_whole: every question, one section, consecutive, passage order). Nothing else changes here.
+        const K14_BAD = `(NOT (public.fn_qf_version_is_servable(mq.question_version_id)
+              OR (public.fn_qf_passage_member_servable(mq.question_version_id) AND public.fn_mock_sets_whole(mq.mock_test_id)))
+            OR q.status <> 'published')`;
+        // negative control (rolled back): a published QA set of 2 in the QA fixture mock — one member placed alone is
+        // invalid, the whole set is valid (so the rule is neither the old "servable only" nor "any set member")
+        const ks = await sp(async () => {
+          const run = Date.now().toString(36); // own passage / item checksums per run (the import's duplicate locks)
+          const pass = `K-14 control ${TAG} ${run}. `.padEnd(160, 'The river market opened before sunrise and the boatmen tied their boats in long rows. ');
+          const items = [1, 2].map((i) => ({
+            client_ref: `r${i}`, target_topic_id: topic, stem: `${TAG} K-14 set question ${i} ${run}`, difficulty: 'medium',
+            options: ['A', 'B', 'C', 'D'].map((k) => ({ key: k, text: `K-14 set option ${k}${i}` })), correct_key: 'A',
+            explanation_md: 'The passage says so in its second sentence; the other options contradict it.',
+          }));
+          const set = {
+            origin: 'CSV_IMPORT', contract_version: 'v', exam_id: fxMock.examId, submitted_count: 2,
+            passage: { key: `QBK14${run}`, kind: 'reading', title: null, text: pass, language: 'en', pyq: null }, items,
+          };
+          const imp = (await q('SELECT public.fn_import_passage_set($1::jsonb, $2::uuid) r', [JSON.stringify(set), admin]))[0].r;
+          const pv = imp && imp.passage_version_id;
+          if (!pv) return { err: `set import: ${JSON.stringify(imp).slice(0, 160)}` };
+          const checklist = { correct_key_verified: true, explanation_correct: true, no_ambiguity: true, topic_correct: true, difficulty_sensible: true, provenance_verified: true, passage_checked: true };
+          await q('SELECT public.fn_transition_passage_set($1::uuid, $2, $3::uuid, null, null)', [pv, 'IN_REVIEW', admin]);
+          await q('SELECT public.fn_transition_passage_set($1::uuid, $2, $3::uuid, null, $4::jsonb)', [pv, 'APPROVED', admin, JSON.stringify(checklist)]);
+          await q('SELECT public.fn_publish_passage_set($1::uuid, $2::uuid)', [pv, admin]);
+          const vids = (await q('SELECT id FROM public.question_versions WHERE passage_version_id = $1 ORDER BY passage_position', [pv])).map((r) => r.id);
+          const badOf = async () => (await q(`SELECT count(*) FILTER (WHERE ${K14_BAD})::int bad FROM public.mock_questions mq
+              JOIN public.question_versions v ON v.id = mq.question_version_id JOIN public.questions q ON q.id = v.question_id
+             WHERE mq.mock_test_id = $1`, [fxMock.mockId]))[0].bad;
+          const place = (vid, order) => q(`INSERT INTO public.mock_questions (mock_test_id, mock_section_id, question_version_id, question_order, marks, negative_mark)
+              VALUES ($1, $2, $3, $4, 2, 0.5)`, [fxMock.mockId, fxMock.sections[0].id, vid, order]);
+          const servable = (await q('SELECT public.fn_qf_version_is_servable($1) s', [vids[0]]))[0].s;
+          await place(vids[0], 4);
+          const lone = await badOf();
+          await place(vids[1], 5);
+          return { n: vids.length, servable, lone, whole: await badOf() };
+        });
+        assert(!ks.err && ks.n === 2 && ks.servable === false, `K-14 control: a published QA set of 2, not servable on its own (${ks.err || `n=${ks.n} servable=${ks.servable}`})`);
+        assert(ks.lone === 1, `K-14 control: a set member placed alone must count as invalid (got ${ks.lone})`);
+        assert(ks.whole === 0, `K-14 control: the whole published set must count as valid (got ${ks.whole})`);
+        out.push('set control: lone member invalid, whole set valid');
         const mk = await q(`SELECT count(*)::int n, count(*) FILTER (WHERE mq.mock_test_id = $1)::int fx,
-            count(*) FILTER (WHERE NOT public.fn_qf_version_is_servable(mq.question_version_id) OR q.status <> 'published')::int bad,
-            (array_agg(left(q.id::text, 8) || '/v' || left(v.id::text, 8) || ' ' || CASE WHEN q.status <> 'published' THEN 'status=' || q.status ELSE 'version not servable' END)
-              FILTER (WHERE NOT public.fn_qf_version_is_servable(mq.question_version_id) OR q.status <> 'published'))[1:10] offenders
+            count(*) FILTER (WHERE ${K14_BAD})::int bad,
+            (array_agg(left(q.id::text, 8) || '/v' || left(v.id::text, 8) || ' ' || CASE WHEN q.status <> 'published' THEN 'status=' || q.status
+                WHEN v.passage_version_id IS NOT NULL THEN 'set question: not a whole, published, current set' ELSE 'version not servable' END)
+              FILTER (WHERE ${K14_BAD}))[1:10] offenders
             FROM public.mock_questions mq JOIN public.question_versions v ON v.id = mq.question_version_id JOIN public.questions q ON q.id = v.question_id`, [fxMock.mockId]);
         assert(mk[0].fx === 3, `${mk[0].fx} of 3 QA fixture mock questions in scope`); // GATE-HYGIENE-1
         assert(mk[0].bad === 0, `mock questions not servable: ${mk[0].bad} of ${mk[0].n} — ${JSON.stringify(mk[0].offenders)}`);
