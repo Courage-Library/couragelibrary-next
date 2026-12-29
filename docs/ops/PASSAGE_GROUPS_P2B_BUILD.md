@@ -206,3 +206,24 @@ The `public samples show a set question` control anchor gets the comment's new w
 | /(site)/mock-tests/[id]/result/page | 146,611 B | 146,432 B | +179 B | the new P2b strings in content/practice.ts, which the report-question button (on the result page) imports whole |
 
 Owner rule: root CSS over 41,472 B → STOP. No cap raised, no DB action.
+
+### 7.1 Trim (owner 29 Dec: "Trim first, no visual change") — 7ad36880, 602a5f61 + comment fix
+
+- Root CSS: the passage column uses only classes main ships (`gap-y-4 gap-x-6`; `sticky top-4 overflow-y-auto self-start`
+  unprefixed on the column that is hidden below 1280 px; max height inline; the card keeps its natural height in a plain
+  wrapper); the set page width is inline (48rem below 1280 px, 72rem from 1280 px; lib/practice/set-layout.ts). Tailwind
+  v4 scans every file, comments included: the last 46 raw bytes came from a code comment naming the old class.
+  **Root CSS 41,471 B ≤ 41,472 B** (the measuring build's stylesheet without that one rule; the next CI build re-measures).
+- The 3 set texts moved to content/practice-sets.ts (the report-question button no longer carries them).
+- Screenshots re-shot from a fixture build and compared pixel by pixel with the approved 13: 12 identical, 1 (drill
+  1366 open, a page the trim did not touch) 384 px with a channel delta of 1–3 / 255 (rendering noise). External
+  requests 0.
+- Measuring build (server checks, fixed CI key, 7ad36880; the later width change is a server-component style, no client
+  JS): still over, caps for the owner's named OK (measured, rounded up to the next 0.5 KiB):
+
+| Route | Measured | Cap now | Over | Proposed cap |
+|---|---|---|---|---|
+| /(site)/practice/session/page | 136,383 B | 131.0 KiB (134,144 B) | +2,239 B | **133.5 KiB = 136,704 B** |
+| /(site)/memory-lock/session/page | 136,383 B | 131.0 KiB (134,144 B) | +2,239 B | **133.5 KiB = 136,704 B** |
+| /(site)/mistakes/drill/page | 137,904 B | 134.5 KiB (137,728 B) | +176 B | **135.0 KiB = 138,240 B** (the passage fold itself) |
+| /(site)/mock-tests/[id]/result/page | 146,573 B | 143.0 KiB (146,432 B) | +141 B | **143.5 KiB = 146,944 B** (no file it imports changed; a shared-chunk shift) |
