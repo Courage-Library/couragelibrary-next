@@ -12,8 +12,8 @@ import { getSessionState } from "@/lib/auth/session-state";
 import { userContentLanguage } from "@/lib/exams/exam-page-server";
 import { isPracticeEnabled } from "@/lib/practice/flag";
 import { isMemoryLockEnabled } from "@/lib/memory-lock/flag";
-import { DIAGNOSTIC_SIZE, parseSetSize, pickDiagnostic, pickSet, type PracticeMode } from "@/lib/practice/engine";
-import { examSections, loadPracticeQuestions, practiceExams, topicArticles, topicCandidates, topicContext } from "@/lib/practice/server";
+import { DIAGNOSTIC_SIZE, parseSetSize, pickDiagnostic, pickUnits, type PracticeMode } from "@/lib/practice/engine";
+import { examSections, loadPracticeContent, practiceExams, topicArticles, topicCandidates, topicContext, topicUnits } from "@/lib/practice/server";
 import { MockRulesService } from "@/services/mock-rules.service";
 import { SEE_PRO, TOPIC_LIMIT_COPY } from "@/lib/mocks/rules";
 import { isPaymentsEnabled } from "@/config/payments";
@@ -31,6 +31,8 @@ const ID_RX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * F2 (#79): one practice set, built on the server. Topic set: n (5 / 10 / 20) servable questions of the topic, never
  * seen first, then least recently answered. Diagnostic: 10 questions across the exam's sections (same engine). The
  * runner receives text + options only; every answer is checked by fn_check_practice_answer.
+ * PASSAGE-GROUPS P2b (owner 29 Dec 2026, §10): a topic set also takes whole reading / cloze sets (a set with any question
+ * in the topic), never cut, in passage order, each counting as its n questions; the diagnostic takes none (Q6).
  */
 export default async function PracticeSessionPage({ searchParams }: Props) {
   if (!isPracticeEnabled()) notFound();
@@ -61,6 +63,7 @@ export default async function PracticeSessionPage({ searchParams }: Props) {
   let mode: PracticeMode = "TOPIC";
   let title: string = C.title;
   let questionIds: string[] = [];
+  let setVersions: Map<string, string> | undefined; // PASSAGE-GROUPS P2b: server only — which version of each set question
   const topicNames: Record<string, string> = {};
   let nextTopicHref: string | null = null;
   let againHref = back;
@@ -117,8 +120,9 @@ export default async function PracticeSessionPage({ searchParams }: Props) {
     title = topic.name;
     topicNames[topic.id] = topic.name;
     // EXAM-QUESTION-LINK-1: the exam's own questions; from an exam-agnostic lesson, active exams' questions only
-    const cands = await topicCandidates(supabase, userId, [topic.id], exam ? exam.id : "PUBLIC_EXAMS");
-    questionIds = pickSet(cands.get(topic.id) ?? [], n);
+    const pool = await topicUnits(supabase, userId, topic.id, exam ? exam.id : "PUBLIC_EXAMS", language);
+    questionIds = pickUnits(pool.units, n);
+    setVersions = pool.setVersions;
     againHref = `/practice/session?${new URLSearchParams({ topic: topic.id, ...(exam ? { exam: exam.slug } : {}), n: String(n) })}`;
     if (exam) {
       const all = (await examSections(supabase, exam.id)).flatMap((s) => s.topics);
@@ -130,11 +134,12 @@ export default async function PracticeSessionPage({ searchParams }: Props) {
     notFound();
   }
 
-  const questions = await loadPracticeQuestions(supabase, questionIds, language);
+  const { questions, passages } = await loadPracticeContent(supabase, questionIds, language, setVersions);
+  const hasSet = questions.some((q) => q.passage);
   const articles = await topicArticles([...new Set(questions.map((q) => q.topicId).filter((t): t is string => Boolean(t)))]);
 
   return (
-    <Container className="flex max-w-3xl flex-col gap-6 py-8 lg:py-10">
+    <Container className={hasSet ? "flex max-w-3xl flex-col gap-6 py-8 lg:py-10 xl:max-w-6xl" : "flex max-w-3xl flex-col gap-6 py-8 lg:py-10"}>
       <header className="flex flex-col gap-1">
         <p className="text-body-sm font-semibold text-fg-secondary">{C.title}</p>
         <h1 className="text-h1 font-bold text-fg">{title}</h1>
@@ -147,6 +152,7 @@ export default async function PracticeSessionPage({ searchParams }: Props) {
           mode={mode}
           title={title}
           questions={questions}
+          passages={passages}
           topicNames={topicNames}
           articles={articles}
           againHref={againHref}

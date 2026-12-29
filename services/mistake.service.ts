@@ -2,13 +2,12 @@ import { createServerSupabaseClient, createAdminServerSupabaseClient } from "@/l
 import { fillHiddenTopics } from "@/lib/taxonomy/hidden-node-names.server";
 import { errorCode, reportWriteFailure } from "@/lib/ops/write-failure";
 import { LearningResolverService, type ResolvedLearningDocument, type LearningDocumentType } from "@/services/learning/learning-resolver.service";
-import { toPublicDrillQuestions, withDrillImages } from "@/services/mistakes/drill-payload";
+import { toPublicDrillQuestions, withDrillImages, withDrillPassages } from "@/services/mistakes/drill-payload";
 import { rpcJsonObject } from "@/lib/supabase/rpc";
 import { validAnswerKey } from "@/lib/questions/answer-key";
 import { answeredVersionIdOf, correctionFor, listTextFor, type VersionSnapshot } from "@/lib/questions/correction-core";
 import { DRILL_WINDOW_COPY, FREE_DRILL_WINDOW } from "@/lib/mocks/rules";
 import { loadCurrentVersions, loadPastPaperTags, loadVersionImages, loadVersionSnapshots } from "@/lib/questions/versions-server";
-import { passageSetQuestionIds } from "@/lib/questions/passage-set-ids.server";
 import { groupPassages, type PassageInfo } from "@/lib/assessment/passage-groups";
 
 /**
@@ -81,8 +80,6 @@ export interface MistakeListItem {
   pyqTag?: string | null;
   /** REVIEW-STUDENT-FIXPACK F19: the answer may have changed — listed with a tag, never due, never drilled */
   timeSensitive?: boolean;
-  /** PASSAGE-GROUPS P2a stopgap (until P2b): a question of a reading / cloze set — no "Drill" (the passage stays readable) */
-  passageSet?: boolean;
   topicId?: string | null;
   topicName: string | null;
   subjectId?: string | null;
@@ -146,8 +143,6 @@ export interface MistakeDetail {
   questionText: string;
   /** PASSAGE-GROUPS P2a: the passage of the shown version's set (folded "Show the passage") */
   passage?: PassageInfo | null;
-  /** PASSAGE-GROUPS P2a stopgap (until P2b): a question of a reading / cloze set — no drill launch (passage readable) */
-  passageSet?: boolean;
   /** IMPORTER-POLISH-B: "PYQ · …" */
   pyqTag?: string | null;
   questionImageUrl?: string | null;
@@ -233,6 +228,8 @@ export type DrillQuestion = {
   options: DrillQuestionOption[];
   /** MISTAKE-VERSION-1: the stored version was corrected after the drill was created */
   corrected?: boolean;
+  /** PASSAGE-GROUPS P2b: the set's passage (shown folded) */
+  passage?: PassageInfo;
   context?: DrillQuestionContext;
 };
 
@@ -1217,11 +1214,9 @@ export class MistakeService {
     const { data: rawRows, count, error } = await query;
     const tagsRead = loadPastPaperTags((rawRows ?? []).map((r) => r.question_id)); // read beside the texts; never rejects
     const timeSensitiveRead = timeSensitiveQuestionIds((rawRows ?? []).map((r) => r.question_id)); // F19: listed with a tag
-    const setRead = passageSetQuestionIds((rawRows ?? []).map((r) => r.question_id)); // PASSAGE-GROUPS stopgap: no Drill
     const data = rawRows ? await attachQuestionTexts(rawRows) : rawRows;
     const pyqTags = await tagsRead;
     const timeSensitive = await timeSensitiveRead;
-    const setQuestions = await setRead;
     if (error || !data) {
       return { items: [], totalCount: 0, page, pageSize, totalPages: 0 };
     }
@@ -1280,7 +1275,6 @@ export class MistakeService {
         passage: answeredPassage,
         pyqTag: pyqTags.get(r.question_id) ?? null,
         timeSensitive: timeSensitive.has(r.question_id),
-        passageSet: setQuestions.has(r.question_id),
         topicId: r.topic_id || r.topics?.id || null,
         topicName: r.topics?.name || null,
         subjectId: r.subject_id || r.subjects?.id || null,
@@ -1449,7 +1443,6 @@ export class MistakeService {
       answeredVersionKnown: !!answered,
       questionText: shown?.questionText || "",
       passage: shown?.id ? ((await loadPassagesOfVersions([shown.id])).get(shown.id) ?? null) : null,
-      passageSet: (await passageSetQuestionIds([v.question_id])).has(v.question_id),
       pyqTag: pyqTags.get(v.question_id) ?? null,
       questionImageUrl: shown?.imageUrl ?? null,
       options,
@@ -1791,7 +1784,9 @@ export class MistakeService {
       return { success: false, error: created?.error || "Could not create the drill." };
     }
     const stored = toPublicDrillQuestions(created.questions);
-    const questions = withDrillImages(stored, await loadVersionImages(stored.map((q) => q.question_version_id)));
+    const versionIds = stored.map((q) => q.question_version_id ?? "");
+    const [images, passages] = await Promise.all([loadVersionImages(versionIds), loadPassagesOfVersions(versionIds)]);
+    const questions = withDrillPassages(withDrillImages(stored, images), passages); // PASSAGE-GROUPS P2b: folded passage
 
     return {
       success: true,
@@ -1830,8 +1825,8 @@ export class MistakeService {
     // Pre-submit payload (resume): the stored JSON is re-projected through the whitelist, never passed through.
     // MISTAKE-VERSION-1: a stored version that is no longer current is flagged — never shown as if current.
     const stored = toPublicDrillQuestions(d.questions_data);
-    const [current, images] = await Promise.all([loadCurrentVersions(stored.map((q) => q.question_id)), loadVersionImages(stored.map((q) => q.question_version_id))]);
-    const questions = withDrillImages(stored, images);
+    const [current, images, passages] = await Promise.all([loadCurrentVersions(stored.map((q) => q.question_id)), loadVersionImages(stored.map((q) => q.question_version_id)), loadPassagesOfVersions(stored.map((q) => q.question_version_id ?? ""))]);
+    const questions = withDrillPassages(withDrillImages(stored, images), passages); // PASSAGE-GROUPS P2b: folded passage
     for (const q of questions) if (correctionFor(q.question_version_id ?? null, current.get(q.question_id))) q.corrected = true;
     return {
       success: true,

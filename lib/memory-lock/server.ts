@@ -7,7 +7,6 @@ import "server-only";
 import type { AppSupabaseClient } from "@/lib/supabase/types";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import { nodesByIds } from "@/lib/taxonomy/hidden-node-names.server";
-import { passageSetQuestionIds } from "@/lib/questions/passage-set-ids.server";
 import { buildQueue, istDay, lockMeter, queueCap, upcoming7, type MlState, type QueueGroup } from "./scheduler";
 
 export type MemoryLockOverview = {
@@ -26,12 +25,7 @@ export async function loadMemoryLock(supabase: AppSupabaseClient, userId: string
     supabase.from("user_mistake_vault").select("question_id, topic_id, ml_state, ml_due_at, ml_lapses, questions(time_sensitive)").eq("user_id", userId).limit(5000),
     supabase.from("user_onboarding").select("daily_minutes").eq("user_id", userId).maybeSingle(),
   ]);
-  const all = rows ?? [];
-  // PASSAGE-GROUPS P2a stopgap (owner 29 Dec 2026, until P2b): a question of a reading / cloze set cannot be served here
-  // yet, so it is never due either — out of the queue, the due count, the session and the forecast (its progress stays
-  // in the meter, like a time-sensitive one)
-  const setIds = await passageSetQuestionIds(all.map((r) => r.question_id));
-  const items = all.filter((r) => !setIds.has(r.question_id));
+  const items = rows ?? [];
   const topicIds = [...new Set(items.map((r) => r.topic_id).filter((t): t is string => Boolean(t)))];
   const { data: topics } = topicIds.length ? await supabase.from("canonical_taxonomy_nodes").select("id, name").in("id", topicIds) : { data: [] as Array<{ id: string; name: string }> };
   const names = new Map((topics ?? []).map((t) => [t.id, t.name]));
@@ -51,7 +45,7 @@ export async function loadMemoryLock(supabase: AppSupabaseClient, userId: string
     today,
     cap,
     ...queue,
-    meter: lockMeter(all.map((r) => r.ml_state as MlState)),
+    meter: lockMeter(items.map((r) => r.ml_state as MlState)),
     upcoming: upcoming7(servable.map((r) => istDay(r.ml_due_at)), today),
   };
 }

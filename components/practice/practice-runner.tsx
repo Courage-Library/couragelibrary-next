@@ -9,6 +9,10 @@
  * F5: the same runner reviews Memory Lock items (`memoryLock` prop): each answer goes to checkMemoryLockAnswerAction
  * (fn_memory_lock_answer: check + record + reschedule in one transaction) and the result shows the next due date
  * ("Back in 3 days"); `canAddToMemoryLock` shows the quiet "Add to Memory Lock" action after a topic-practice answer.
+ * PASSAGE-GROUPS P2b (mockup "P2b · Practice", approved 29 Dec 2026): a question of a reading / cloze set shows its passage
+ * — in topic practice beside the question from 1280 px (the passage column) and above it below that ("Go to question ↓"),
+ * with the set strip (1–n: right / wrong / current); in Memory Lock folded above the question ("Show the passage").
+ * The passage text arrives once per set (`passages`, opaque group keys); the question only names its group (P3-05).
  */
 import { useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
@@ -30,6 +34,9 @@ import { EnlargeImageButton, QuestionImage } from "@/components/questions/questi
 import { figureAlt, optionImageAlt } from "@/lib/images/question-image";
 import { ReportQuestionButton } from "./report-question-button";
 import { UnderlineText } from "@/components/questions/underline-text";
+import { PassageBlock } from "@/components/assessment/passage-block";
+import { PassageFold } from "@/components/assessment/passage-fold";
+import { passageRangeLabel, type PassageInfo } from "@/lib/assessment/passage-groups";
 
 const C = PRACTICE_COPY.runner;
 const E = PRACTICE_COPY.end;
@@ -41,6 +48,8 @@ export function PracticeRunner(props: {
   mode: PracticeMode;
   title: string;
   questions: PracticeQuestion[];
+  /** PASSAGE-GROUPS P2b: each set's passage once, by the opaque group key the questions carry */
+  passages?: Record<string, PassageInfo>;
   topicNames: Record<string, string>;
   articles: Record<string, string>;
   againHref: string;
@@ -138,6 +147,142 @@ export function PracticeRunner(props: {
   };
   const article = q.topicId ? props.articles[q.topicId] : undefined;
   const isLast = index + 1 >= questions.length;
+  const passage = q.passage ? props.passages?.[q.passage.group] : undefined;
+  const setView = Boolean(passage && q.passage && !props.memoryLock); // Memory Lock: one question, the passage folded
+  const members = q.passage ? questions.map((x, i) => ({ x, order: i + 1 })).filter(({ x }) => x.passage?.group === q.passage?.group) : [];
+  const range = passageRangeLabel(members.map((m) => m.order));
+
+  const renderSetStrip = () => (
+    <div className="flex flex-wrap items-center gap-3" data-set-strip="">
+      <span className="rounded-md bg-primary-50 px-2 py-0.5 text-body-sm font-semibold text-primary-700">{C.setPill(q.passage?.position ?? 1, q.passage?.count ?? members.length)}</span>
+      <ol aria-label={C.setStrip} className="flex flex-wrap gap-1.5">
+        {members.map(({ x }, k) => {
+          const r = results[x.questionId];
+          const current = x.questionId === q.questionId;
+          return (
+            <li
+              key={x.questionId}
+              aria-current={current ? "step" : undefined}
+              data-set-step={r ? (r.isCorrect ? "correct" : "incorrect") : current ? "current" : "open"}
+              className={cn(
+                "grid size-7 place-items-center rounded-lg border text-caption font-semibold tabular-nums",
+                r ? (r.isCorrect ? "border-success-200 bg-success-50 text-success-800" : "border-danger-200 bg-danger-50 text-danger-800") : current ? "border-primary-600 text-primary-700 shadow-[inset_0_-2px_0_currentColor]" : "border-line text-fg-secondary",
+              )}
+            >
+              {k + 1}
+              <span className="sr-only">{r ? ` ${r.isCorrect ? C.correct : C.incorrect}` : current ? ` ${C.setCurrent}` : ""}</span>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+
+  const card = (
+    <Card className="flex flex-col gap-4">
+      {setView && renderSetStrip()}
+      {props.memoryLock && passage && <PassageFold passage={passage} />}
+      {q.alternates.length > 0 && (
+        <div role="group" aria-label={C.language} className="flex gap-2">
+          {(["en", "hi"] as const).map((l) => (
+            <button
+              key={l}
+              type="button"
+              aria-pressed={view.language === l}
+              disabled={Boolean(result)}
+              onClick={() => setLang((m) => ({ ...m, [q.questionId]: l }))}
+              className={cn("focus-ring min-h-12 rounded-control border px-4 text-body-sm font-medium", view.language === l ? "border-2 border-primary-600 bg-primary-50 text-fg" : "border-line-control bg-surface text-fg")}
+            >
+              {l === "en" ? C.english : C.hindi}
+            </button>
+          ))}
+        </div>
+      )}
+      <PastPaperTag tag={q.pyqTag} />
+      <p className="whitespace-pre-line text-body-lg text-fg" lang={view.language}>
+        <UnderlineText text={view.text} />
+      </p>
+      <QuestionImage key={view.imageUrl ?? "none"} src={view.imageUrl} alt={figureAlt(index + 1)} eager />
+      <fieldset className="flex flex-col gap-2" disabled={Boolean(result) || pending}>
+        <legend className="sr-only">{C.progress(index + 1, questions.length)}</legend>
+        {view.options.map((o) => {
+          const chosen = selected[q.questionId] === o.key;
+          const isKey = result?.correctKey === o.key;
+          return (
+            <div key={o.key} className="relative">
+            <label
+              className={cn(
+                "flex min-h-12 cursor-pointer items-center gap-3 rounded-control border px-4 py-3 text-body has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus",
+                o.imageUrl && "pr-16",
+                result && isKey ? "border-2 border-success-600 bg-success-50" : result && chosen ? "border-2 border-danger-300 bg-danger-50" : chosen ? "border-2 border-primary-600 bg-primary-50" : "border-line-control bg-surface",
+              )}
+            >
+              <input type="radio" className="sr-only" name={`q-${q.questionId}`} value={o.key} checked={chosen} onChange={() => setSelected((m) => ({ ...m, [q.questionId]: o.key }))} />
+              <span className="font-semibold text-fg">{o.key}.</span>
+              <span className="min-w-0 flex-1 space-y-2 text-fg" lang={view.language}>
+                <QuestionImage key={o.imageUrl ?? "none"} src={o.imageUrl} alt={optionImageAlt(o.key)} kind="option" zoom={false} eager />
+                {o.text && <span className="block"><UnderlineText text={o.text} /></span>}
+              </span>
+              {result && isKey && <CheckCircle2 aria-label={C.correct} className={cn("size-5 shrink-0 text-success-700", o.imageUrl && "absolute right-5 top-4")} />}
+              {result && chosen && !isKey && <XCircle aria-label={C.incorrect} className={cn("size-5 shrink-0 text-danger-700", o.imageUrl && "absolute right-5 top-4")} />}
+            </label>
+            {/* next to the label: enlarging never chooses the option */}
+            <EnlargeImageButton src={o.imageUrl} alt={optionImageAlt(o.key)} className="absolute bottom-2 right-2" />
+            </div>
+          );
+        })}
+      </fieldset>
+
+      {error && (
+        <Alert tone="warning" live>
+          {error}
+        </Alert>
+      )}
+
+      {result && (
+        <div className="flex flex-col gap-2 rounded-control border border-line bg-surface-sunken p-4" data-practice-result={result.isCorrect ? "correct" : "incorrect"}>
+          <p className="flex items-center gap-2 text-body font-semibold text-fg" role="status">
+            {result.isCorrect ? <CheckCircle2 aria-hidden="true" className="size-5 text-success-700" /> : <XCircle aria-hidden="true" className="size-5 text-danger-700" />}
+            {result.isCorrect ? C.correct : C.incorrect}
+            <span className="font-normal text-fg-secondary">· {C.correctAnswer(result.correctKey)}</span>
+          </p>
+          {/* R13 (#84): a wrong answer → a prominent "Here's why" at reading size and full-contrast text */}
+          <h3 className={result.isCorrect ? "text-body-sm font-semibold text-fg" : "text-body-lg font-semibold text-fg"}>{result.isCorrect ? C.explanation : C.heresWhy}</h3>
+          <p className="whitespace-pre-line text-body leading-[1.6] text-fg"><UnderlineText text={result.explanation ?? C.noExplanation} /></p>
+          {result.backIn ? (
+            <p className="text-body font-semibold text-fg" data-memory-lock-back-in="">
+              {result.backIn}
+            </p>
+          ) : (
+            !result.isCorrect && result.savedToMistakes && <p className="text-body-sm text-fg-secondary">{C.savedToDrills}</p>
+          )}
+          {article && (
+            <Link href={article} className="focus-ring inline-flex min-h-12 items-center gap-2 text-body-sm font-medium text-link underline underline-offset-2">
+              <BookOpen aria-hidden="true" className="size-4" />
+              {C.learnMore}
+            </Link>
+          )}
+        </div>
+      )}
+
+      {/* ONE primary action (R4) */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <ReportQuestionButton questionId={q.questionId} questionVersionId={view.versionId} />
+          {props.canAddToMemoryLock && !props.memoryLock && result && <AddToMemoryLockButton questionId={q.questionId} />}
+        </div>
+        {result ? (
+          <PillButton variant="primary" onClick={next}>
+            {isLast ? C.finish : C.next}
+          </PillButton>
+        ) : (
+          <PillButton variant="primary" onClick={check} disabled={pending}>
+            {pending ? C.checking : C.check}
+          </PillButton>
+        )}
+      </div>
+    </Card>
+  );
 
   return (
     <div className="flex flex-col gap-4" data-practice-question={index + 1}>
@@ -149,107 +294,19 @@ export function PracticeRunner(props: {
         </div>
         <ProgressBar label={C.progress(index + 1, questions.length)} hideLabel showValue={false} value={index + 1} max={questions.length} valueText={C.progress(index + 1, questions.length)} />
       </div>
-      <Card className="flex flex-col gap-4">
-        {q.alternates.length > 0 && (
-          <div role="group" aria-label={C.language} className="flex gap-2">
-            {(["en", "hi"] as const).map((l) => (
-              <button
-                key={l}
-                type="button"
-                aria-pressed={view.language === l}
-                disabled={Boolean(result)}
-                onClick={() => setLang((m) => ({ ...m, [q.questionId]: l }))}
-                className={cn("focus-ring min-h-12 rounded-control border px-4 text-body-sm font-medium", view.language === l ? "border-2 border-primary-600 bg-primary-50 text-fg" : "border-line-control bg-surface text-fg")}
-              >
-                {l === "en" ? C.english : C.hindi}
-              </button>
-            ))}
+      {setView && passage ? (
+        <div className="flex flex-col gap-4 xl:grid xl:grid-cols-2 xl:items-start xl:gap-6" data-practice-set="">
+          <div className="hidden rounded-card border border-line bg-surface-sunken p-5 xl:sticky xl:top-4 xl:block xl:max-h-[calc(100vh-6rem)] xl:overflow-y-auto" data-passage-column="">
+            <PassageBlock key={q.passage?.group} passage={passage} range={range} variant="column" />
           </div>
-        )}
-        <PastPaperTag tag={q.pyqTag} />
-        <p className="whitespace-pre-line text-body-lg text-fg" lang={view.language}>
-          <UnderlineText text={view.text} />
-        </p>
-        <QuestionImage key={view.imageUrl ?? "none"} src={view.imageUrl} alt={figureAlt(index + 1)} eager />
-        <fieldset className="flex flex-col gap-2" disabled={Boolean(result) || pending}>
-          <legend className="sr-only">{C.progress(index + 1, questions.length)}</legend>
-          {view.options.map((o) => {
-            const chosen = selected[q.questionId] === o.key;
-            const isKey = result?.correctKey === o.key;
-            return (
-              <div key={o.key} className="relative">
-              <label
-                className={cn(
-                  "flex min-h-12 cursor-pointer items-center gap-3 rounded-control border px-4 py-3 text-body has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus",
-                  o.imageUrl && "pr-16",
-                  result && isKey ? "border-2 border-success-600 bg-success-50" : result && chosen ? "border-2 border-danger-300 bg-danger-50" : chosen ? "border-2 border-primary-600 bg-primary-50" : "border-line-control bg-surface",
-                )}
-              >
-                <input type="radio" className="sr-only" name={`q-${q.questionId}`} value={o.key} checked={chosen} onChange={() => setSelected((m) => ({ ...m, [q.questionId]: o.key }))} />
-                <span className="font-semibold text-fg">{o.key}.</span>
-                <span className="min-w-0 flex-1 space-y-2 text-fg" lang={view.language}>
-                  <QuestionImage key={o.imageUrl ?? "none"} src={o.imageUrl} alt={optionImageAlt(o.key)} kind="option" zoom={false} eager />
-                  {o.text && <span className="block"><UnderlineText text={o.text} /></span>}
-                </span>
-                {result && isKey && <CheckCircle2 aria-label={C.correct} className={cn("size-5 shrink-0 text-success-700", o.imageUrl && "absolute right-5 top-4")} />}
-                {result && chosen && !isKey && <XCircle aria-label={C.incorrect} className={cn("size-5 shrink-0 text-danger-700", o.imageUrl && "absolute right-5 top-4")} />}
-              </label>
-              {/* next to the label: enlarging never chooses the option */}
-              <EnlargeImageButton src={o.imageUrl} alt={optionImageAlt(o.key)} className="absolute bottom-2 right-2" />
-              </div>
-            );
-          })}
-        </fieldset>
-
-        {error && (
-          <Alert tone="warning" live>
-            {error}
-          </Alert>
-        )}
-
-        {result && (
-          <div className="flex flex-col gap-2 rounded-control border border-line bg-surface-sunken p-4" data-practice-result={result.isCorrect ? "correct" : "incorrect"}>
-            <p className="flex items-center gap-2 text-body font-semibold text-fg" role="status">
-              {result.isCorrect ? <CheckCircle2 aria-hidden="true" className="size-5 text-success-700" /> : <XCircle aria-hidden="true" className="size-5 text-danger-700" />}
-              {result.isCorrect ? C.correct : C.incorrect}
-              <span className="font-normal text-fg-secondary">· {C.correctAnswer(result.correctKey)}</span>
-            </p>
-            {/* R13 (#84): a wrong answer → a prominent "Here's why" at reading size and full-contrast text */}
-            <h3 className={result.isCorrect ? "text-body-sm font-semibold text-fg" : "text-body-lg font-semibold text-fg"}>{result.isCorrect ? C.explanation : C.heresWhy}</h3>
-            <p className="whitespace-pre-line text-body leading-[1.6] text-fg"><UnderlineText text={result.explanation ?? C.noExplanation} /></p>
-            {result.backIn ? (
-              <p className="text-body font-semibold text-fg" data-memory-lock-back-in="">
-                {result.backIn}
-              </p>
-            ) : (
-              !result.isCorrect && result.savedToMistakes && <p className="text-body-sm text-fg-secondary">{C.savedToDrills}</p>
-            )}
-            {article && (
-              <Link href={article} className="focus-ring inline-flex min-h-12 items-center gap-2 text-body-sm font-medium text-link underline underline-offset-2">
-                <BookOpen aria-hidden="true" className="size-4" />
-                {C.learnMore}
-              </Link>
-            )}
+          <div className="rounded-card border border-line bg-surface-sunken p-4 xl:hidden">
+            <PassageBlock key={q.passage?.group} passage={passage} range={range} variant="inline" />
           </div>
-        )}
-
-        {/* ONE primary action (R4) */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <ReportQuestionButton questionId={q.questionId} questionVersionId={view.versionId} />
-            {props.canAddToMemoryLock && !props.memoryLock && result && <AddToMemoryLockButton questionId={q.questionId} />}
-          </div>
-          {result ? (
-            <PillButton variant="primary" onClick={next}>
-              {isLast ? C.finish : C.next}
-            </PillButton>
-          ) : (
-            <PillButton variant="primary" onClick={check} disabled={pending}>
-              {pending ? C.checking : C.check}
-            </PillButton>
-          )}
+          {card}
         </div>
-      </Card>
+      ) : (
+        card
+      )}
     </div>
   );
 }

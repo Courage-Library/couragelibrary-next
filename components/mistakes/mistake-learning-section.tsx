@@ -30,8 +30,6 @@ interface MistakeLearningSectionProps {
   topicName?: string | null;
   learningContent?: MistakeLearningContentResolution | null;
   isMastered?: boolean;
-  /** PASSAGE-GROUPS stopgap (until P2b): false hides the drill launch (a question of a reading / cloze set) */
-  drillable?: boolean;
 }
 
 export function MistakeLearningSection({
@@ -40,7 +38,6 @@ export function MistakeLearningSection({
   topicName,
   learningContent,
   isMastered = false,
-  drillable = true,
 }: MistakeLearningSectionProps) {
   const primary = learningContent?.primaryResource;
   const hasContent = Boolean(learningContent?.hasLearningContent && primary);
@@ -194,8 +191,7 @@ export function MistakeLearningSection({
         )}
       </Card>
 
-      {/* 2. Practice & Retest Remediation CTA (not for a question of a reading / cloze set until P2b) */}
-      {drillable && (
+      {/* 2. Practice & Retest Remediation CTA */}
       <Card className="p-6 sm:p-7 border-slate-200 shadow-xs bg-gradient-to-r from-blue-900 to-indigo-950 text-white space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1 max-w-xl">
@@ -232,7 +228,6 @@ export function MistakeLearningSection({
           </div>
         </div>
       </Card>
-      )}
     </div>
   );
 }

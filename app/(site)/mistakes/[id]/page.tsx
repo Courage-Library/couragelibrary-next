@@ -170,7 +170,6 @@ export default async function MistakeDetailPage({ params }: Props) {
           topicName={mistake.topicName}
           learningContent={mistake.learningContent}
           isMastered={mistake.lifecycleStatus === "MASTERED"}
-          drillable={!mistake.passageSet}
         />
 
         {/* Historical Occurrences Timeline */}

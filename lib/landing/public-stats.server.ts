@@ -70,10 +70,9 @@ async function servableQuestionCountUncached(): Promise<number> {
       pageAll((from, to) =>
       admin
         .from("questions")
-        .select("id, canonical_topic_id, question_versions!inner(id)")
+        .select("id, canonical_topic_id, question_versions!inner(id, passage_version_id, passage_versions(is_current, lifecycle_status, passages(status)))")
         .eq("status", "published")
         .eq("time_sensitive", false) // IMPORTER-POLISH-B
-        .is("question_versions.passage_version_id", null) // PASSAGE-GROUPS P1: a question of a passage set is not served yet (P2)
         .eq("question_versions.is_current", true)
         .eq("question_versions.lifecycle_status", "PUBLISHED")
         .order("id")
@@ -83,7 +82,22 @@ async function servableQuestionCountUncached(): Promise<number> {
   ]);
   // bounded read: QUESTION_LIMIT rows (pageAll stopped at its max) means the count could be cut — never show a number that may be wrong
   if ((rows ?? []).length >= QUESTION_LIMIT) throw new Error("public stats: question count above the read bound");
-  return (rows ?? []).filter((q) => !reserved.has(q.id) && !(q.canonical_topic_id && fixtures.has(q.canonical_topic_id))).length;
+  return (rows ?? []).filter((q) => !reserved.has(q.id) && !(q.canonical_topic_id && fixtures.has(q.canonical_topic_id)) && onPublishedPassage(q.question_versions)).length;
+}
+
+/**
+ * PASSAGE-GROUPS P2b (owner 29 Dec 2026): a question of a reading / cloze set counts (practice serves it) — but only on the
+ * current PUBLISHED version of a published passage (the 192 rule); a single question has no passage and always passes.
+ * The landing samples below stay set-free (a sample shows one question without its passage).
+ */
+type PassageEmbed = { is_current: boolean; lifecycle_status: string; passages: { status: string } | Array<{ status: string }> | null };
+function onPublishedPassage(versions: Array<{ passage_version_id: string | null; passage_versions: PassageEmbed | PassageEmbed[] | null }> | null | undefined): boolean {
+  return (versions ?? []).some((v) => {
+    if (!v.passage_version_id) return true;
+    const pv = Array.isArray(v.passage_versions) ? v.passage_versions[0] : v.passage_versions;
+    const pa = pv ? (Array.isArray(pv.passages) ? pv.passages[0] : pv.passages) : null;
+    return Boolean(pv && pv.is_current && pv.lifecycle_status === "PUBLISHED" && pa?.status === "published");
+  });
 }
 
 const hasImage = (s: string | null | undefined) => typeof s === "string" && (s.includes("![") || /<img/i.test(s));
@@ -106,7 +120,7 @@ async function sampleQuestionsUncached(ids: readonly string[]): Promise<SampleQu
         .eq("language", "en")
         .eq("questions.status", "published")
         .eq("questions.time_sensitive", false)
-        .is("passage_version_id", null), // PASSAGE-GROUPS P1: a question of a passage set is not served yet (P2)
+        .is("passage_version_id", null), // PASSAGE-GROUPS P1 / P2b: the landing samples stay set-free (no passage on the landing)
       "sample versions",
     ).then((r) => must(r, "sample versions")),
     bounded(admin.from("question_versions").select("id, question_id").in("question_id", [...ids]), "sample version ids").then((r) => must(r, "sample version ids")),

@@ -1,0 +1,173 @@
+# PASSAGE-GROUPS P2b — build report (29 Dec 2026)
+
+Owner order 29 Dec: mockup "P2b · Practice" APPROVED, Q4 accepted, DB turn free, build now. Branch
+`feat/passage-groups-p2b` from origin/main 2071c432 (K-14 + stopgap live). Status: **OPEN** — waiting on (1) the
+named OK for the pinned-gate changes below (#175), (2) the screenshots, then the DB window.
+
+## 1. Migration 194 (number confirmed: the newest on main is 20261227000193)
+
+`supabase/migrations/20261229000194_passage_groups_p2b.sql`, rollback `docs/database/rollback/194_rollback.sql`.
+
+- Widens ONLY 4 functions: `fn_check_practice_answer`, `fn_memory_lock_add`, `fn_memory_lock_answer`,
+  `fn_generate_mistake_drill`. Each body is byte-identical to the live one (167 / 193) except ONE condition:
+  `fn_qf_version_is_servable(X)` → `(fn_qf_version_is_servable(X) OR fn_qf_passage_member_servable(X))`
+  (the 192 member check: a question of a current, PUBLISHED version of a published passage, not time-sensitive).
+- `fn_qf_version_is_servable` unchanged (servable md5 pinned in the preflight and the proof).
+- **No new SECURITY DEFINER.** The 4 stay DEFINER with `search_path=""`, the same grants (no anon, authenticated
+  EXECUTE). The SECDEF count is proved unchanged in the proof, so neither SECDEF-RATCHET nor the SECDEF-total pins move.
+- `$pre$`: the 192 helper must exist; the 4 old bodies pinned by `md5(pg_get_functiondef)`; servable pinned.
+- `$proof$`: DEFINER / search_path / grants / md5(prosrc) after-pins for the 4 (the 167 format, so SH-0b can read
+  them), servable unchanged, SECDEF count unchanged.
+- PAY-1 B2b blocks (open attempt / PRO-reserved), the student-visible checks, the advisory locks: untouched.
+
+**Local throwaway proof** (`scripts/db/test-passage-groups-p2b-local.cjs --port=54394`, PostgreSQL 127.0.0.1 only,
+built from the pre-193 backup + 193): **11/11 PASS** — catalog, practice / Memory Lock add + answer / drill on a set
+member, refusals (set in review, time-sensitive member, time-sensitive single → all 4 refuse), servable still false
+for a member, NC-1…3, preflight + rollback round trip (bodies restored byte-exactly; a second apply refused).
+
+## 2. App changes
+
+- Topic practice serves whole sets, in passage order, never cut; a set counts as its n questions; a set is offered in
+  topic T when any of its questions is in T (Q4); a reserved, missing or unpublished member drops the whole set; a
+  failed set read serves no set (singles only).
+- Diagnostic: singles only. Live tests, battles, adaptive, Daily 10Q, lesson embeds: unchanged.
+- Practice UI: passage column from 1280 px, passage first + "Go to question ↓" below that, set strip 1…n.
+- Memory Lock + drill: one question with "Show the passage" folded. The stopgap is removed (helper file and gate
+  deleted; Memory Lock serves set questions again; the vault card and the detail page offer "Drill").
+- Landing: the public question counter counts set questions on a published passage; the samples stay set-free.
+- Free limits OFF: no effect (no limit code touched).
+
+## 3. Gates
+
+- New **PASSAGE-GROUPS-P2B** (offline, replaces PASSAGE-GROUPS-P2A-STOPGAP in ci-gates.yml and the pin): 12/12,
+  27/27 negative controls.
+- New **PASSAGE-GROUPS-P2B-LIVE** (dbtail after P2A-LIVE, 60 s estimate / cap 180, `passed: 6`): registered in
+  ci-gates.yml, ci-speed1-gate-pin.json, live-gate-caps.json, CI-LEAN-2-DB-SHARDS (order, caps, conflict group),
+  CI support canon. CI-LEAN-2-DB-SHARDS 8/8, CI support 20/20, LIVE-ISOLATION-1 8/8, CI-SPEED-1-B pass.
+- Unchanged and passing: F2 13/13, F5 7/7, MISTAKE-VERSION-1 7/7, REVIEW-STUDENT-FIXPACK 13/13, P2A 17/17,
+  SEC-HARDEN-167 (offline) 87/87, MOCK-RULES-2A, PAY1-B2B 14/14, PAY1-B3 8/8, QF-1 84/84, LESSON-EMBED-SERVABLE 7/7,
+  DRILL1 / QBKEY1 offline.
+
+### 3.1 Wide gate search (every script naming one of the 4 functions)
+
+| Gate | What it does with the 4 | After 194 |
+|---|---|---|
+| SEC-HARDEN-167-LIVE SH-0b | pins md5(prosrc) of practice / mlAdd / mlAnswer to the 167 proof | **FAILS — needs change A** |
+| MOCK-RULES2A-LIVE M-R | `--pre` only: 193 + rollback round trip, before = after (no fixed value) | no change (not run in `--pre` after 193) |
+| MOCK-RULES2A-LIVE NC-5 | mutates the drill text from the 193 file inside a rolled-back savepoint | no change (anchor present in 194 too; rolled back) |
+| PAY1-B2B / PAY1-B3 / PAY1-REVOKE / FLAGS-LIVE | call the functions (paths D / F, limits, grants) | no change (servable questions behave as before) |
+| QBKEY1 K-9b | pins trigger functions only | no change |
+| F2 / F5 / MISTAKE-VERSION-1 / DRILL1 / QF-1 / TYPES-1 B2 / REVIEW-STUDENT-FIXPACK | source / wiring text | pass |
+
+## 4. Pinned checks — exact before / after (NOT applied; waiting for the named OK, #175)
+
+The six from Step 0 §6.1: SH-0b (A), MOCK-RULES2A-LIVE (no change, §3.1), PG-07 (B), QBKEY1 K-14 (done 29 Dec,
+2071c432), PUBLIC-STATS (C), COVERAGE-MAPPINGS-PAGING (D). D now covers CP-6 as well as CP-7: CP-6 pins the
+practice pool read, and P2b changes it.
+
+### A. SEC-HARDEN-167-LIVE SH-0b — security (`scripts/live/test_security_hardening_167_live.cjs:121`)
+
+Before:
+```js
+const AFTER = pinsOf(SQL.slice(SQL.indexOf('DO $proof$')));
+```
+After:
+```js
+// PASSAGE-GROUPS P2b (194, owner OK by name): practice / Memory Lock add + answer were re-created by 194 (one condition
+// widened each); their after-pins come from 194's proof, every other function keeps the 167 after-pin
+const SQL194 = fs.readFileSync(path.join(ROOT, 'supabase/migrations/20261229000194_passage_groups_p2b.sql'), 'utf8');
+const AFTER194 = pinsOf(SQL194.slice(SQL194.indexOf('DO $proof$')));
+const AFTER = { ...pinsOf(SQL.slice(SQL.indexOf('DO $proof$'))), ...Object.fromEntries(Object.entries(AFTER194).filter(([, v]) => v)) };
+if (!['practice', 'mlAdd', 'mlAnswer'].every((k) => AFTER194[k]) || Object.values(AFTER194).filter(Boolean).length !== 3) throw new Error('194 proof pins: want exactly practice / mlAdd / mlAnswer');
+```
+Effect: SH-0b expects practice `18c9895b…`, mlAdd `e36112f9…`, mlAnswer `b51adb7a…` (194's proof); the other 6 keep
+the 167 pins. SH-0 (`--pre`, the 167 round trip) is not touched. The offline SEC-HARDEN-167 check of the live file
+(LIVE_IDS) stays green.
+
+### B. PASSAGE-GROUPS-P1 PG-07 — data integrity (`scripts/test_passage_groups_p1.cjs:367-403`, controls 537-544)
+
+Before: every student selection of published, non-time-sensitive questions must carry
+`.is("passage_version_id", null)`; only `P2A_READERS` may embed `passage_versions(title, passage_text, passages(kind))`.
+
+After (added below `P2A_READERS`):
+```js
+// PASSAGE-GROUPS P2b (migration 194, owner OK by name, #175): practice (whole sets) and the landing count may return a set
+// question — ONLY through these exact selects, and only while the same file keeps every published-passage guard below.
+const P2B_SET_READS = {
+  'lib/practice/server.ts': {
+    selects: [
+      'id, question_id, passage_version_id, passage_position, questions!inner(status, time_sensitive, exam_id, canonical_topic_id), passage_versions!inner(language, question_count, is_current, lifecycle_status, passages!inner(status))',
+      'id, canonical_topic_id, question_versions!inner(id, passage_version_id)',
+      'id, passage_versions(title, passage_text, question_count, is_current, lifecycle_status, passages(kind, status))',
+      'id, question_id, language, question_text, question_image_url, options_type, passage_version_id, passage_position, passage_versions(title, passage_text, question_count, is_current, lifecycle_status, passages(kind, status)), question_options(option_key, option_text, option_image_url, order_index), questions!inner(canonical_topic_id, status, time_sensitive, question_sources(source_type, exam_name, year, exam_date, shift))',
+    ],
+    guards: [
+      'if (!pv || !pv.is_current || pv.lifecycle_status !== "PUBLISHED" || one(pv.passages)?.status !== "published") continue;',
+      'if (!group || out[group] || !pv || !pv.is_current || pv.lifecycle_status !== "PUBLISHED" || one(pv.passages)?.status !== "published") continue;',
+      'passageServable: Boolean(pv && pv.is_current && pv.lifecycle_status === "PUBLISHED" && one(pv.passages)?.status === "published"),',
+      'if (primary.passageVersionId && !primary.passageServable) return null;',
+    ],
+  },
+  'lib/landing/public-stats.server.ts': {
+    selects: ['id, canonical_topic_id, question_versions!inner(id, passage_version_id, passage_versions(is_current, lifecycle_status, passages(status)))'],
+    guards: ['return Boolean(pv && pv.is_current && pv.lifecycle_status === "PUBLISHED" && pa?.status === "published");', '&& onPublishedPassage(q.question_versions)).length;'],
+  },
+};
+```
+In `ruleNoStudentPath`, before the passage-table test: for a P2B file, each guard and each select must be there
+exactly once (else an open item), and the pinned selects are blanked before the passage-table regex. In the
+statement loop, a statement whose text holds one of the pinned selects skips the `.is(…null)` test. Everything else
+is unchanged (other student files, the Daily 10Q pool, P2A_READERS, `checked >= 7`).
+
+Controls — before: `practice serves a set question` (removes `.is("passage_version_id", null); // PASSAGE-GROUPS P1`).
+After, that control is replaced by five:
+- practice without the published-passage check (wholeSets: `if (!pv) continue;`);
+- practice shows a set question on an unpublished passage (drops the `passageServable` return);
+- practice widens a P2b select (adds `passage_versions(passage_text)` to the pool select);
+- practice adds a new unfiltered student read;
+- the landing count without `onPublishedPassage`.
+
+The `public samples show a set question` control anchor gets the comment's new wording
+(`// PASSAGE-GROUPS P1 / P2b`).
+
+### C. PUBLIC-STATS S-2/S-3, S-4, S-6 — other (`scripts/test_public_stats.cjs:59-66, 195-241`)
+
+- S-2/S-3 `ALLOWED_SELECTS`, before: `'id, canonical_topic_id, question_versions!inner(id)'`. After, in its place:
+  `'id, canonical_topic_id, question_versions!inner(id, passage_version_id, passage_versions(is_current, lifecycle_status, passages(status)))'`
+  (passage status columns only; no text, no user data).
+- S-4 world, added: one question on a published set (counted) and one on a draft-passage set (not counted); the
+  expected count goes +1.
+- S-6 controls, before:
+  - `'a passage-set question counted'` removes `.is("question_versions.passage_version_id", null) // PASSAGE-GROUPS P1…`;
+  - `'a passage-set sample shown'` anchors on `.is("passage_version_id", null), // PASSAGE-GROUPS P1: a question of a passage set is not served yet (P2)`.
+- S-6 controls, after:
+  - `'a set question on an unpublished passage counted'` replaces `&& onPublishedPassage(q.question_versions)).length;` with `).length;`;
+  - `'a passage-set sample shown'` anchors on `.is("passage_version_id", null), // PASSAGE-GROUPS P1 / P2b: the landing samples stay set-free (no passage on the landing)`.
+
+### D. COVERAGE-MAPPINGS-PAGING CP-6 + CP-7 — other (`scripts/test_coverage_mappings_paging.cjs:303-380`)
+
+- CP-6, before: the old-variant slice starts at `async function servableByTopic(`, which no longer exists, so the old
+  copy loses `setKeys` and the check fails with "setKeys is not defined". The "same filters" check compares against
+  the P1 read.
+  After:
+  - the slice anchors on `async function practicePool(` and ends at `  const setKeys = new Set<string>();`;
+  - the old text's select becomes `question_versions!inner(id, passage_version_id)` and the `.is("question_versions.passage_version_id", null)` line is dropped, with this comment: `// PASSAGE-GROUPS P2b: set members join through wholeSets (P2B gate)`;
+  - the rest is unchanged: whole pool at 999 / 1,000 / 2,500, order + range, same picks, reserved dropped, failed read → no pool.
+- CP-7, before: the old landing read with `question_versions!inner(id)` and `.is("question_versions.passage_version_id", null)`.
+  After: the old text takes the P2b select and drops the `.is` line. The "same filters" check then pins:
+  - the published / current / PUBLISHED / time-sensitive filters, plus `.order("id")` / `.range`;
+  - the passage filter, now `onPublishedPassage`, which PUBLIC-STATS S-4 / S-6 and PG-07 pin.
+
+## 5. Screenshots (fixture build, test data only, local only)
+
+`app/(fixture)/dev/practice-set-fixture/page.fixture.tsx`: `?screen=practice|ml|drill`, a fixture build only
+(EXAM_UX_FIXTURE=1, production 404, no data reads). The shots are in the scratchpad, not in the repo.
+
+## 6. Next (in order, after the OKs)
+
+1. Apply A–D (named OK) → offline N/N (HEAVY-LOCK) → server checks (route caps, root CSS ≤ 41,472 B; over → STOP).
+2. DB window, before the nightly (#199):
+   - CI-DB-WAIT → backup `pre-194` verified → TLS;
+   - `--pre`: P2B-LIVE `--pre`, plus every gate the wide search names, plus the pinned-text check;
+   - dry run → owner **"go DB"** → apply → verify → types → offline N/N.
+3. Owner **"release"** → push + deploy → ONE live dispatch (database change).

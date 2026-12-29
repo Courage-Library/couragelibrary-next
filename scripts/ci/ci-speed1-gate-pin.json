@@ -202,7 +202,7 @@
   "PASSAGE-GROUPS-P2A",
   "MOCK-RULES2A",
   "DAILY-STUDY-PLAN",
-  "PASSAGE-GROUPS-P2A-STOPGAP"
+  "PASSAGE-GROUPS-P2B"
  ],
  "offline_before": [
   "CI-SUPPORT",
@@ -923,6 +923,10 @@
   "PASSAGE-GROUPS-P2A-LIVE": {
    "job": "live-gates (dbtail, 45)",
    "passed": 11
+  },
+  "PASSAGE-GROUPS-P2B-LIVE": {
+   "job": "live-gates (dbtail, 45)",
+   "passed": 6
   },
   "TAXONOMY-MERGE-FK-CLASSIFIED-LIVE": {
    "job": "live-gates (dbtail, 45)",

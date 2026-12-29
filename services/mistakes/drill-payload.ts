@@ -9,6 +9,7 @@
  * which rebuilds each question from an explicit whitelist — so even a stored payload that somehow
  * contained extra fields cannot leak them. Pure module (unit-tested by scripts/test_types1_b2.cjs).
  */
+import type { PassageInfo } from "@/lib/assessment/passage-groups";
 
 export type PublicDrillQuestionOption = {
   id: string;
@@ -31,6 +32,8 @@ export type PublicDrillQuestion = {
   options: PublicDrillQuestionOption[];
   /** MISTAKE-VERSION-1: the stored version was superseded after the drill was created ("This question was corrected") */
   corrected?: boolean;
+  /** PASSAGE-GROUPS P2b: the passage of the stored version's set (shown folded); added on the server after the whitelist */
+  passage?: PassageInfo;
   context?: {
     cognitive_type_name?: string;
     total_mistakes_count?: number;
@@ -85,6 +88,15 @@ export function toPublicDrillQuestion(raw: unknown): PublicDrillQuestion {
 /** Pre-submit projection for a list of drill questions (stored JSON or freshly compiled). */
 export function toPublicDrillQuestions(raw: unknown): PublicDrillQuestion[] {
   return Array.isArray(raw) ? raw.map(toPublicDrillQuestion) : [];
+}
+
+/** PASSAGE-GROUPS P2b: adds each set question's passage — the passage version its OWN stored version points at (never
+ *  "current"), plain text only; set on questions already rebuilt from the whitelist (a stored payload never brings one) */
+export function withDrillPassages(questions: PublicDrillQuestion[], passages: ReadonlyMap<string, PassageInfo>): PublicDrillQuestion[] {
+  return questions.map((q) => {
+    const p = q.question_version_id ? passages.get(q.question_version_id) : undefined;
+    return p ? { ...q, passage: { kind: p.kind, title: p.title, text: p.text } } : q;
+  });
 }
 
 /** BULK-IMPORT-IMAGES: adds the images of each question's own version (lib/questions/versions-server.ts loadVersionImages);

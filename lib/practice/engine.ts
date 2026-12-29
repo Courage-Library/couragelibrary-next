@@ -51,6 +51,33 @@ export function pickSet(candidates: Candidate[], n: number, rng: Rng = Math.rand
   return rankCandidates(candidates, rng).slice(0, Math.max(0, n)).map((c) => c.questionId);
 }
 
+/**
+ * PASSAGE-GROUPS P2b (owner 29 Dec 2026, §10): a topic set is built from UNITS — a single question, or a whole reading /
+ * cloze set (its questions in passage order). A set is never cut: it goes in whole when it fits the room left, else it is
+ * skipped and the next unit is tried (so a set never enters a session too small for it). It counts as its n questions.
+ * Ranking is the single-question rule per unit: never-seen first (no question of the unit answered), then the least
+ * recently seen (a set by its most recent answer), random inside each tier.
+ */
+export type PracticeUnit = { questionIds: string[]; lastAnsweredAt: string | null };
+
+export function pickUnits(units: PracticeUnit[], n: number, rng: Rng = Math.random): string[] {
+  const usable = units.filter((u) => u.questionIds.length > 0);
+  const keyed = usable.map((u, i) => ({ questionId: String(i), lastAnsweredAt: u.lastAnsweredAt }));
+  const out: string[] = [];
+  const taken = new Set<string>();
+  for (const c of rankCandidates(keyed, rng)) {
+    const ids = usable[Number(c.questionId)].questionIds;
+    if (ids.some((id) => taken.has(id))) continue; // a question is never served twice in one set
+    if (out.length + ids.length > Math.max(0, n)) continue; // never cut: skip a unit that does not fit
+    for (const id of ids) {
+      out.push(id);
+      taken.add(id);
+    }
+    if (out.length >= n) break;
+  }
+  return out;
+}
+
 /** Round-robin across sections (section order kept), each section ranked by the same preference rule. */
 export function pickDiagnostic(bySection: Array<{ sectionId: string; candidates: Candidate[] }>, n: number = DIAGNOSTIC_SIZE, rng: Rng = Math.random): string[] {
   const queues = bySection.map((s) => rankCandidates(s.candidates, rng)).filter((q) => q.length > 0);
@@ -89,8 +116,10 @@ export type PracticeQuestion = {
   topicId: string | null;
   /** IMPORTER-POLISH-B: "PYQ · SSC CGL 2026 · 22 Oct · Shift 2", or null */
   pyqTag: string | null;
-  /** other-language versions of the same question (EN/HI toggle); empty → no toggle */
+  /** other-language versions of the same question (EN/HI toggle); empty → no toggle (always empty for a set question, Q7) */
   alternates: Array<{ language: ContentLanguage; versionId: string; text: string; imageUrl: string | null; options: Array<{ key: string; text: string; imageUrl: string | null }> }>;
+  /** PASSAGE-GROUPS P2b: the question's place in its set in this session (opaque group key of `passages`, P3-05); null = single */
+  passage?: { group: string; position: number; count: number } | null;
 };
 
 const lang = (l: string): ContentLanguage => (l === "hi" ? "hi" : "en");

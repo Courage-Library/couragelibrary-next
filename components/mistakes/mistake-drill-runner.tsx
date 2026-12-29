@@ -26,6 +26,7 @@ import {
   Send,
 } from "lucide-react";
 import { UnderlineText } from "@/components/questions/underline-text";
+import { PassageFold } from "@/components/assessment/passage-fold";
 
 interface MistakeDrillRunnerProps {
   drillId: string;
@@ -242,6 +243,8 @@ export function MistakeDrillRunner({
           <span className="text-xs font-bold text-blue-600 uppercase tracking-wider block">
             Question {currentIndex + 1}
           </span>
+          {/* PASSAGE-GROUPS P2b: a question of a reading / cloze set — one question, its passage folded (mockup "P2b · Practice") */}
+          {currentQ.passage && <PassageFold key={currentQ.question_id} passage={currentQ.passage} />}
           <p className="text-base sm:text-lg font-medium text-slate-900 leading-relaxed whitespace-pre-line">
             <UnderlineText text={currentQ.question_text} />
           </p>

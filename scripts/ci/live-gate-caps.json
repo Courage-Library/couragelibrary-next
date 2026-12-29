@@ -376,6 +376,11 @@
       "measured_note": "ESTIMATE (migration 192, never run in CI): re-pin from the first dispatch after 192",
       "cap": 180
     },
+    "PASSAGE-GROUPS-P2B-LIVE": {
+      "measured": 60,
+      "measured_note": "ESTIMATE (migration 194, never run in CI): re-pin from the first dispatch after 194",
+      "cap": 180
+    },
     "TAXONOMY-MERGE-FK-CLASSIFIED-LIVE": {
       "measured": 10,
       "cap": 180

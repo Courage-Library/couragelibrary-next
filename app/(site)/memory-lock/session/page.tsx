@@ -12,7 +12,7 @@ import { getSessionState } from "@/lib/auth/session-state";
 import { userContentLanguage } from "@/lib/exams/exam-page-server";
 import { isMemoryLockEnabled } from "@/lib/memory-lock/flag";
 import { loadMemoryLock, memoryLockServableIds } from "@/lib/memory-lock/server";
-import { loadPracticeQuestions, topicArticles } from "@/lib/practice/server";
+import { loadPracticePassages, loadPracticeQuestions, topicArticles } from "@/lib/practice/server";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: MEMORY_LOCK.sessionTitle, robots: { index: false, follow: false } };
@@ -21,6 +21,7 @@ export const metadata: Metadata = { title: MEMORY_LOCK.sessionTitle, robots: { i
  * F5 Memory Lock review: today's queue (most overdue first, then most lapses; capped by the onboarding daily minutes;
  * grouped by topic) in the F2 runner. The runner receives text + options only — never a key or explanation; every
  * answer goes through fn_memory_lock_answer (one atomic check + record + reschedule).
+ * PASSAGE-GROUPS P2b: a question of a reading / cloze set comes one at a time, with "Show the passage" folded above it.
  */
 export default async function MemoryLockSessionPage() {
   if (!isMemoryLockEnabled()) notFound();
@@ -33,6 +34,7 @@ export default async function MemoryLockSessionPage() {
   const ids = await memoryLockServableIds(session.user.id, ml.groups.flatMap((g) => g.items.map((i) => i.questionId)));
   const language = await userContentLanguage();
   const questions = await loadPracticeQuestions(supabase, ids, language);
+  const passages = await loadPracticePassages(questions); // PASSAGE-GROUPS P2b: shown folded
   const topicNames: Record<string, string> = {};
   ml.groups.forEach((g) => g.topicId && (topicNames[g.topicId] = g.topicName));
   const articles = await topicArticles([...new Set(questions.map((q) => q.topicId).filter((t): t is string => Boolean(t)))]);
@@ -51,6 +53,7 @@ export default async function MemoryLockSessionPage() {
           mode="TOPIC"
           title={MEMORY_LOCK.sessionTitle}
           questions={questions}
+          passages={passages}
           topicNames={topicNames}
           articles={articles}
           againHref="/memory-lock"

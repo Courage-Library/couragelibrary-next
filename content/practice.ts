@@ -30,6 +30,10 @@ export const PRACTICE_COPY = {
     progress: (n: number, total: number) => `Question ${n} of ${total}`,
     /** REVIEW-STUDENT-FIXPACK F18: the running score beside the question number */
     scoreSoFar: (n: number) => `${n} correct`,
+    /** PASSAGE-GROUPS P2b: a question of a reading / cloze set (mockup "P2b · Practice") */
+    setPill: (position: number, count: number) => `Set · Q${position} of ${count}`,
+    setStrip: "Questions in this set",
+    setCurrent: "current question",
     check: "Check answer",
     checking: "Checking…",
     next: "Next question",
