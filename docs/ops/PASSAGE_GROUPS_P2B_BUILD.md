@@ -241,3 +241,16 @@ Owner rule: root CSS over 41,472 B → STOP. No cap raised, no DB action.
 - Dry run (CI-DB-WAIT idle 13:31Z): `DRY-RUN OK (rolled back)` in 815 ms, sha256 a564a05e….
 - Next on "go DB": a fresh backup if the 13:16Z one is older than 60 min → apply → verify → ledger → types → post-apply
   gates (SH-0b on the lane's code: live md5 = the 194 pins) → offline N/N → "release".
+
+### 8.1 194 APPLIED (owner "go DB", 29 Dec)
+
+- CI-DB-WAIT idle 13:46Z; backup 13:16Z (30 min, valid). **194 APPLIED 13:46:35Z** + ledger row (917 ms, sha256 a564a05e…).
+- Verify (read-only): practice 18c9895b…, mlAdd e36112f9…, mlAnswer b51adb7a…, drill 4a849e2a… = the proof pins; all
+  DEFINER, search_path "", no anon, authenticated EXECUTE; servable unchanged (7626d8dc…); member 22099a12…; **SECDEF 162
+  (unchanged)**; ledger APPLIED (one row).
+- types/database.ts regenerated: identical (no signature changed).
+- Post-apply gates, lane code, one at a time (CI-DB-WAIT idle 13:47Z): P2B-LIVE 6/6, **SEC-HARDEN-167-LIVE 33/33 (SH-0b: live
+  md5 of the 3 changed functions = the 194 pins; the other 6 = the 167 pins)**, P2A-LIVE 11/11, MOCK-RULES2A-LIVE, PAY1-B2B,
+  PAY1-B3, PAY1-REVOKE all pass, FLAGS-LIVE 4/4, QBKEY1 14/14, SECDEF-RATCHET 8/8.
+- Offline **281/281** (14:28Z). Rollback ready: docs/database/rollback/194_rollback.sql (proven on the throwaway DB, L-1b).
+- STOP for the owner's "release" (push + deploy + ONE live dispatch, before the 21:00Z nightly).
