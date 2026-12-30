@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { dayLabel, weekdayOf } from "@/lib/current-affairs/student-view";
-import { CA_HUB_PATH, caMonthPath } from "@/lib/current-affairs/student-seo";
+import { dayLabel, weekdayOf, CA_HUB_PATH, caMonthPath } from "@/lib/current-affairs/student-view";
 
 /**
  * CA-8.3: the two separate states of the owner mockup — "nothing published for this date" (a fact) and "couldn't load"

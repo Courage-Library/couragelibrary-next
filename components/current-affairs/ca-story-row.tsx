@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { categoryLabel, categoryTone, teaserOf } from "@/lib/current-affairs/student-view";
-import { caStoryPath } from "@/lib/current-affairs/student-seo";
+import { categoryLabel, categoryTone, teaserOf, caStoryPath } from "@/lib/current-affairs/student-view";
 
 /** CA-8.3: one story row (headline, teaser, category tag) — the dashboard card and the day page. The whole row links to the story page. */
 export type CaRowStory = { id: string; slug: string; category: string; headline: string; keyPoints: string[]; summaryMd: string; exams: string[] };

@@ -15,13 +15,10 @@ import { breadcrumbListItems } from "@/lib/seo/jsonld";
 import { ORGANIZATION_LOGO_PATH } from "@/lib/seo/brand-icons";
 import { seoDescription } from "@/lib/seo/metadata";
 import { versionedOgImage } from "@/lib/seo/og-version";
-import { categoryLabel, dayLabel, teaserOf } from "@/lib/current-affairs/student-view";
+import { categoryLabel, dayLabel, teaserOf, CA_HUB_PATH, caDayPath, caMonthPath, caStoryPath, caStoryImagePath } from "@/lib/current-affairs/student-view";
 
-export const CA_HUB_PATH = "/current-affairs";
-export const caDayPath = (date: string) => `/current-affairs/date/${date}`;
-export const caMonthPath = (month: string) => `/current-affairs/month/${month}`;
-export const caStoryPath = (slug: string) => `/current-affairs/${encodeURIComponent(slug)}`;
-export const caStoryImagePath = (slug: string) => `${caStoryPath(slug)}/opengraph-image`;
+// the URL helpers live in student-view (no imports) so client components can use them without pulling in siteConfig
+export { CA_HUB_PATH, caDayPath, caMonthPath, caStoryPath, caStoryImagePath };
 
 /** Google shows at most 110 characters of a NewsArticle headline. */
 export const NEWS_HEADLINE_MAX = 110;

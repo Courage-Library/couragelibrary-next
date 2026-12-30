@@ -461,6 +461,8 @@ test('SRC public client only, never the feed; route stylesheet; sitemap unchange
   const layout = read('app/layout.tsx') + read('app/globals.css') + read('app/(site)/layout.tsx');
   assert(!/ca-student\.css/.test(layout), 'the route stylesheet is not in a root layout');
   for (const f of [DAY_REL, STORY_REL, HUB_REL, "app/(site)/dashboard/layout.tsx"]) assert(/ca-student\.css/.test(read(f)), `${f} imports the route stylesheet`);
+  // client bundle: the day browser and the row it renders never import the SEO builders (they pull in siteConfig → +429 B on the exam consoles, ROUTE-JS-BUDGET 30 Dec)
+  for (const f of ["components/current-affairs/ca-day-browser.tsx", "components/current-affairs/ca-story-row.tsx"]) assert(!/student-seo|@\/config\/site|@\/lib\/seo\//.test(read(f)), `${f} imports server-side SEO code into the client bundle`);
   // the card and the dashboard page stay plain TS modules (AUTH1-OFFLINE E-2/E-3 require the dashboard page)
   for (const f of [CARD_REL, "app/(site)/dashboard/page.tsx"]) assert(!/\.css["']/.test(read(f)), `${f} imports a stylesheet`);
   assert(/caSitemapEntries\(baseUrl, caRes\.data\)|caSitemapEntries\(/.test(read('app/sitemap.ts')), 'sitemap uses the published-only builder');

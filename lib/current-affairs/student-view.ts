@@ -9,6 +9,13 @@
  */
 import type { CurrentAffairsCategory, CurrentAffairsSourceTier } from "@/types/current-affairs";
 
+/** Student CA URLs (canonical paths). Kept here, import-free, because client components render links with them. */
+export const CA_HUB_PATH = "/current-affairs";
+export const caDayPath = (date: string) => `/current-affairs/date/${date}`;
+export const caMonthPath = (month: string) => `/current-affairs/month/${month}`;
+export const caStoryPath = (slug: string) => `/current-affairs/${encodeURIComponent(slug)}`;
+export const caStoryImagePath = (slug: string) => `${caStoryPath(slug)}/opengraph-image`;
+
 export const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 export const MONTH_RE = /^\d{4}-\d{2}$/;
 const IST_MS = 330 * 60 * 1000;

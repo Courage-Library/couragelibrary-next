@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { CurrentAffairsStudentService } from "@/services/current-affairs-student.service";
-import { istToday, isDay } from "@/lib/current-affairs/student-view";
-import { caDayPath } from "@/lib/current-affairs/student-seo";
+import { istToday, isDay, caDayPath } from "@/lib/current-affairs/student-view";
 import { CaCalendar } from "./ca-calendar";
 import { CaStoryRow } from "./ca-story-row";
 import { CaEmptyState, CaErrorState } from "./ca-states";

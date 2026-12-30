@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { addMonths, monthGrid, monthLabel, pillLabel } from "@/lib/current-affairs/student-view";
-import { caMonthPath } from "@/lib/current-affairs/student-seo";
+import { addMonths, monthGrid, monthLabel, pillLabel, caMonthPath } from "@/lib/current-affairs/student-view";
 
 /**
  * CA-8.3: the date pill with its month calendar (owner mockup). A details / summary popover — no script. Dots = days with
