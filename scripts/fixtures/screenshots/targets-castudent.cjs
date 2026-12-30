@@ -82,8 +82,9 @@ const pages = [
     steps: async (page) => {
       await page.waitForSelector('[data-ca-page="story"][data-ca-state="ok"]', { timeout: 30000 });
       const t = await body(page);
-      for (const s of ['✓ Verified', 'Key points', 'Key facts for revision', 'Tier 1, official', 'Learn & practice', 'Save to revise', 'Coming soon', 'Report an error', 'Updated']) expect(t.includes(s), `story page lacks "${s}"`);
-      expect(await page.locator('[data-ca-save]').isDisabled(), 'Save to revise is disabled');
+      for (const s of ['✓ Verified', 'Key points', 'Key facts for revision', 'Tier 1, official', 'Learn & practice', 'Report an error', 'Updated']) expect(t.includes(s), `story page lacks "${s}"`);
+      for (const s of ['Save to revise', 'Coming soon']) expect(!t.includes(s), `story page shows "${s}" (CA-8.4 wires it)`);
+      expect((await page.locator('[data-ca-save]').count()) === 0, 'no Save to revise control');
       const lds = await page.$$eval('script[type="application/ld+json"]', (s) => s.map((x) => JSON.parse(x.textContent)));
       const news = lds.find((j) => j['@type'] === 'NewsArticle');
       expect(news && news.dateModified > news.datePublished, 'a corrected story: dateModified after datePublished');
@@ -98,6 +99,10 @@ const pages = [
     steps: async (page) => {
       await page.waitForSelector('[data-ca-calendar]', { timeout: 30000 });
       await noHidden(page);
+      // category counts follow the story rule: the pointer-to-draft National row is not counted (1, not 2)
+      const chips = (await page.locator('button').allInnerTexts()).map((s) => s.replace(/\s+/g, ' ').trim());
+      const national = chips.find((s) => /^National\b/.test(s));
+      expect(national && /^National ?1$/.test(national), `hub National chip counts only published versions (${national})`);
     },
   },
   {
@@ -123,10 +128,35 @@ const pages = [
     },
   },
   {
-    name: 'ca-error-dashboard',
+    name: 'ca-none-dashboard',
+    path: '/dashboard',
+    signedIn: true,
+    setup: state('none'),
+    steps: async (page) => {
+      await page.waitForSelector('main', { timeout: 30000 });
+      await page.waitForLoadState('networkidle').catch(() => {});
+      expect((await page.locator('[data-ca-card]').count()) === 0, 'no story published at all: the dashboard card is hidden');
+      const t = await body(page);
+      expect(!/Today's Current Affairs|Nothing published/.test(t), 'no CA card text on the dashboard while nothing is published');
+      await noHidden(page);
+    },
+  },
+  {
+    name: 'ca-error-all-dashboard',
     path: '/dashboard',
     signedIn: true,
     setup: state('error'),
+    steps: async (page) => {
+      await page.waitForSelector('main', { timeout: 30000 });
+      await page.waitForLoadState('networkidle').catch(() => {});
+      expect((await page.locator('[data-ca-card]').count()) === 0, 'every CA read fails: the card is hidden (it never guesses)');
+    },
+  },
+  {
+    name: 'ca-error-dashboard',
+    path: '/dashboard',
+    signedIn: true,
+    setup: state('day-error'),
     el: '[data-ca-card]',
     steps: async (page) => {
       await page.waitForSelector('[data-ca-card="error"]', { timeout: 30000 });

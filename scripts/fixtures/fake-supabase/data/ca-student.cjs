@@ -10,12 +10,14 @@
  * not RLS, so that last row reaches the app and must be dropped by its own isolation check).
  *
  * setCaState(): 'normal' (today has stories + a published Daily 10Q) · 'empty' (nothing today; yesterday has stories)
- * · 'error' (every current_affairs_articles read answers a PostgREST 08006 error).
+ * · 'error' (every current_affairs_articles read answers a PostgREST 08006 error) · 'none' (no story published at all:
+ * only the hidden rows — the dashboard card is hidden) · 'day-error' (only the one-day reads, news_date=eq., fail: the
+ * card knows stories exist and shows "Couldn't load").
  */
 'use strict';
 const base = require('./student.cjs');
 
-const STATES = ['normal', 'empty', 'error'];
+const STATES = ['normal', 'empty', 'error', 'none', 'day-error'];
 let STATE = 'normal';
 
 const IST = 330 * 60 * 1000;
@@ -63,7 +65,7 @@ function build(state) {
   const today = istToday();
   const y = addDays(today, -1);
   const d = state === 'empty' ? y : today; // the day that has stories
-  const rows = [
+  const published = [
     story(1, {
       slug: 'sample-central-bank-keeps-policy-rate',
       date: d,
@@ -88,11 +90,14 @@ function build(state) {
     story(6, { slug: 'sample-wetland-site-added', date: d, category: 'ENVIRONMENT', tier: 'LOW', headline: 'Sample: a new wetland site is added to the list', points: ['The country now has more listed wetlands (fixture).'] }),
     story(7, { slug: 'sample-older-story', date: addDays(today, -4), category: 'NATIONAL', headline: 'Sample: an older national story', points: ['Published four days ago in the fixture.'] }),
     story(8, { slug: 'sample-earlier-month-story', date: addDays(today, -9), category: 'SPORTS', headline: 'Sample: a sports story from earlier', points: ['An earlier fixture story.'] }),
+  ];
+  const hidden = [
     // hidden: never shown on any page
     story(20, { slug: 'fixture-hidden-draft', date: d, category: 'NATIONAL', status: 'DRAFT', vstatus: 'DRAFT', headline: 'HIDDEN DRAFT must never render', points: ['hidden'] }),
     story(21, { slug: 'fixture-hidden-archived', date: d, category: 'NATIONAL', status: 'ARCHIVED', headline: 'HIDDEN ARCHIVED must never render', points: ['hidden'] }),
     { ...story(22, { slug: 'fixture-hidden-pointer-to-draft', date: d, category: 'NATIONAL', vstatus: 'DRAFT', headline: 'HIDDEN POINTER TO DRAFT must never render', points: ['hidden'] }) },
   ];
+  const rows = state === 'none' ? hidden : [...published, ...hidden];
   const versions = rows
     .filter((r) => r.published_version && r.published_version.status === 'PUBLISHED')
     .flatMap((r) =>
@@ -114,7 +119,10 @@ function build(state) {
     },
     errors: {
       ...(b.errors || {}),
-      current_affairs_articles: () => (STATE === 'error' ? { code: '08006', message: 'fixture: connection failure' } : null),
+      current_affairs_articles: (params) =>
+        STATE === 'error' || (STATE === 'day-error' && params && /^eq\./.test(params.get('news_date') || ''))
+          ? { code: '08006', message: 'fixture: connection failure' }
+          : null,
     },
   };
 }

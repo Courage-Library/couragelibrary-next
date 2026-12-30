@@ -10,6 +10,9 @@ import { CaEmptyState, CaErrorState } from "./ca-states";
  * their category tag, the date pill + calendar (dots = days with published stories, future days disabled, India time),
  * the story count and whether that day's quiz is ready. A past day is chosen with ?ca=<YYYY-MM-DD> on the dashboard
  * (no script: the calendar's days are links). Server component: published content only, from our own database.
+ * Hidden (renders nothing) until at least one story is published (owner 30 Dec: no "Nothing published" card while there
+ * is nothing at all). The existence read runs only when the chosen day and its month have no published story; a failed
+ * existence read also hides the card. Once stories exist, an empty day keeps its own empty state inside the card.
  */
 export const CA_CARD_TOP = 4;
 
@@ -22,6 +25,10 @@ export async function CaTodayCard({ requested }: { requested?: string | null }) 
   const date = isDay(requested) && requested <= today ? requested : today;
   const [day, days] = await Promise.all([CurrentAffairsStudentService.readDay(date), CurrentAffairsStudentService.readPublishedDays(date.slice(0, 7))]);
   const count = day.stories.length;
+  if (count === 0 && days.days.size === 0) {
+    const any = await CurrentAffairsStudentService.hasAnyPublished();
+    if (any !== true) return null;
+  }
   return (
     <section id="ca-today" className="cas-card" aria-labelledby="ca-today-h" data-ca-card={day.state}>
       <div className="cas-card__hd">

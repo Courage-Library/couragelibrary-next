@@ -15,14 +15,18 @@
  *       rendered — also when the read is WIDENED (status filter ignored); ItemList lists exactly the published ones
  *   R-2 day page empty: "Nothing published for …" (CA-ROUTES C-2 wording), noindex, no ItemList; error: "Couldn't load
  *       stories", noindex, never the empty wording; malformed date → 404; quiz banner only with a published quiz
- *   R-3 story page: Verified, key points, key facts table, exams, sources with tier, lesson / quiz links, Save to
- *       revise disabled + "Coming soon", Report an error; a revision in progress (DRAFT v2) never shown; NewsArticle
+ *   R-3 story page: Verified, key points, key facts table, exams, sources with tier, lesson / quiz links, Report an
+ *       error, NO "Save to revise" / "Coming soon" control until CA-8.4 (owner 30 Dec); a revision in progress (DRAFT v2) never shown; NewsArticle
  *       dates from v1 / v2; a draft / unknown slug → 404; a failed read → error state (noindex), not 404
  *   R-4 dashboard card: ok (top 4, count, quiz ready, All stories link) / empty / error; calendar: future days are not
- *       links, published days carry the dot, ?ca= in the future falls back to today
+ *       links, published days carry the dot, ?ca= in the future falls back to today; HIDDEN (renders nothing) while no
+ *       story is published at all (only drafts / archived / pointer-to-draft rows) and when every read fails (owner 30 Dec);
+ *       a story in another month is enough to show the card (with the day's empty state)
  *   R-5 share image: a draft slug or a failed read never puts a draft headline on the card
  *   SRC source rules: public client only (no service role / no feed adapter / no fetch), CA pages never import the feed;
  *       the route stylesheet is not in the root layout; the sitemap stays the SITEMAP-CA-1 published-only builder
+ *   HUB hub category counts (CA-5 getHubData, both the SQL and the Supabase path) use the same rule as the stories:
+ *       the current version must be PUBLISHED (owner 30 Dec); the Supabase path is paged and never keeps a partial count
  *   N-* negative controls: a broken isolation check, an indexed empty day, a "now" dateModified, an empty-on-error read
  *       and a draft-leaking day read are each caught
  * Run: node scripts/test_ca8_3.cjs
@@ -59,7 +63,7 @@ const { renderToStaticMarkup } = require('react-dom/server');
 const h = React.createElement;
 
 class NotFound extends Error {}
-const DB = { tables: {}, fail: new Set(), widened: false, quiz: {}, calls: [] };
+const DB = { tables: {}, fail: new Set(), failIf: null, widened: false, quiz: {}, calls: [] };
 function fakeClient() {
   const builder = (table) => {
     const f = [];
@@ -68,7 +72,7 @@ function fakeClient() {
     let range = null;
     const run = () => {
       DB.calls.push(table);
-      if (DB.fail.has(table)) return { data: null, error: { code: '08006', message: 'fake: connection failure' } };
+      if (DB.fail.has(table) || (DB.failIf && DB.failIf(table, f))) return { data: null, error: { code: '08006', message: 'fake: connection failure' } };
       let rows = (DB.tables[table] || []).slice();
       for (const [op, col, val] of f) {
         if (DB.widened && col === 'status') continue; // a WIDENED read: the status filter is ignored
@@ -203,6 +207,7 @@ const VERSIONS = [
 function reset() {
   DB.tables = { current_affairs_articles: [...PUB, ...HIDDEN], current_affairs_article_versions: VERSIONS };
   DB.fail = new Set();
+  DB.failIf = null;
   DB.widened = false;
   DB.quiz = { [D]: '11111111-2222-4333-8444-555555555555' };
   DB.calls = [];
@@ -379,7 +384,7 @@ test('R-3 story page: content, correction dates, revision in progress hidden, 40
   assert(/data-ca-key-points/.test(html) && /<th scope="row">Repo rate<\/th><td>5\.25% \(unchanged\)<\/td>/.test(html) && /colSpan="2"|colspan="2"/.test(html), 'key points + facts table');
   assert(/Reserve Bank of India: Monetary policy statement<\/a> \(Tier 1, official\)/.test(html) && /\(Tier 3, national media\)/.test(html) && !/javascript:/.test(html), 'sources with tier; unsafe link dropped');
   assert(/href="\/articles\/monetary-policy-tools"/.test(html) && /href="\/mock-tests\/11111111-2222-4333-8444-555555555555"/.test(html) && /href="\/practice"/.test(html), 'lesson / quiz / practice links');
-  assert(/<button[^>]*disabled=""[^>]*data-ca-save=""[^>]*>Save to revise/.test(html) && /Coming soon/.test(t), 'Save to revise disabled + Coming soon');
+  assert(!/data-ca-save/.test(html) && !/Save to revise/i.test(t) && !/Coming soon/i.test(t) && !/<button[^>]*disabled/.test(html), 'no Save to revise / Coming soon / disabled control (CA-8.4 wires it)');
   assert(/data-ca-report=""/.test(html) && /Report an error/.test(t), 'Report an error');
   assert(/data-ca-corrected/.test(html), 'a corrected story says Updated');
   assert(/More from/.test(t) && html.includes('href="/current-affairs/fx-india-oman-cepa"'), 'internal links to the same day');
@@ -427,10 +432,26 @@ test('R-4 dashboard card: ok / empty / error; calendar links', async () => {
   assert(/data-ca-card="empty"/.test(empty) && /Nothing published for/.test(text(empty)), 'empty');
   const future = renderToStaticMarkup(await Card.CaTodayCard({ requested: V.addDays(TODAY, 5) }));
   assert(new RegExp(`aria-current="date"[^>]*data-ca-day="${TODAY}"`).test(future), 'a future ?ca= falls back to today');
-  DB.fail.add('current_affairs_articles');
+  // only the one-day read fails: the card knows stories exist → "Couldn't load", never the empty wording
+  DB.failIf = (table, f) => table === 'current_affairs_articles' && f.some(([op, col]) => op === 'eq' && col === 'news_date');
   const err = renderToStaticMarkup(await Card.CaTodayCard({ requested: D }));
   assert(/data-ca-card="error"/.test(err) && /Couldn't load stories/.test(text(err)) && /Retry/.test(text(err)) && !/Nothing published/.test(text(err)), 'error');
-  assert(/Couldn't load which days have stories/.test(text(err)), 'calendar says the days could not be read (no guessed dots)');
+  // every read fails: hidden (it never guesses)
+  reset();
+  DB.fail.add('current_affairs_articles');
+  assert(renderToStaticMarkup(await Card.CaTodayCard({ requested: D })) === '', 'every read fails: the card is hidden');
+  assert(renderToStaticMarkup(await Card.CaTodayCard({ requested: null })) === '', 'every read fails (today): hidden');
+  // nothing published at all: only hidden rows → hidden, on today and on any ?ca= day
+  reset();
+  DB.tables.current_affairs_articles = [...HIDDEN];
+  for (const r of [null, D, EMPTY]) assert(renderToStaticMarkup(await Card.CaTodayCard({ requested: r })) === '', `nothing published: card hidden (?ca=${r})`);
+  // one published story, in another month: the card shows, with the chosen day's empty state
+  reset();
+  const far = V.addDays(TODAY, -70);
+  DB.tables.current_affairs_articles = [...HIDDEN, { ...PUB[0], news_date: far }];
+  const other = renderToStaticMarkup(await Card.CaTodayCard({ requested: null }));
+  assert(/data-ca-card="empty"/.test(other) && /Nothing published for/.test(text(other)), 'a story in another month shows the card (empty day)');
+  return 'ok / empty / day-error / hidden ×5 / other-month';
 });
 test('R-5 share image: never a draft headline', async () => {
   for (const [slug, fail] of [['fx-pointer-to-draft', false], ['fx-draft-secret', false], ['fx-rbi-repo-rate', true]]) {
@@ -455,7 +476,7 @@ test('SRC public client only, never the feed; route stylesheet; sitemap unchange
   }
   const svc = code(read(SVC_REL));
   const reads = svc.match(/\.from\("current_affairs_articles"\)[\s\S]*?;/g) || [];
-  assert(reads.length === 3 && reads.every((r) => /\.eq\("status", "PUBLISHED"\)/.test(r) && /\.not\("published_version_id", "is", null\)/.test(r)), 'every article read filters PUBLISHED + pointer');
+  assert(reads.length === 4 && reads.every((r) => /\.eq\("status", "PUBLISHED"\)/.test(r) && /\.not\("published_version_id", "is", null\)/.test(r)), `every article read (${reads.length} of 4: day, month days, any-published, story) filters PUBLISHED + pointer`);
   assert((svc.match(/isRenderableStory\(/g) || []).length >= 3, 'every read re-checks isolation');
   assert(!/catch\s*\{\s*return \{ state: "empty"/.test(svc), 'a failed read is never "empty"');
   // the CA-5 hub reads (still used by /current-affairs) check the pointed-to version too, not only RLS (fixture E2E 30 Dec)
@@ -527,6 +548,62 @@ test('N-5 a day read that skips the isolation re-check leaks on a widened read (
   DB.widened = true;
   const r = await svc.readDay(D);
   assert(r.stories.some((s) => /DRAFTLEAK/.test(s.headline)), 'the broken copy should leak a hidden story');
+});
+const LEGACY_REL = 'services/current-affairs.service.ts';
+function hubCountErrors(src) {
+  const errs = [];
+  const start = src.indexOf('async getHubData(');
+  if (start < 0) return ['getHubData not found'];
+  const next = src.indexOf('\n  async ', start + 10);
+  const hub = src.slice(start, next < 0 ? undefined : next);
+  const sqlCounts = [...hub.matchAll(/`SELECT[^`]*count\(\*\) as cnt[^`]*`/g)].map((m) => m[0]);
+  if (sqlCounts.length !== 1) errs.push(`expected 1 SQL category count, found ${sqlCounts.length}`);
+  for (const q of sqlCounts) {
+    if (!q.includes('JOIN public.current_affairs_article_versions v ON v.id = a.published_version_id')) errs.push('SQL count does not join the published version');
+    if (!/AND v\.status = 'PUBLISHED'/.test(q)) errs.push('SQL count does not check v.status');
+    if (!/a\.status = 'PUBLISHED'/.test(q)) errs.push('SQL count does not check the article status');
+  }
+  const inc = hub.indexOf('categoryCounts[r.category as CurrentAffairsCategory]++');
+  if (inc < 0) return [...errs, 'Supabase count not found'];
+  const pre = hub.slice(hub.lastIndexOf(".from('current_affairs_articles')", inc), inc);
+  if (!/current_affairs_article_versions!fk_ca_articles_published_version\(status\)/.test(pre)) errs.push('Supabase count does not read the version status');
+  if (!/\.filter\(\(r: any\) => r\.current_affairs_article_versions\?\.status === "PUBLISHED"\)/.test(pre)) errs.push('Supabase count does not drop a non-published version');
+  if (!/\.eq\('status', 'PUBLISHED'\)/.test(pre) || !/\.not\('published_version_id', 'is', null\)/.test(pre)) errs.push('Supabase count does not filter PUBLISHED + pointer');
+  if (!/\.range\(/.test(pre)) errs.push('Supabase count is not paged (1,000-row cap)');
+  if (!/never a partial count/.test(pre)) errs.push('a failed page can leave a partial count');
+  return errs;
+}
+test('HUB hub category counts use the current-version-PUBLISHED rule (SQL + Supabase paths)', () => {
+  const errs = hubCountErrors(read(LEGACY_REL));
+  assert(errs.length === 0, errs.join('; '));
+  return 'SQL join + v.status; Supabase embed filter, paged';
+});
+test('N-7 hub counts without the version check are caught (both paths)', () => {
+  const src = read(LEGACY_REL);
+  const sql = src.replace(`             AND v.status = 'PUBLISHED'\n           GROUP BY a.category`, '           GROUP BY a.category');
+  assert(sql !== src, 'SQL mutation did not apply');
+  assert(hubCountErrors(sql).some((e) => /v\.status/.test(e)), 'SQL count without v.status not caught');
+  const old = src.replace(/`SELECT a\.category, count\(\*\) as cnt[^`]*`/, "`SELECT category, count(*) as cnt FROM public.current_affairs_articles WHERE status = 'PUBLISHED' AND published_version_id IS NOT NULL GROUP BY category`");
+  assert(old !== src && hubCountErrors(old).length > 0, 'the pre-8.3 SQL count not caught');
+  const sb = src.replace('            .filter((r: any) => r.current_affairs_article_versions?.status === "PUBLISHED")\n            .forEach', '            .forEach');
+  assert(sb !== src, 'Supabase mutation did not apply');
+  assert(hubCountErrors(sb).some((e) => /non-published/.test(e)), 'Supabase count without the version filter not caught');
+  return '3/3 caught';
+});
+
+test('N-6 a card without the "anything published?" check is caught (shows "Nothing published" on an empty site)', async () => {
+  const src = read(CARD_REL).replace('if (any !== true) return null;', '');
+  assert(src !== read(CARD_REL), 'mutation did not apply');
+  const broken = loadSrc(CARD_REL, src);
+  reset();
+  DB.tables.current_affairs_articles = [...HIDDEN];
+  const html = renderToStaticMarkup(await broken.CaTodayCard({ requested: null }));
+  assert(/Nothing published/.test(text(html)), 'the broken copy should render the empty card');
+  const svcSrc = read(SVC_REL).replace('if (rows.some((r) => isObj(r) && isRenderableStory(isolationOf(r)))) return true;', 'if (rows.length > 0) return true;');
+  assert(svcSrc !== read(SVC_REL), 'service mutation did not apply');
+  const any = await loadSrc(SVC_REL, svcSrc).CurrentAffairsStudentService.hasAnyPublished();
+  assert(any === true, 'an existence check without the isolation rule should count a pointer-to-draft row');
+  assert((await require(path.join(ROOT, SVC_REL)).CurrentAffairsStudentService.hasAnyPublished()) === false, 'the real check must answer false');
 });
 
 (async () => {

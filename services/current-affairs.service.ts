@@ -683,12 +683,15 @@ export class CurrentAffairsService {
           mappedLearningUnitsCount: parseInt(r.learning_count || '0', 10),
         }));
 
-        // Category counts
+        // Category counts — CA-8.3: the same rule as the stories (the current version must be PUBLISHED)
         const catRes = await db.query(
-          `SELECT category, count(*) as cnt 
-           FROM public.current_affairs_articles 
-           WHERE status = 'PUBLISHED' AND published_version_id IS NOT NULL 
-           GROUP BY category`
+          `SELECT a.category, count(*) as cnt
+           FROM public.current_affairs_articles a
+           JOIN public.current_affairs_article_versions v ON v.id = a.published_version_id
+           WHERE a.status = 'PUBLISHED'
+             AND a.published_version_id IS NOT NULL
+             AND v.status = 'PUBLISHED'
+           GROUP BY a.category`
         );
         (catRes.rows || []).forEach((r: any) => {
           if (r.category && categoryCounts[r.category as CurrentAffairsCategory] !== undefined) {
@@ -750,17 +753,29 @@ export class CurrentAffairsService {
             });
         }
 
-        const { data: allCats } = await supabase
-          .from('current_affairs_articles')
-          .select('category')
-          .eq('status', 'PUBLISHED')
-          .not('published_version_id', 'is', null);
-
-        (allCats || []).forEach((r: any) => {
-          if (r.category && categoryCounts[r.category as CurrentAffairsCategory] !== undefined) {
-            categoryCounts[r.category as CurrentAffairsCategory]++;
+        // CA-8.3: the same rule as the stories (the current version must be PUBLISHED), paged past the 1,000-row cap
+        const CAT_PAGE = 1000;
+        for (let page = 0; page < 20; page++) {
+          const { data: allCats, error: catError } = await supabase
+            .from('current_affairs_articles')
+            .select('id, category, current_affairs_article_versions!fk_ca_articles_published_version(status)')
+            .eq('status', 'PUBLISHED')
+            .not('published_version_id', 'is', null)
+            .order('id', { ascending: true })
+            .range(page * CAT_PAGE, page * CAT_PAGE + CAT_PAGE - 1);
+          if (catError || !Array.isArray(allCats)) {
+            ALL_CURRENT_AFFAIRS_CATEGORIES.forEach((cat) => { categoryCounts[cat] = 0; }); // never a partial count
+            break;
           }
-        });
+          allCats
+            .filter((r: any) => r.current_affairs_article_versions?.status === "PUBLISHED")
+            .forEach((r: any) => {
+              if (r.category && categoryCounts[r.category as CurrentAffairsCategory] !== undefined) {
+                categoryCounts[r.category as CurrentAffairsCategory]++;
+              }
+            });
+          if (allCats.length < CAT_PAGE) break;
+        }
       } catch {
         // Suppress
       }

@@ -17,7 +17,8 @@ import { caBreadcrumbJsonLd, caDayPath, caStoryPath, newsArticleJsonLd, storyCru
 /**
  * CA-8.3 story page (owner mockup "Story page"): category, headline, "Verified" (every story here passed review and was
  * published), the exams it matters for, key points, the key facts table, sources with their tier, lesson / practice
- * links, "Save to revise" (shown disabled, "Coming soon": wired in CA-8.4) and "Report an error".
+ * links and "Report an error". "Save to revise" is not rendered until CA-8.4 wires it (owner 30 Dec: no disabled or
+ * coming-soon controls).
  * Only a PUBLISHED article through its published-version pointer is rendered (CurrentAffairsStudentService.readStory);
  * a draft, an archived story or an unknown slug → 404; a failed read → the "Couldn't load" state (noindex), never a 404.
  * SEO: NewsArticle (dateModified moves with a correction) + BreadcrumbList; the generated share card next to this file.
@@ -163,12 +164,6 @@ export default async function CurrentAffairsArticleReaderPage({ params }: Articl
           )}
 
           <div className="cas-actions">
-            <button type="button" className="cas-btn" disabled aria-describedby="cas-save-soon" data-ca-save="">
-              Save to revise{' '}
-              <span className="cas-soon" id="cas-save-soon">
-                Coming soon
-              </span>
-            </button>
             <a href={reportHref(s.slug)} className="cas-btn" data-ca-report="">
               Report an error
             </a>

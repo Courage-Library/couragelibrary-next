@@ -192,6 +192,35 @@ export const CurrentAffairsStudentService = {
     }
   },
 
+  /**
+   * Whether at least one story is published at all (any day) — the dashboard card stays hidden until then (owner
+   * 30 Dec). true / false, or null when the read failed (the caller hides the card: it never guesses). Paged, newest
+   * day first, and each row passes the same isolation rule as the pages (a pointer to a non-PUBLISHED version is not a
+   * published story).
+   */
+  async hasAnyPublished(): Promise<boolean | null> {
+    try {
+      const sb = createPublicServerSupabaseClient();
+      for (let page = 0; page < MAX_PAGES; page++) {
+        const { data, error } = await sb
+          .from("current_affairs_articles")
+          .select("id, slug, status, news_date, published_version_id, published_version:current_affairs_article_versions!fk_ca_articles_published_version(status)")
+          .eq("status", "PUBLISHED")
+          .not("published_version_id", "is", null)
+          .order("news_date", { ascending: false })
+          .order("id", { ascending: true })
+          .range(page * PAGE, page * PAGE + PAGE - 1);
+        if (error || !Array.isArray(data)) return null;
+        const rows: unknown[] = data;
+        if (rows.some((r) => isObj(r) && isRenderableStory(isolationOf(r)))) return true;
+        if (rows.length < PAGE) return false;
+      }
+      return false;
+    } catch {
+      return null;
+    }
+  },
+
   /** One published story by slug. Not published / a draft / unknown → "missing" (404); a failed read → "error". */
   async readStory(slug: string): Promise<CaStoryResult> {
     if (!/^[a-z0-9][a-z0-9-]{0,200}$/.test(slug)) return { state: "missing" };
