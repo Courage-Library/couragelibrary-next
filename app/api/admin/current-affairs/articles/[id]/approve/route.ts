@@ -1,6 +1,7 @@
 import { guardAdminRoute, toRouteErrorResponse, sanitizeActionResult } from "@/lib/auth/require-admin";
 import { NextRequest, NextResponse } from 'next/server';
 import { AdminCurrentAffairsService } from '@/services/admin-current-affairs.service';
+import { parseReviewRecord } from '@/lib/current-affairs/review-rules';
 
 export async function POST(
   req: NextRequest,
@@ -13,6 +14,8 @@ export async function POST(
     const { id } = await params;
     const body = await req.json();
     const { versionId } = body;
+    // CA-8.2: Current Affairs › Review sends what the reviewer confirmed (3 checks + event date); the studio sends none
+    const review = body && body.review !== undefined ? parseReviewRecord(body.review) : null;
 
     if (!versionId) {
       return NextResponse.json(
@@ -27,7 +30,7 @@ export async function POST(
       );
     }
 
-    const result = await AdminCurrentAffairsService.approveDraft(id, versionId);
+    const result = await AdminCurrentAffairsService.approveDraft(id, versionId, review);
     if (!result.success) {
       return NextResponse.json(
         sanitizeActionResult("admin/current-affairs/articles/[id]/approve", {

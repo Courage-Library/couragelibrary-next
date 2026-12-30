@@ -24,6 +24,17 @@ import {
   VersionDiffResult,
 } from '@/types/current-affairs';
 import { Json } from '@/types/database';
+import {
+  allChecksTicked,
+  findSimilar,
+  hasAuthoritativeSource,
+  type CaReviewRecord,
+  type SimilarStory,
+} from '@/lib/current-affairs/review-rules';
+import type { CaReviewQueueItem } from '@/types/current-affairs-review';
+
+/** CA-8.2: the review list shows at most this many waiting stories (newest first) */
+export const CA_REVIEW_QUEUE_MAX = 300;
 
 export class AdminCurrentAffairsService {
   /**
@@ -33,7 +44,9 @@ export class AdminCurrentAffairsService {
     actorId: string | null | undefined,
     action: string,
     articleId: string,
-    metadata?: Record<string, unknown>
+    metadata?: Record<string, unknown>,
+    /** CA-8.2: a reviewer's reason (Reject in Current Affairs › Review), kept in the audit row's own column */
+    reason?: string | null
   ): Promise<void> {
     // SEC-1B: real admin_audit_logs columns (the previous insert used non-existent columns and its
     // failure was swallowed, so no CA audit row was ever written). Audit failure is logged, not
@@ -54,7 +67,7 @@ export class AdminCurrentAffairsService {
       target_id: articleId,
       old_value: null,
       new_value: metadata || null,
-      reason: null,
+      reason: reason ? String(reason).slice(0, 1000) : null,
     });
     if (error) {
       console.error(`[AdminCurrentAffairsService] audit log insert failed for ${action}: ${error.code || 'unknown'}`);
@@ -251,6 +264,95 @@ export class AdminCurrentAffairsService {
       limit,
       totalPages: Math.ceil((count || 0) / limit) || 1,
     };
+  }
+
+  /**
+   * CA-8.2 — Current Affairs › Review: the stories waiting for a decision (article DRAFT / IN_REVIEW), newest first,
+   * with what the queue filters on (source tiers, machine or staff, similar story). READ-ONLY: nothing is written and
+   * no "viewed" mark exists for current affairs. The similar-story check compares each headline with the other stories
+   * of ±3 days (any status but archived); a read that fails gives an error (never a list without its warnings).
+   */
+  static async listReviewQueue(limit = CA_REVIEW_QUEUE_MAX): Promise<{ success: boolean; data?: CaReviewQueueItem[]; error?: string }> {
+    const auth = await guardAdminAction({ permission: "current_affairs.edit" });
+    if (!auth.ok) {
+      return { success: false, error: 'UNAUTHORIZED: Admin or staff privileges required.' };
+    }
+    const supabase = createAdminServerSupabaseClient();
+    const max = Math.min(CA_REVIEW_QUEUE_MAX, Math.max(1, limit));
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data: rows, error } = await (supabase as any)
+      .from('current_affairs_articles')
+      .select(
+        `id, slug, news_date, category, importance_tier, status, created_by, created_at,
+         current_affairs_article_versions ( id, version_number, status, headline, validation_flags, created_by,
+           current_affairs_sources ( tier, citation_context ) )`
+      )
+      .in('status', ['DRAFT', 'IN_REVIEW'])
+      .order('created_at', { ascending: false })
+      .limit(max);
+    if (error || !Array.isArray(rows)) {
+      return { success: false, error: 'QUEUE_READ_FAILED: The review list could not be read.' };
+    }
+
+    type Src = { tier?: string; citation_context?: string | null };
+    type Ver = { id: string; version_number: number; status: string; headline: string; validation_flags?: { change_summary?: string } | null; created_by?: string | null; current_affairs_sources?: Src[] | null };
+    type Row = { id: string; news_date: string; category: string; importance_tier: string; status: string; created_by: string | null; created_at: string; current_affairs_article_versions?: Ver[] | null };
+    const latest = (r: Row) => [...(r.current_affairs_article_versions || [])].sort((a, b) => b.version_number - a.version_number)[0];
+    const day = (d: string) => String(d).slice(0, 10);
+    const waiting = (rows as Row[]).filter((r) => latest(r));
+
+    // the other stories of the same days (±3), for the similar-story warning
+    let others: SimilarStory[] = [];
+    if (waiting.length > 0) {
+      const days = waiting.map((r) => day(r.news_date)).sort();
+      const shift = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data: near, error: nearErr } = await (supabase as any)
+        .from('current_affairs_articles')
+        .select('id, news_date, status, current_affairs_article_versions ( headline, version_number )')
+        .gte('news_date', shift(days[0], -3))
+        .lte('news_date', shift(days[days.length - 1], 3))
+        .neq('status', 'ARCHIVED')
+        .order('news_date', { ascending: false })
+        .limit(1000);
+      if (nearErr || !Array.isArray(near)) {
+        return { success: false, error: 'QUEUE_READ_FAILED: The similar-story check could not read the other stories.' };
+      }
+      others = (near as Array<{ id: string; news_date: string; status: string; current_affairs_article_versions?: Array<{ headline: string; version_number: number }> | null }>).map((o) => ({
+        id: o.id,
+        newsDate: day(o.news_date),
+        status: o.status,
+        headline: [...(o.current_affairs_article_versions || [])].sort((a, b) => b.version_number - a.version_number)[0]?.headline || '',
+      }));
+    }
+
+    const data: CaReviewQueueItem[] = waiting.map((r) => {
+      const v = latest(r)!;
+      const sources = v.current_affairs_sources || [];
+      const tiers = sources.map((s) => String(s.tier || '')).filter((t) => /^TIER_[1-4]$/.test(t)) as CurrentAffairsSourceTier[];
+      const best = tiers.map((t) => Number(t.slice(5))).sort()[0] ?? 0;
+      const feed = sources.map((s) => /^Feed:\s*(.+)$/.exec(String(s.citation_context || ''))?.[1]).find(Boolean) ?? null;
+      return {
+        articleId: r.id,
+        versionId: v.id,
+        versionNumber: v.version_number,
+        status: r.status === 'IN_REVIEW' ? 'IN_REVIEW' : 'DRAFT',
+        headline: v.headline,
+        category: r.category as CurrentAffairsCategory,
+        importanceTier: (r.importance_tier || 'MEDIUM') as CurrentAffairsImportanceTier,
+        newsDate: day(r.news_date),
+        createdAt: r.created_at,
+        isMachine: r.created_by === null && (v.created_by ?? null) === null,
+        feedName: feed ? feed.slice(0, 80) : null,
+        sourceTiers: tiers,
+        bestTier: best,
+        tier4Only: !hasAuthoritativeSource(tiers.map((tier) => ({ tier }))),
+        similar: findSimilar({ id: r.id, headline: v.headline, newsDate: day(r.news_date) }, others),
+        feedback: v.validation_flags?.change_summary ? String(v.validation_flags.change_summary).slice(0, 500) : null,
+      };
+    });
+    return { success: true, data };
   }
 
   /**
@@ -480,8 +582,9 @@ export class AdminCurrentAffairsService {
       };
     }
 
-    // 2. Validate payload across all 5 gates
-    const gateReport = await CurrentAffairsValidationService.runAllGates(payload);
+    // 2. Validate payload across all 5 gates. CA-8.2 (B1): the duplicate gate leaves THIS article out — without it, a
+    // save that keeps the date, category and headline matched its own row and always failed as a duplicate.
+    const gateReport = await CurrentAffairsValidationService.runAllGates(payload, undefined, articleId);
     if (!gateReport.passed) {
       return {
         success: false,
@@ -618,15 +721,20 @@ export class AdminCurrentAffairsService {
     const supabase = createAdminServerSupabaseClient();
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { error } = await (supabase as any)
+    const { data: moved, error } = await (supabase as any)
       .from('current_affairs_article_versions')
       .update({ status: 'IN_REVIEW' })
       .eq('id', versionId)
       .eq('article_id', articleId)
-      .eq('status', 'DRAFT');
+      .eq('status', 'DRAFT')
+      .select('id');
 
     if (error) {
       return { success: false, error: `TRANSITION_FAILED: ${error.message}` };
+    }
+    // CA-8.2 (B3): no row moved (not a draft any more, or another reviewer got there first) — nothing else changes
+    if (!Array.isArray(moved) || moved.length !== 1) {
+      return { success: false, error: 'NOT_A_DRAFT: This version is not a draft any more. Reload to see its current stage.' };
     }
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -684,28 +792,59 @@ export class AdminCurrentAffairsService {
   /**
    * Approves an IN_REVIEW version after human checklist completion
    */
-  static async approveDraft(articleId: string, versionId: string): Promise<{ success: boolean; error?: string }> {
+  static async approveDraft(
+    articleId: string,
+    versionId: string,
+    /** CA-8.2: what the reviewer confirmed on Current Affairs › Review (absent from the studio workbench) */
+    review?: CaReviewRecord | null
+  ): Promise<{ success: boolean; error?: string }> {
     const auth = await guardAdminAction({ permission: "current_affairs.publish" });
     if (!auth.ok) {
       return { success: false, error: 'UNAUTHORIZED: Admin or staff privileges required.' };
     }
 
+    // CA-8.2: a review screen approval states its 3 checks and the confirmed event date; one missing → refused
+    if (review && (!allChecksTicked(review.checks) || !review.eventDateConfirmed)) {
+      return { success: false, error: 'CHECKS_INCOMPLETE: Tick all 3 checks and confirm the event date before approving.' };
+    }
+
     const supabase = createAdminServerSupabaseClient();
 
+    // CA-8.2 (owner rule): Tier 4 sources can never be the only source — at least one Tier 1–3 source on THIS version.
+    // A read that fails refuses the approval (never a pass).
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { error } = await (supabase as any)
+    const { data: srcRows, error: srcErr } = await (supabase as any)
+      .from('current_affairs_sources')
+      .select('tier')
+      .eq('version_id', versionId);
+    if (srcErr || !Array.isArray(srcRows)) {
+      return { success: false, error: 'SOURCES_UNREADABLE: The sources could not be checked. Nothing was approved; try again.' };
+    }
+    if (!hasAuthoritativeSource(srcRows as Array<{ tier: string }>)) {
+      return { success: false, error: 'TIER4_ONLY: Tier 4 sources can never be the only source. Add a Tier 1, 2 or 3 source first.' };
+    }
+
+    const now = new Date().toISOString();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data: moved, error } = await (supabase as any)
       .from('current_affairs_article_versions')
       .update({
         status: 'APPROVED',
         reviewed_by: auth.userId || null,
-        updated_at: new Date().toISOString(),
+        updated_at: now,
       })
       .eq('id', versionId)
       .eq('article_id', articleId)
-      .eq('status', 'IN_REVIEW');
+      .eq('status', 'IN_REVIEW')
+      .select('id');
 
     if (error) {
       return { success: false, error: `APPROVAL_FAILED: ${error.message}` };
+    }
+    // CA-8.2 (B3): nothing moved (not in review) — the article row is NOT set to APPROVED (it used to be, with the
+    // version still a draft)
+    if (!Array.isArray(moved) || moved.length !== 1) {
+      return { success: false, error: 'NOT_IN_REVIEW: This version is not in review any more. Reload to see its current stage.' };
     }
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -714,7 +853,7 @@ export class AdminCurrentAffairsService {
       .update({ status: 'APPROVED' })
       .eq('id', articleId);
 
-    await this.recordAuditLog(auth.userId, 'APPROVE_DRAFT', articleId, { versionId });
+    await this.recordAuditLog(auth.userId, 'APPROVE_DRAFT', articleId, review ? { versionId, review } : { versionId });
 
     return { success: true };
   }
@@ -986,13 +1125,42 @@ export class AdminCurrentAffairsService {
   /**
    * Soft-archives a published article (retains historical attempts and AST)
    */
-  static async archiveItem(articleId: string): Promise<{ success: boolean; error?: string }> {
+  static async archiveItem(
+    articleId: string,
+    /**
+     * CA-8.2 Reject in Current Affairs › Review: a required reason (kept in the audit row) and ONLY a story still waiting
+     * (DRAFT / IN_REVIEW) — one approved or published meanwhile is refused, not archived.
+     */
+    reject?: { reason: string } | null
+  ): Promise<{ success: boolean; error?: string }> {
     const auth = await guardAdminAction({ permission: "current_affairs.publish" });
     if (!auth.ok) {
       return { success: false, error: 'UNAUTHORIZED: Admin or staff privileges required.' };
     }
+    const reason = reject ? String(reject.reason || '').trim() : '';
+    if (reject && !reason) {
+      return { success: false, error: 'REASON_REQUIRED: Write why this story is rejected.' };
+    }
 
     const supabase = createAdminServerSupabaseClient();
+
+    if (reject) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data: moved, error } = await (supabase as any)
+        .from('current_affairs_articles')
+        .update({ status: 'ARCHIVED' })
+        .eq('id', articleId)
+        .in('status', ['DRAFT', 'IN_REVIEW'])
+        .select('id');
+      if (error) {
+        return { success: false, error: `ARCHIVE_FAILED: ${error.message}` };
+      }
+      if (!Array.isArray(moved) || moved.length !== 1) {
+        return { success: false, error: 'NOT_WAITING: This story is not waiting for review any more. Reload to see its current stage.' };
+      }
+      await this.recordAuditLog(auth.userId, 'REJECT_ARTICLE', articleId, { via: 'ca_review' }, reason);
+      return { success: true };
+    }
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { error } = await (supabase as any)

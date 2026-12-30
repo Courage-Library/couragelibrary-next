@@ -12,8 +12,12 @@ export async function POST(
     if (!authCheck.ok) return authCheck.response;
 
     const { id } = await params;
+    // CA-8.2: Reject on Current Affairs › Review = this archive with a required reason, for a waiting story only.
+    // The studio's archive sends no body (unchanged).
+    const body = await req.json().catch(() => null);
+    const reject = body && typeof body === 'object' && body.reject === true ? { reason: String(body.reason ?? '') } : null;
 
-    const result = await AdminCurrentAffairsService.archiveItem(id);
+    const result = await AdminCurrentAffairsService.archiveItem(id, reject);
     if (!result.success) {
       return NextResponse.json(
         sanitizeActionResult("admin/current-affairs/articles/[id]/archive", {

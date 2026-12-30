@@ -116,6 +116,13 @@
   max-width: 100vw;
 }
 
+/* CA-8.2 Current Affairs › Review: the story drawer holds two columns (the feed item, the draft for students), so it is
+   wider on a desktop (at most 1120 px) and still the full width on a phone. */
+[data-admin-shell] dialog[data-drawer-variant="ca-review"]:not([data-student-preview] *) {
+  width: min(1120px, 100vw);
+  max-width: 100vw;
+}
+
 /* Item 1: the drawer's question — options are one ~46 px row each (8 px padding, 28 px letter, 1 px border; sizes and radii come from the utility classes in the markup); the right
    one is green with "Correct" at the end of the same line. */
 [data-admin-shell] .cl-rq-options:not([data-student-preview] *) {

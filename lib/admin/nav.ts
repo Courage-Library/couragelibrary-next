@@ -133,7 +133,14 @@ export const ADMIN_NAV: NavGroup[] = [
           { label: "Review", href: "/admin/questions/review", permission: "questions.review" },
         ],
       },
-      { label: "Current affairs", href: "/admin/current-affairs", icon: "news", permission: "current_affairs.edit", badge: "caDrafts" },
+      {
+        label: "Current affairs", href: "/admin/current-affairs", icon: "news", permission: "current_affairs.edit", badge: "caDrafts",
+        // CA-8.2 (owner-approved mockup "Admin review"): the fast review screen is its own tab, as Questions › Review
+        tabs: [
+          { label: "Studio", href: "/admin/current-affairs", permission: "current_affairs.edit" },
+          { label: "Review", href: "/admin/current-affairs/review", permission: "current_affairs.edit" },
+        ],
+      },
       { label: "Master tree", href: "/admin/master-tree", icon: "tree", permission: "taxonomy.manage" },
     ],
   },
@@ -333,6 +340,7 @@ export const ROUTE_PERMISSIONS: ReadonlyArray<readonly [string, PermissionKey]> 
   ["/admin/adaptive", "adaptive.view"],
   ["/admin/coverage", "system.view"],
   ["/admin/current-affairs", "current_affairs.edit"],
+  ["/admin/current-affairs/review", "current_affairs.edit"],
   ["/admin/exams", "exams.edit"],
   ["/admin/exams/[id]", "exams.edit"],
   ["/admin/exams/ai-onboarding", "exams.edit"],
