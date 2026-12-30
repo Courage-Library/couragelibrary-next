@@ -2,6 +2,68 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## RESIL-MOCK (owner brief, 2026-12-31 — RESILIENCE-AUDIT D1): mock answers and attempt integrity, R1–R7 (BUILT, local on feat/resil-mock in C:/cl-resil-mock; push on "release", then ONE live dispatch for R2 — owner D2)
+
+Matrix: `docs/ops/RESILIENCE_AUDIT_MATRIX.md` (R1–R7). App code only, no migration, no DB write. Server authority,
+autosave, tab-switch and anti-cheat rules unchanged; the exam look unchanged (redesign is a later lane).
+- **R1 ordered saves** (`lib/assessment/answer-sync.ts`): one save per question on the wire; a newer tap waits and is
+  sent when the earlier one returns, so an older answer never arrives after a newer one. A save whose delivery is unknown
+  (timeout / network / 5xx other than our 503) is re-sent once 30 s later (HEAL_MS). The submit reads the server's copy
+  (GET attempt-state?answers=1) and re-sends every answer it holds differently before scoring. Residual (documented, no
+  migration): a request delayed by more than 30 s inside the network could still land late; a per-question sequence
+  column would close it (needs a migration → owner).
+- **R2 lost session ≠ time over**: save / submit / attempt-state answer 401 AUTH_REQUIRED (signed out), 404
+  ATTEMPT_NOT_FOUND (another account), 503 (could not check) — never 409 "closed". The player pauses the autosave,
+  keeps every answer on the device, shows "Sign in again" (back to the same test: the take page resumes the same
+  attempt and merges the device queue) or "Sign out" (another account); a good state check resumes and sends them.
+- **R3 half-failed submit**: the close is conditional (`status = in_progress`); a failed close is not a success; a retry
+  that finds the result row while the attempt is open brings the result up to date, upserts the section rows and
+  closes it; only the call that closed it runs Mistake Vault + coins (once). The finalize sweep reads the least recently
+  touched first and moves a row it failed on to the back (`last_activity_at`), so stuck rows cannot starve the others.
+- **R4 time limits**: save 15 s, submit 45 s, state 10 s (`lib/assessment/fetch-timeout.ts`).
+- **R5 countdown**: re-synced to the server's time left on load, when visible again and when back online (midpoint of
+  the round trip, moves only if > 2 s off, slow samples ignored; monotonic clock only).
+- **R6 exam error screen** (`components/errors/exam-error-content.tsx`): no "Go Home"; "Resume test" reloads (the same
+  attempt resumes with its answers).
+- **R7 (D3)**: the device copies are kept after a submit; the result page compares them with the server and names the
+  answers not received ("2 answers were not received by the server before the time limit, so they were not counted:
+  Questions 3 and 7."), then clears them. Not counted, never accepted late.
+- Gates: RESIL-MOCK (new, offline: RM-1..RM-7, the audit's two simulations are RM-1 / RM-2, negative controls for each);
+  fixture page check `scripts/live/test_resil_mock_pages.cjs` (S-1..S-7, local fixture build only).
+- Gate changes for the owner's named OK: PLAYER-RESUME PR-01 (a missing attempt is "not_found", no longer "closed"),
+  EXAM-FINALIZE-1 in-memory DB (upsert + the section_results UNIQUE, as in the database), ci-gates.yml offline list +
+  `ci-speed1-gate-pin.json` offline_added "RESIL-MOCK" (offline 281 → 282).
+
+## RESILIENCE-AUDIT (owner, 2026-12-31 — D10): one entry per risk of `docs/ops/RESILIENCE_AUDIT_MATRIX.md` (OPEN; nothing is built until the owner schedules a lane)
+
+R1–R7 → RESIL-MOCK (above). R8–R14 → PAYMENTS-GO-LIVE checklist (blockers, built in the go-live lane with CRON-TO-CF).
+Proposed lanes (matrix D1): RESIL-SESSION (R17–R19), COINS-REDEEM-OFF (R15), ACCESS-UNKNOWN (R16), AUTH-NETWORK (R21, R23,
+R24, R30); the rest as single items. Open owner decisions: D5 (R23), D6 (R24), D7 (R25 / R26), D8 (R27), D9 (dead AI code).
+- [ ] **RESIL-R15** `/api/store/redeem` works while coins are paused, can double-spend and over-claim stock — LIVE exposure depends on balances (lane COINS-REDEEM-OFF; the S fix: 404 while coins are paused).
+- [ ] **RESIL-R16** an access-check error shows "part of Courage Library PRO — See PRO" — LIVE (lane ACCESS-UNKNOWN: "couldn't check" ≠ "not entitled").
+- [ ] **RESIL-R17** a lost admin MFA (aal2) session reads "You do not have permission" (lane RESIL-SESSION).
+- [ ] **RESIL-R18** a network drop or captive-portal reply during a server action replaces the page with "Something went wrong" (lane RESIL-SESSION).
+- [ ] **RESIL-R19** admin editors can lose work when a save hits a network or session failure (lane RESIL-SESSION).
+- [ ] **RESIL-R20** client callers parse JSON before checking the status.
+- [ ] **RESIL-R21** Turnstile blocked → no sign-in / sign-up / reset; Retry is a no-op — LIVE (lane AUTH-NETWORK).
+- [ ] **RESIL-R22** Worker → Supabase data reads have no timeout — LIVE.
+- [ ] **RESIL-R23** password reset / code resend say "sent" during an outage; failed code checks use up tries — LIVE (owner D5; lane AUTH-NETWORK).
+- [ ] **RESIL-R24** one OTP rate limit per IP on hostel / college NAT and mobile CGNAT (owner D6; lane AUTH-NETWORK).
+- [ ] **RESIL-R25** lesson images are 1 h signed links to the Supabase host, cached 30 min, no fallback (owner D7).
+- [ ] **RESIL-R26** admin MFA runs browser → Supabase (owner D7).
+- [ ] **RESIL-R27** no HSTS on production while the security doc says it is set (owner D8).
+- [ ] **RESIL-R28** heavy dynamic routes have no loading UI.
+- [ ] **RESIL-R29** two Auth round trips one after the other per signed-in navigation.
+- [ ] **RESIL-R30** auth submit can be tapped again while pending (lane AUTH-NETWORK).
+- [ ] **RESIL-R31** a failed option image in a mock has no retry.
+- [ ] **RESIL-R32** mock result page: a DB error reads as "Evaluation Not Available".
+- [ ] **RESIL-R33** API routes leak `err.message` and answer refusals as 500 — FLAG (battles, adaptive) + community.
+- [ ] **RESIL-R34** no `app/global-error.tsx`.
+- [ ] **RESIL-R35** exam logo badge has no onError fallback.
+- [ ] **RESIL-R36** certificate check says "Not Found" during an outage — FLAG (LIVE_TESTS off).
+- [ ] **RESIL-R37** live-test player: failed saves only show "offline", no retry — FLAG (LIVE_TESTS off; fix before enabling).
+- [ ] **RESIL-AI-DEAD** dead AI provider code (gemini-provider + orchestrator) — delete or mark dormant (owner D9).
+
 ## CA-8.3 (owner brief, 2026-12-30 — mockup "Current Affairs (review-first)"): student Current Affairs pages + SEO (BUILT + owner changes 30 Dec, local on feat/ca-8-3 in C:/cl-ca-8-3; code only, no migration; push only on "release"; UI + public reads → no dispatch under SPEED-RULES-1 unless the owner says otherwise)
 
 Built: dashboard card "Today's Current Affairs" (date pill + calendar: dots = days with published stories, future days
@@ -460,6 +522,15 @@ The owner runs these at the payments cutover, in DEPLOY-BEFORE-ACTIVATE order (c
   Only after MOCK-RULES 2a is on production. With drills left PRO, Free students lose drills entirely; with the switch
   left OFF, every Free limit stays open. Report: `docs/ops/MOCK_RULES_2_STEP0.md` §9 / §10.8.
 - [ ] The cron pings move to Cloudflare Cron Triggers in the same lane (CRON-TO-CF, below).
+- [ ] **RESILIENCE-AUDIT R8–R14 (owner, 31 Dec — payments go-live blockers, built in the go-live lane with CRON-TO-CF;
+  details in `docs/ops/RESILIENCE_AUDIT_MATRIX.md`):**
+  - R8 a brief DB read error during the webhook marks a PAID event IGNORED for good;
+  - R9 reload after "payment received, confirming" offers Pay again → a real double charge;
+  - R10 old FAILED orders starve the reconcile safety net;
+  - R11 the verify screen says "Pro will appear" for terminal refusals, and the verify call has no timeout;
+  - R12 Razorpay API calls have no timeout;
+  - R13 "Couldn't reach the payment provider" → Retry is blocked for 30 min;
+  - R14 the webhook answers 400 / 409 for refusals that will never succeed.
 
 ## IMPORTER-PASSAGE-COPY (owner, 2026-12-27 — PASSAGE-GROUPS P1 is live, efa44f5f): the importer says how to use passage sets (BUILT, local; waits for the owner's screenshot OK and "release")
 

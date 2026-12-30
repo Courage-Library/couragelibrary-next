@@ -22,6 +22,24 @@ export function anchoredDeadlineMs(remainingSeconds: number, anchorMs: number | 
   return anchor + remaining * 1000;
 }
 
+/**
+ * RESIL-MOCK R5: the countdown is re-synced to the server deadline. The page's anchor is taken at hydration (the server
+ * render has no clock to give), so time spent loading JS on a slow network is added to the student's clock, and some
+ * phones pause the monotonic clock while asleep. The player asks the server for the time left (GET attempt-state) after
+ * loading and whenever the page becomes visible or the network comes back; the answer is placed at the midpoint of the
+ * request (half the round trip each way). The deadline moves only when it is more than RESYNC_TOLERANCE_MS off, and an
+ * answer that took longer than RESYNC_MAX_RTT_MS is ignored (too uncertain). Server-authoritative; the device's wall
+ * clock is never used.
+ */
+export const RESYNC_TOLERANCE_MS = 2000;
+export const RESYNC_MAX_RTT_MS = 10_000;
+export function resyncDeadlineMs(currentDeadlineMs: number, serverRemainingMs: number, sentAtMs: number, receivedAtMs: number): number {
+  const ok = [currentDeadlineMs, serverRemainingMs, sentAtMs, receivedAtMs].every((v) => typeof v === "number" && Number.isFinite(v));
+  if (!ok || receivedAtMs < sentAtMs || receivedAtMs - sentAtMs > RESYNC_MAX_RTT_MS) return currentDeadlineMs;
+  const target = (sentAtMs + receivedAtMs) / 2 + Math.max(0, serverRemainingMs);
+  return Math.abs(target - currentDeadlineMs) > RESYNC_TOLERANCE_MS ? target : currentDeadlineMs;
+}
+
 export function remainingSecondsAt(deadlineMs: number, nowMs: number): number {
   return Math.max(0, Math.ceil((deadlineMs - nowMs) / 1000));
 }

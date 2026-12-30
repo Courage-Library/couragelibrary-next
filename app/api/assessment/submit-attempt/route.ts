@@ -18,7 +18,10 @@ export async function POST(request: NextRequest) {
   }
   try {
     const result = await AssessmentService.submitTestAttempt(attemptId);
-    return NextResponse.json(result);
+    // RESIL-MOCK R2: signed out → 401 · signed in as another account → 404 · the session could not be checked → 503
+    // (the player keeps the answers and says which); everything else as before
+    const status = result.code === "AUTH_REQUIRED" ? 401 : result.code === "ATTEMPT_NOT_FOUND" ? 404 : result.code === "SESSION_UNAVAILABLE" ? 503 : 200;
+    return NextResponse.json(result, { status });
   } catch (err: unknown) {
     console.error("[submit-attempt] submit failed:", err instanceof Error ? err.name : "unknown");
     return NextResponse.json({ success: false, code: "SUBMIT_FAILED" }, { status: 500 });

@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { AssessmentService } from "@/services/assessment.service";
 import { ResultViewClient } from "@/components/assessment/result-view-client";
+import { UnsentAnswersNotice } from "@/components/assessment/unsent-answers-notice";
 import { Container } from "@/components/ui/legacy/container";
 import { Card } from "@/components/ui/legacy/card";
 import { Button } from "@/components/ui/legacy/button";
@@ -115,6 +116,8 @@ export default async function MockTestResultPage({ params }: Props) {
 
   return (
     <NoGlassZone>
+      {/* RESIL-MOCK R7: answers not received by the server before the time limit — named, not counted */}
+      <UnsentAnswersNotice attemptId={id} />
       <ResultViewClient data={data}>{attemptsSlot}</ResultViewClient>
     </NoGlassZone>
   );

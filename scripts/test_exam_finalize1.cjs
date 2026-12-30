@@ -56,10 +56,22 @@ function makeDb() {
     const rows = () => t[table].filter((r) => f.every((p) => p(r)));
     const exec = async () => {
       await tick();
+      if (op === 'upsert') {
+        // RESIL-MOCK R3: the submit repair upserts section rows on UNIQUE (test_result_id, mock_section_id)
+        for (const p of Array.isArray(payload) ? payload : [payload]) {
+          const hit = t[table].find((r) => r.test_result_id === p.test_result_id && r.mock_section_id === p.mock_section_id);
+          if (hit) Object.assign(hit, p);
+          else t[table].push({ id: newId(), ...p });
+        }
+        await tick();
+        return { data: null, error: null };
+      }
       if (op === 'insert') {
         const list = Array.isArray(payload) ? payload : [payload];
         // like Postgres, the UNIQUE check and the insert are ONE atomic step (no await between them)
         if (table === 'test_results' && list.some((p) => t.test_results.some((r) => r.attempt_id === p.attempt_id))) return { data: null, error: { code: '23505', message: 'duplicate key' } };
+        // RESIL-MOCK R3: uq_section_results_test_section, as in the database
+        if (table === 'section_results' && list.some((p) => t.section_results.some((r) => r.test_result_id === p.test_result_id && r.mock_section_id === p.mock_section_id))) return { data: null, error: { code: '23505', message: 'duplicate key' } };
         const made = list.map((p) => ({ id: newId(), ...p }));
         t[table].push(...made);
         await tick();
@@ -82,6 +94,7 @@ function makeDb() {
       not(k, op, v) { f.push((r) => (op === 'is' ? (r[k] ?? null) !== v : true)); return b; },
       insert(p) { op = 'insert'; payload = p; return b; },
       update(p) { op = 'update'; payload = p; return b; },
+      upsert(p) { op = 'upsert'; payload = p; return b; },
       eq(k, v) { f.push((r) => r[k] === v); return b; },
       is(k, v) { f.push((r) => (r[k] ?? null) === v); return b; },
       in(k, v) { f.push((r) => v.includes(r[k])); return b; },

@@ -2,7 +2,8 @@
 /**
  * Q6 PLAYER-RESUME-SERVER (part A — no schema change). The server is the source of truth for time and answers:
  *   PR-01 a save after the server deadline (+ SAVE_GRACE_SECONDS for answers in flight) is refused as "closed", whatever
- *         the device clock says; inside the grace it is written; a closed / missing attempt is "closed"
+ *         the device clock says; inside the grace it is written; a closed attempt is "closed"; a missing one is "not_found"
+ *         (RESIL-MOCK R2: never "closed")
  *   PR-02 a submit that arrives after the server deadline is stamped AT the deadline (never later)
  *   PR-03 the countdown runs on a monotonic clock anchored once to the server's remaining time (device clock ignored)
  *   PR-04 a reload restores answers from the database (session.savedAnswer seeds the player) and the remaining time from
@@ -97,7 +98,11 @@ const { SAVE_GRACE_SECONDS } = require(path.join(ROOT, 'lib/assessment/finalize.
     attempt = { status: 'submitted', started_at: minsAgo(1), mock_tests: { duration_minutes: 60 } };
     assert((await save()) === 'closed' && upserts.length === 2, 'submitted → closed');
     attempt = null;
-    assert((await save()) === 'closed', 'not found / not own → closed');
+    // RESIL-MOCK R2 (updated with intent, owner OK pending): a missing attempt is no longer "closed" (= time over) — signed
+    // out → "auth" (401), another account → "not_found" (404), could not check → "error" (503); all three in test_resil_mock RM-3
+    fakeClient.auth = { getUser: async () => ({ data: { user: { id: 'u2' } }, error: null }) };
+    assert((await save()) === 'not_found', 'not own → not_found (404), never closed');
+    delete fakeClient.auth;
     return `grace ${SAVE_GRACE_SECONDS} s`;
   });
 

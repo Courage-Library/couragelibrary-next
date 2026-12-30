@@ -30,6 +30,7 @@ import { storedNumber } from "@/lib/mocks/mock-plan";
 import { choiceGroups, filterTaken, preselectChoice, renumberTaken, takenSectionIds, type ChoiceGroup } from "@/lib/mocks/choice";
 import { groupPassages, type PassageInfo, type QuestionPassageRef } from "@/lib/assessment/passage-groups";
 import { identityOf, resolvePublicIdentities } from "@/lib/profile/public-identity";
+import { getSessionState } from "@/lib/auth/session-state";
 import { fixtureMockRefused, hasQaFixtureAccess, isFixtureMock } from "@/lib/qa/fixture-mock-access";
 
 /** TYPES-1 B1: PostgREST returns a one-to-one embed (e.g. test_attempts → test_results) as an object or null. */
@@ -1578,6 +1579,19 @@ export class AssessmentService {
   }
 
   /**
+   * RESIL-MOCK R2: why the student's own read of an attempt (RLS) found nothing. A lost session must never look like
+   * "time over": no session → "auth" (401, the player keeps every answer and asks to sign in again); signed in, but the
+   * attempt is not this account's (or does not exist) → "not_found" (404, the player keeps the answers for the account
+   * that started the test); the session or the read could not be checked → "error" (503, the player retries).
+   */
+  private static async whyNoAttempt(supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>, readError: unknown): Promise<"auth" | "not_found" | "error"> {
+    const who = await getSessionState(supabase as unknown as Parameters<typeof getSessionState>[0]);
+    if (who.state === "none") return "auth";
+    if (who.state === "error" || readError) return "error";
+    return "not_found";
+  }
+
+  /**
    * Saves student answer selection securely.
    */
   static async saveAnswer(
@@ -1586,14 +1600,16 @@ export class AssessmentService {
     selectedOption: string | null,
     isMarkedForReview: boolean,
     timeSpentSeconds: number
-  ): Promise<"ok" | "closed" | "error"> {
+  ): Promise<"ok" | "closed" | "error" | "auth" | "not_found"> {
     const supabase = await createServerSupabaseClient();
 
     // Q6: the server's clock decides. A save after the server deadline (+ SAVE_GRACE_SECONDS for answers in flight)
     // is refused as "closed", whatever time the device shows.
     // own attempt through the session (RLS); the mock's duration on the server (clients lose direct reads of mock_tests)
-    const { data: att } = await supabase.from("test_attempts").select("status, started_at, mock_test_id").eq("id", attemptId).maybeSingle();
-    if (!att || att.status !== "in_progress") return "closed";
+    const { data: att, error: attErr } = await supabase.from("test_attempts").select("status, started_at, mock_test_id").eq("id", attemptId).maybeSingle();
+    // RESIL-MOCK R2: nothing found is "closed" only for a real closed attempt — a lost session is "auth", not time over
+    if (!att || attErr) return AssessmentService.whyNoAttempt(supabase, attErr);
+    if (att.status !== "in_progress") return "closed";
     const { data: mt } = await createAdminServerSupabaseClient().from("mock_tests").select("duration_minutes").eq("id", att.mock_test_id).maybeSingle();
     const duration = Number(mt?.duration_minutes);
     if (!Number.isFinite(duration) || duration <= 0) return "error";
@@ -1620,6 +1636,55 @@ export class AssessmentService {
   }
 
   /**
+   * RESIL-MOCK — the student's own attempt as the server sees it (GET /api/assessment/attempt-state):
+   *   R5 the time left by the SERVER clock (the countdown re-syncs to it), the save window (deadline + grace);
+   *   R1 / R7 with `answers`: the stored answers and every question's number, so the player can re-send what the server
+   *   holds differently before a submit, and the result page can name exactly the answers that were not received.
+   * Read through the student's session first (RLS = ownership); the mock's duration, questions and answers are then
+   * read with the service role for that attempt only. A missing attempt is told apart like saveAnswer (auth / not_found
+   * / error); never error text.
+   */
+  static async getAttemptState(
+    attemptId: string,
+    opts: { answers?: boolean } = {},
+  ): Promise<
+    | { ok: true; status: string; remainingMs: number; saveWindowMs: number; answers?: Record<string, { selectedOption: string | null; isMarkedForReview: boolean }>; orders?: Record<string, number> }
+    | { ok: false; code: "auth" | "not_found" | "error" }
+  > {
+    const supabase = await createServerSupabaseClient();
+    const { data: att, error: attErr } = await supabase.from("test_attempts").select("id, status, started_at, mock_test_id, chosen_section_ids").eq("id", attemptId).maybeSingle();
+    if (!att || attErr) return { ok: false, code: await AssessmentService.whyNoAttempt(supabase, attErr) };
+    const adminSb = createAdminServerSupabaseClient();
+    const { data: mt } = await adminSb.from("mock_tests").select("duration_minutes").eq("id", att.mock_test_id).maybeSingle();
+    const duration = Number(mt?.duration_minutes);
+    if (!Number.isFinite(duration) || duration <= 0) return { ok: false, code: "error" };
+    const deadline = attemptDeadline(att.started_at, duration).getTime();
+    const nowMs = Date.now();
+    const out: { ok: true; status: string; remainingMs: number; saveWindowMs: number; answers?: Record<string, { selectedOption: string | null; isMarkedForReview: boolean }>; orders?: Record<string, number> } = {
+      ok: true,
+      status: String(att.status),
+      remainingMs: att.status === "in_progress" ? Math.max(0, deadline - nowMs) : 0,
+      saveWindowMs: att.status === "in_progress" ? Math.max(0, deadline + SAVE_GRACE_SECONDS * 1000 - nowMs) : 0,
+    };
+    if (opts.answers) {
+      const [ansRes, qRes, secRes] = await Promise.all([
+        adminSb.from("attempt_answers").select("mock_question_id, selected_option_key, is_marked_for_review").eq("attempt_id", attemptId),
+        adminSb.from("mock_questions").select("id, question_order, mock_section_id").eq("mock_test_id", att.mock_test_id),
+        adminSb.from("mock_sections").select("id, choice_group").eq("mock_test_id", att.mock_test_id),
+      ]);
+      if (ansRes.error || qRes.error || secRes.error) return { ok: false, code: "error" };
+      out.answers = {};
+      for (const a of ansRes.data ?? []) out.answers[a.mock_question_id] = { selectedOption: a.selected_option_key ?? null, isMarkedForReview: a.is_marked_for_review === true };
+      // the numbers the player showed: only the TAKEN sections, renumbered like startOrResumeAttempt (SECTION-CHOICE-GROUP)
+      const taken = takenSectionIds((secRes.data ?? []).map((x) => ({ id: x.id, choiceGroup: x.choice_group ?? null })), (att as { chosen_section_ids?: string[] | null }).chosen_section_ids ?? null);
+      const shown = renumberTaken(filterTaken(qRes.data ?? [], (q) => q.mock_section_id, taken).map((q) => ({ id: q.id, questionOrder: Number(q.question_order) })), taken);
+      out.orders = {};
+      for (const q of shown) out.orders[q.id] = q.questionOrder;
+    }
+    return out;
+  }
+
+  /**
    * Evaluates attempt against authoritative answer keys, populates test_results,
    * section_results, awards Phase 3D coins, logs Phase 3C activity, and logs Phase 3O mistakes.
    */
@@ -1630,6 +1695,15 @@ export class AssessmentService {
  * "abandoned": never scored or shown. Only attempts with ≥ 1 saved answer are scored (submitted_at = deadline).
    * Idempotent; returns counts only (never ids or user data).
    */
+  /**
+   * RESIL-MOCK R3: an attempt the sweep failed on goes to the back of the queue (the sweep reads the least recently
+   * touched first), so rows that keep failing never starve newer expired attempts. A still-open attempt only.
+   */
+  private static async toBackOfSweep(adminSb: ReturnType<typeof createAdminServerSupabaseClient>, attemptId: string, now: Date): Promise<void> {
+    const { error } = await adminSb.from("test_attempts").update({ last_activity_at: now.toISOString() }).eq("id", attemptId).eq("status", "in_progress");
+    if (error) reportWriteFailure({ fn: "AssessmentService.finalizeExpiredAttempts", table: "test_attempts", op: "update", code: errorCode(error), ids: { attemptId } });
+  }
+
   static async finalizeExpiredAttempts(opts: { userId?: string; limit?: number } = {}): Promise<{ finalized: number; abandoned: number; failed: number }> {
     const counts = { finalized: 0, abandoned: 0, failed: 0 };
     if (!isFinalizeEnabled()) return counts; // off until the architect's go (EXAM_FINALIZE_ENABLED)
@@ -1641,6 +1715,9 @@ export class AssessmentService {
         .select("id, user_id, mock_test_id, status, started_at, submitted_at, mock_tests(duration_minutes)")
         .eq("status", "in_progress")
         .is("submitted_at", null)
+        // RESIL-MOCK R3: least recently touched first — an attempt the sweep failed on is moved to the back (below), so
+        // rows that keep failing can never starve newer expired attempts
+        .order("last_activity_at", { ascending: true })
         .order("started_at", { ascending: true })
         .limit(limit * 4);
       if (opts.userId) q = q.eq("user_id", opts.userId);
@@ -1668,12 +1745,17 @@ export class AssessmentService {
         if (outcome === "abandon") {
           // conditional: only a still-in-progress row changes (a concurrent finalize / submit wins cleanly)
           const { error } = await adminSb.from("test_attempts").update({ status: "abandoned" }).eq("id", r.id).eq("status", "in_progress");
-          if (error) counts.failed++;
-          else counts.abandoned++;
+          if (error) {
+            counts.failed++;
+            await AssessmentService.toBackOfSweep(adminSb, r.id, now); // R3
+          } else counts.abandoned++;
         } else if (outcome === "finalize") {
           const res = await AssessmentService.submitTestAttempt(r.id, r.user_id, { submittedAt: attemptDeadline(r.started_at, duration).toISOString() });
           if (res.success) counts.finalized++;
-          else counts.failed++;
+          else {
+            counts.failed++;
+            await AssessmentService.toBackOfSweep(adminSb, r.id, now); // R3
+          }
         }
       }
     } catch {
@@ -1687,13 +1769,17 @@ export class AssessmentService {
    * finalized (timer expiry, finalize-on-read, daily sweep) — scored from saved answers only, exactly like a submit.
    * Concurrency: test_results.attempt_id is UNIQUE; a parallel submit that loses the insert returns the winner's result.
    */
-  static async submitTestAttempt(attemptId: string, overrideUserId?: string, opts?: { submittedAt?: string }): Promise<{ success: boolean; resultId?: string; error?: string }> {
+  static async submitTestAttempt(attemptId: string, overrideUserId?: string, opts?: { submittedAt?: string }): Promise<{ success: boolean; resultId?: string; error?: string; code?: "AUTH_REQUIRED" | "SESSION_UNAVAILABLE" | "ATTEMPT_NOT_FOUND" }> {
     let userId = overrideUserId;
     if (!userId) {
       try {
         const supabase = await createServerSupabaseClient();
-        const { data: { user } } = await supabase.auth.getUser();
-        userId = user?.id;
+        // RESIL-MOCK R2: signed out (401 — the player keeps the answers and asks to sign in again) is told apart from a
+        // session that could not be checked (503 — retry); neither is "time over"
+        const who = await getSessionState(supabase as unknown as Parameters<typeof getSessionState>[0]);
+        if (who.state === "user") userId = (who.user as { id?: string }).id;
+        else if (who.state === "none") return { success: false, error: "Unauthorized", code: "AUTH_REQUIRED" };
+        else return { success: false, error: "We could not check your sign-in. Your answers are kept. Please try again.", code: "SESSION_UNAVAILABLE" };
       } catch {
         // Outside request scope
       }
@@ -1711,7 +1797,7 @@ export class AssessmentService {
 
     const attempt = attemptData as any;
     if (!attempt) {
-      return { success: false, error: "Attempt not found." };
+      return { success: false, error: "Attempt not found.", code: "ATTEMPT_NOT_FOUND" };
     }
 
     // Idempotency: If attempt was already submitted, return existing result without duplicate inserts
@@ -1882,21 +1968,46 @@ export class AssessmentService {
         .select("id")
         .single();
 
+      // RESIL-MOCK R3: a result row already exists. Either a concurrent submit / finalize of the same attempt won the
+      // UNIQUE(attempt_id) race, or an EARLIER submit wrote it and then failed before closing the attempt (the attempt
+      // stayed "in progress": resumable, accepting saves, never finalized). While the attempt is still in progress this
+      // call finishes it: the result and its section rows are brought to the answers as they are now (upsert on the
+      // UNIQUE keys), then the attempt is closed below. Whoever closes the attempt (one conditional update) runs the
+      // Mistake Vault + coins, so they run once.
+      let repairing = false;
+      let testResult = testResultData as any;
       if (resultErr && (resultErr as { code?: string }).code === "23505") {
-        // a concurrent submit / finalize of the same attempt won the UNIQUE(attempt_id) race: one result, same answer
         const { data: winner } = await adminSb.from("test_results").select("id").eq("attempt_id", attemptId).maybeSingle();
-        if (winner) return { success: true, resultId: (winner as any).id };
+        if (winner) {
+          const { data: still } = await adminSb.from("test_attempts").select("status").eq("id", attemptId).maybeSingle();
+          if ((still as any)?.status !== "in_progress") return { success: true, resultId: (winner as any).id };
+          repairing = true;
+          testResult = winner;
+          const { error: resultUpdErr } = await (adminSb.from("test_results") as any).update({
+            total_questions: scoredQuestions,
+            attempted_count: attemptedCount,
+            correct_count: correctCount,
+            incorrect_count: incorrectCount,
+            unanswered_count: unansweredCount,
+            total_score: totalScore,
+            max_score: Math.max(0, Number(testData.total_marks) - excludedMarks),
+            accuracy_percentage: Math.round(accuracy * 100) / 100,
+            time_spent_seconds: finalDurationSeconds,
+          } as any).eq("id", (winner as any).id);
+          if (resultUpdErr) reportWriteFailure({ fn: "AssessmentService.submitTestAttempt", table: "test_results", op: "update", code: errorCode(resultUpdErr), ids: { attemptId } });
+        }
       }
-      if (resultErr || !testResultData) {
+      if (!repairing && (resultErr || !testResultData)) {
         console.error("[AssessmentService.submitTestAttempt] Error inserting test_results:", resultErr);
         return { success: false, error: "We couldn't complete your submission. Your responses are preserved. Please try again." };
       }
-      const testResult = testResultData as any;
 
-      // 3. Insert section_results using adminSb
+      // 3. Insert section_results using adminSb (R3: a repair upserts on UNIQUE (test_result_id, mock_section_id))
       for (const [secId, metrics] of sectionMetrics.entries()) {
         const secAccuracy = metrics.attempted > 0 ? (metrics.correct / metrics.attempted) * 100 : 0;
-        await adminSb.from("section_results").insert({
+        const secTable = adminSb.from("section_results") as any;
+        const secWrite = repairing ? (row: unknown) => secTable.upsert(row, { onConflict: "test_result_id,mock_section_id" }) : (row: unknown) => secTable.insert(row);
+        const { error: secErr } = await secWrite({
           test_result_id: testResult.id,
           mock_section_id: secId,
           total_questions: metrics.total,
@@ -1908,16 +2019,24 @@ export class AssessmentService {
           max_section_score: metrics.maxScore,
           accuracy_percentage: Math.round(secAccuracy * 100) / 100,
           time_spent_seconds: metrics.time,
-        } as any);
+        } as any) ?? {};
+        // a duplicate means a concurrent submit already wrote this section (UNIQUE): nothing to report
+        if (secErr && (secErr as { code?: string }).code !== "23505") reportWriteFailure({ fn: "AssessmentService.submitTestAttempt", table: "section_results", op: repairing ? "update" : "insert", code: errorCode(secErr), ids: { attemptId } });
       }
 
       // 4. Mark attempt as submitted with authoritative completion timestamp using adminSb
-      const { error: statusError } = await (adminSb.from("test_attempts") as any).update({
+      // R3: conditional — only a still-in-progress attempt changes; a failed close is NOT a success (the student / the
+      // auto-submit / the sweep tries again, and the retry repairs above), and only the call that closed it goes on
+      const { data: closedRows, error: statusError } = await (adminSb.from("test_attempts") as any).update({
         status: "submitted",
         submitted_at: submittedAtIso,
         time_taken_seconds: finalDurationSeconds,
-      } as any).eq("id", attemptId);
+      } as any).eq("id", attemptId).eq("status", "in_progress").select("id");
       if (statusError) reportWriteFailure({ fn: "AssessmentService.submitTestAttempt", table: "test_attempts", op: "update", code: errorCode(statusError), ids: { attemptId } });
+      if (statusError) return { success: false, error: "We couldn't complete your submission. Your responses are preserved. Please try again." };
+      // an empty list = a concurrent submit / finalize closed it first (it runs the side effects); no list = treat as ours
+      const closedHere = !Array.isArray(closedRows) || closedRows.length > 0;
+      if (!closedHere) return { success: true, resultId: testResult.id };
 
       // 5. Connect to Mistake Vault: Record all wrong answers. SILENT-FAIL-1: the student still gets the result, but
       // every failure is logged (ops.write_failure) and the nightly VAULT-HEALTH check catches missing rows.

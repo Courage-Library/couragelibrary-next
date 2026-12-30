@@ -2,7 +2,10 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
-import { anchoredDeadlineMs, formatTimeLeft, monotonicNowMs, remainingSecondsAt, timerAnnouncement, timerPhase, timerTone } from "@/lib/assessment/timer";
+import { anchoredDeadlineMs, formatTimeLeft, monotonicNowMs, remainingSecondsAt, resyncDeadlineMs, timerAnnouncement, timerPhase, timerTone } from "@/lib/assessment/timer";
+
+/** RESIL-MOCK R5: one answer from the server (GET attempt-state), timed on the monotonic clock */
+export type ServerTimeSample = { remainingMs: number; sentAtMs: number; receivedAtMs: number };
 
 interface AssessmentTimerProps {
   /** server-authoritative remaining time when the page was rendered */
@@ -12,6 +15,8 @@ interface AssessmentTimerProps {
    * mounts only after the fullscreen gate; the deadline counts from this anchor so time on the gate is not added back.
    */
   anchorMs?: number | null;
+  /** RESIL-MOCK R5: the latest server time sample — the deadline is re-synced to it (resyncDeadlineMs) */
+  serverTime?: ServerTimeSample | null;
   onTimeExpired: () => void;
   className?: string;
 }
@@ -25,7 +30,7 @@ interface AssessmentTimerProps {
  * (h:mm:ss from 1 h), tabular numbers; normal (cl-blue tint) → amber at ≤ 5:00 → red at ≤ 1:00; no flashing, no sound;
  * colour is never the only signal — the label, plus ONE screen-reader announcement at 5 min and ONE at 1 min.
  */
-export function AssessmentTimer({ initialRemainingSeconds, anchorMs, onTimeExpired, className }: AssessmentTimerProps) {
+export function AssessmentTimer({ initialRemainingSeconds, anchorMs, serverTime, onTimeExpired, className }: AssessmentTimerProps) {
   const deadlineRef = useRef<number | null>(null);
   const firedRef = useRef(false);
   const onExpiredRef = useRef(onTimeExpired);
@@ -56,6 +61,14 @@ export function AssessmentTimer({ initialRemainingSeconds, anchorMs, onTimeExpir
     // anchored once: the server value is read only on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // RESIL-MOCK R5: the server's time left re-syncs the deadline (only when it is more than 2 s off); the interval above
+  // keeps ticking from the same ref, so the countdown and the one-time expiry stay exactly as they were
+  useEffect(() => {
+    if (!serverTime || deadlineRef.current === null) return;
+    deadlineRef.current = resyncDeadlineMs(deadlineRef.current, serverTime.remainingMs, serverTime.sentAtMs, serverTime.receivedAtMs);
+    setSeconds(remainingSecondsAt(deadlineRef.current, monotonicNowMs()));
+  }, [serverTime]);
 
   const phase = timerPhase(seconds);
   const tone = timerTone(seconds);

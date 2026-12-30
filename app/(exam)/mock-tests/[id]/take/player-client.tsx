@@ -7,7 +7,7 @@ import { ActiveAttemptSession } from "@/services/assessment.service";
 import { ActiveAdaptiveSession, SafeAdaptiveQuestionPayload, DifficultyTier } from "@/services/adaptive/adaptive-types";
 import { AdaptiveProgressBadge } from "@/components/assessment/adaptive-progress-badge";
 import { BrandLogo } from "@/components/brand/logo";
-import { AssessmentTimer } from "@/components/assessment/assessment-timer";
+import { AssessmentTimer, type ServerTimeSample } from "@/components/assessment/assessment-timer";
 import { QuestionRenderer } from "@/components/assessment/question-renderer";
 import { QuestionOptions } from "@/components/assessment/question-options";
 import { QuestionPalette, QuestionStatus } from "@/components/assessment/question-palette";
@@ -24,6 +24,10 @@ import { resumeIndex } from "@/lib/assessment/position";
 import { monotonicNowMs } from "@/lib/assessment/timer";
 import { AUTO_SUBMIT_WAITS_MS, MANUAL_SUBMIT_WAITS_MS, autoSubmitRetryMs, drainBeforeSubmit } from "@/lib/assessment/submit-flush";
 import { createAnswerSync, mergePending, type SaveStatus } from "@/lib/assessment/answer-sync";
+import { SAVE_TIMEOUT_MS, STATE_TIMEOUT_MS, SUBMIT_TIMEOUT_MS, fetchWithTimeout, timeoutSignal } from "@/lib/assessment/fetch-timeout";
+import { answersToResend } from "@/lib/assessment/not-received";
+import { loginRedirectPath } from "@/lib/auth/safe-redirect";
+import { logoutAction } from "@/app/(site)/auth/actions";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/legacy/button";
 import {
@@ -70,6 +74,16 @@ interface SecurityState {
 }
 
 type SubmissionState = "idle" | "time_expired" | "submitting" | "submitted" | "error";
+
+/** RESIL-MOCK: GET /api/assessment/attempt-state (R5 time left by the server clock · R1 the stored answers) */
+type AttemptStateBody = { success?: boolean; status?: string; remainingMs?: number; answers?: Record<string, { selectedOption: string | null; isMarkedForReview: boolean }> };
+/** R2: what a submit says when the session is gone — the answers stay on this device */
+const SIGNED_OUT_SUBMIT_TEXT = "You were signed out, so your test was not submitted. Your answers are kept on this device. Sign in again to continue.";
+const WRONG_ACCOUNT_SUBMIT_TEXT = "This test was started with a different account, so it was not submitted. Your answers are kept on this device.";
+/** R5: the server is asked at most this often (load, page visible again, network back) */
+const STATE_CHECK_MIN_GAP_MS = 5000;
+const SIGNED_OUT_NOTICE = "You were signed out. Your answers are kept on this device. Sign in again to continue this test — the timer keeps running.";
+const WRONG_ACCOUNT_NOTICE = "This test was started with a different account. Your answers are kept on this device. Sign out, then sign in with the account that started this test.";
 
 export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
   const router = useRouter();
@@ -145,6 +159,12 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
     return initial;
   });
 
+  // RESIL-MOCK R1: the submit compares the server's copy with the answers on this device (read through a ref)
+  const answersRef = useRef(answers);
+  useEffect(() => {
+    answersRef.current = answers;
+  }, [answers]);
+
   // Track visited questions for 5-state palette (Fixed Mode)
   const [visitedQuestions, setVisitedQuestions] = useState<Set<string>>(() => {
     const initial = new Set<string>();
@@ -210,8 +230,9 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
   const getSync = useCallback(() => {
     if (!syncRef.current) {
       syncRef.current = createAnswerSync(session.attemptId, {
+        // RESIL-MOCK R4: every save has a time limit — a hung request fails and the backoff takes over
         post: (body) =>
-          fetch("/api/assessment/save-answer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => ({
+          fetchWithTimeout("/api/assessment/save-answer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }, SAVE_TIMEOUT_MS).then((r) => ({
             status: r.status,
             json: () => r.json(),
           })),
@@ -304,6 +325,58 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
       window.removeEventListener("offline", handleOffline);
     };
   }, [getSync]);
+
+  // RESIL-MOCK R5 + R2: the server's view of this attempt — the time left by the server clock (the countdown re-syncs
+  // to it) and whether the session is still there. Asked after loading, when the page is visible again and when the
+  // network comes back (at most every 5 s). 401 / 404 pause the autosave (answers stay on the device); a good answer
+  // while paused means the student signed in again as the same account — the paused answers are sent.
+  const [serverTime, setServerTime] = useState<ServerTimeSample | null>(null);
+  const lastStateCheckRef = useRef(Number.NEGATIVE_INFINITY);
+  const fetchAttemptState = useCallback(
+    async (withAnswers: boolean): Promise<AttemptStateBody | null> => {
+      const sentAtMs = monotonicNowMs();
+      try {
+        const url = `/api/assessment/attempt-state?attemptId=${encodeURIComponent(session.attemptId)}${withAnswers ? "&answers=1" : ""}`;
+        const res = await fetchWithTimeout(url, { method: "GET", cache: "no-store" }, STATE_TIMEOUT_MS);
+        const receivedAtMs = monotonicNowMs();
+        if (res.status === 401 || res.status === 404) {
+          getSync().block(res.status === 401 ? "auth" : "account");
+          return null;
+        }
+        if (!res.ok) return null;
+        const data = (await res.json().catch(() => null)) as AttemptStateBody | null;
+        if (!data || data.success !== true) return null;
+        if (data.status === "in_progress" && typeof data.remainingMs === "number") setServerTime({ remainingMs: data.remainingMs, sentAtMs, receivedAtMs });
+        return data;
+      } catch {
+        return null; // offline / timed out: the countdown keeps its anchor; the next check tries again
+      }
+    },
+    [session.attemptId, getSync],
+  );
+  const checkAttemptState = useCallback(() => {
+    if (isAdaptive) return;
+    const t = monotonicNowMs();
+    if (t - lastStateCheckRef.current < STATE_CHECK_MIN_GAP_MS) return;
+    lastStateCheckRef.current = t;
+    void fetchAttemptState(false).then((data) => {
+      if (data && getSync().blockedReason()) getSync().resume();
+    });
+  }, [isAdaptive, fetchAttemptState, getSync]);
+  useEffect(() => {
+    checkAttemptState();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") checkAttemptState();
+    };
+    window.addEventListener("online", checkAttemptState);
+    window.addEventListener("focus", checkAttemptState);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("online", checkAttemptState);
+      window.removeEventListener("focus", checkAttemptState);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [checkAttemptState]);
 
   // F3 (R7) resume: answers kept on this device but never confirmed are newer than the server copy — merge them and
   // send them again. Q6 part B (099): the last question and the visited set come from the SERVER; this device's copy
@@ -907,35 +980,59 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
         // MOCK-RULES-1 P1: every answer reaches the server BEFORE scoring (lib/assessment/submit-flush.ts) — in-flight
         // saves land first, then the device queue is flushed in rounds. A manual submit with unsent answers is not sent
         // (they stay on this device); an auto-submit (time over) submits after the longer schedule, inside the save grace.
-        const drained = await drainBeforeSubmit(
-          {
-            inFlight: () => syncRef.current?.inFlightCount() ?? 0,
-            flush: () => OfflineAnswerQueue.flush(session.attemptId),
-            pending: () => OfflineAnswerQueue.getPending(session.attemptId).length,
-            sleep: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
-          },
-          isAutoSubmit ? AUTO_SUBMIT_WAITS_MS : MANUAL_SUBMIT_WAITS_MS,
-        );
+        const drainDeps = {
+          inFlight: () => syncRef.current?.inFlightCount() ?? 0,
+          // RESIL-MOCK R2: a 401 / 404 while flushing pauses the autosave (the answers stay on this device)
+          flush: () => OfflineAnswerQueue.flush(session.attemptId, { onBlocked: (kind) => getSync().block(kind) }),
+          pending: () => OfflineAnswerQueue.getPending(session.attemptId).length,
+          sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+        };
+        const waits = isAutoSubmit ? AUTO_SUBMIT_WAITS_MS : MANUAL_SUBMIT_WAITS_MS;
+        let drained = await drainBeforeSubmit(drainDeps, waits);
+        // RESIL-MOCK R1: the server keeps the last write that ARRIVED — before scoring, its copy is compared with this
+        // device and every answer it holds differently is sent again (a late, older copy can never decide the score)
+        if (fixedSession && !getSync().blockedReason()) {
+          const state = await fetchAttemptState(true);
+          if (state?.answers) {
+            const resend = answersToResend(answersRef.current, state.answers);
+            if (resend.length > 0) {
+              resend.forEach((id) => {
+                const a = answersRef.current[id];
+                if (a) getSync().save(id, a);
+              });
+              drained = await drainBeforeSubmit(drainDeps, waits);
+            }
+          }
+        }
+        const authProblemBefore = getSync().blockedReason();
+        if (!isAutoSubmit && authProblemBefore) throw new Error("SIGNED_OUT");
         if (!isAutoSubmit && drained.unsent > 0) throw new Error("ANSWERS_NOT_SAVED");
 
+        // RESIL-MOCK R4: the submit has a time limit too (a timeout = a failed submit: the answers stay, retry works)
         const res = await fetch("/api/assessment/submit-attempt", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ attemptId: session.attemptId }),
+          signal: timeoutSignal(SUBMIT_TIMEOUT_MS),
         });
 
         const data = (await res.json().catch(() => ({}))) as { success?: boolean; resultId?: string };
         if (res.ok && data.success && data.resultId) {
           setSubmissionState("submitted");
-          OfflineAnswerQueue.clear(session.attemptId);
+          // RESIL-MOCK R7: the device copies are NOT cleared here — the result page compares them with the server and
+          // names exactly the answers that were not received in time (then clears them)
           router.push(`/mock-tests/${session.attemptId}/result`);
         } else {
+          // RESIL-MOCK R2: signed out (401) / another account (404) pause the autosave and say so
+          if (res.status === 401 || res.status === 404) getSync().block(res.status === 401 ? "auth" : "account");
           isSubmittingRef.current = false;
           setIsSubmitting(false);
           setSubmissionState("error");
           setSubmissionError("Your answers are kept. Please try again.");
           if (!isAutoSubmit) setIsSubmitOpen(true); // F3 (R7): the failure is shown, never swallowed
           else scheduleAutoSubmitRetry();
+          const authProblem = getSync().blockedReason();
+          if (authProblem) setSubmissionError(authProblem === "auth" ? SIGNED_OUT_SUBMIT_TEXT : WRONG_ACCOUNT_SUBMIT_TEXT);
         }
       } catch {
         isSubmittingRef.current = false;
@@ -944,9 +1041,11 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
         setSubmissionError("We could not reach the server. Your answers are kept on this device. Please try again.");
         if (!isAutoSubmit) setIsSubmitOpen(true);
         else scheduleAutoSubmitRetry();
+        const authProblem = getSync().blockedReason();
+        if (authProblem) setSubmissionError(authProblem === "auth" ? SIGNED_OUT_SUBMIT_TEXT : WRONG_ACCOUNT_SUBMIT_TEXT);
       }
     },
-    [session.attemptId, flushCurrentQuestionActiveTime, router, scheduleAutoSubmitRetry]
+    [session.attemptId, flushCurrentQuestionActiveTime, router, scheduleAutoSubmitRetry, getSync, fixedSession, fetchAttemptState]
   );
   useEffect(() => {
     submitRef.current = (isAutoSubmit) => void handleSubmitAttempt(isAutoSubmit);
@@ -1206,6 +1305,8 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
     : securityState.showTabSwitchWarning
     ? `You left the test window (${securityState.tabSwitchCount} time${securityState.tabSwitchCount > 1 ? "s" : ""}). Stay on this window during the test.`
     : null;
+  // RESIL-MOCK R2: sign in again, then back to this test (the same attempt resumes; answers kept on this device are sent)
+  const signInAgainHref = loginRedirectPath(`/mock-tests/${fixedSession?.testId ?? ""}/take`);
   const showSubmitOverlay =
     submissionState === "time_expired" || submissionState === "submitting" || submissionState === "submitted" || (submissionState === "error" && lastSubmitAutoRef.current);
 
@@ -1249,6 +1350,25 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
         </div>
       )}
 
+      {/* RESIL-MOCK R2: signed out / another account — never "time over"; the answers stay on this device */}
+      {(saveStatus === "signed_out" || saveStatus === "wrong_account") && (
+        <div role="alert" data-session-notice={saveStatus} className="flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-cl-line bg-cl-cloud px-4 py-1.5 text-center text-body-sm font-medium text-cl-charcoal">
+          <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
+          <span>{saveStatus === "signed_out" ? SIGNED_OUT_NOTICE : WRONG_ACCOUNT_NOTICE}</span>
+          {saveStatus === "signed_out" ? (
+            <Link href={signInAgainHref} prefetch={false} className={exOutline} data-sign-in-again="">
+              Sign in again
+            </Link>
+          ) : (
+            <form action={logoutAction}>
+              <button type="submit" className={exOutline} data-sign-out-switch="">
+                Sign out
+              </button>
+            </form>
+          )}
+        </div>
+      )}
+
       {/* Adaptive step error: static, next to the action (no slide-in) */}
       {stepTransitionError && (
         <div role="alert" className="flex shrink-0 flex-wrap items-center justify-center gap-3 border-b border-cl-line bg-cl-state-not-answered-tint px-4 py-1.5 text-body-sm font-medium text-cl-timer-red-text">
@@ -1283,7 +1403,7 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
         </h1>
         <div className="flex shrink-0 items-center gap-1.5 lg:gap-2">
           <SaveStatusChip status={isStepTransitioning ? "saving" : saveStatus} />
-          <AssessmentTimer initialRemainingSeconds={session.remainingSeconds} anchorMs={pageAnchorMs} onTimeExpired={() => handleSubmitAttempt(true)} />
+          <AssessmentTimer initialRemainingSeconds={session.remainingSeconds} anchorMs={pageAnchorMs} serverTime={serverTime} onTimeExpired={() => handleSubmitAttempt(true)} />
           <button type="button" onClick={() => setIsInstructionsOpen(true)} className={`${exText} max-lg:hidden`} data-header-label="instructions">
             <HelpCircle aria-hidden="true" className="size-4" /> Instructions
           </button>
@@ -1609,9 +1729,16 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
         }
         footer={
           submissionState === "error" ? (
-            <Button size="lg" className="min-h-12" onClick={() => handleSubmitAttempt(true)} data-retry-submit="">
-              Try submitting again
-            </Button>
+            <>
+              {saveStatus === "signed_out" && (
+                <Link href={signInAgainHref} prefetch={false} className={exOutline} data-sign-in-again-overlay="">
+                  Sign in again
+                </Link>
+              )}
+              <Button size="lg" className="min-h-12" onClick={() => handleSubmitAttempt(true)} data-retry-submit="">
+                Try submitting again
+              </Button>
+            </>
           ) : undefined
         }
       >
@@ -1660,6 +1787,9 @@ function SaveStatusChip({ status }: { status: SaveStatus }) {
     retrying: { icon: <AlertCircle aria-hidden="true" className="size-4 text-cl-state-not-answered" />, text: "Not saved — retrying", tone: "text-cl-timer-red-text" },
     offline: { icon: <WifiOff aria-hidden="true" className="size-4 text-cl-slate" />, text: "Offline — kept on this device", tone: "text-cl-charcoal" },
     closed: { icon: <AlertCircle aria-hidden="true" className="size-4 text-cl-slate" />, text: "Time is over — saving stopped", tone: "text-cl-charcoal" },
+    // RESIL-MOCK R2: a lost session is not time over — the answers are kept on this device
+    signed_out: { icon: <AlertCircle aria-hidden="true" className="size-4 text-cl-slate" />, text: "Signed out — kept on this device", tone: "text-cl-charcoal" },
+    wrong_account: { icon: <AlertCircle aria-hidden="true" className="size-4 text-cl-slate" />, text: "Other account — kept on this device", tone: "text-cl-charcoal" },
   };
   const v = view[status];
   return (
