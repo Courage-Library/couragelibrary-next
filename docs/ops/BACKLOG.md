@@ -2,7 +2,12 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
-## SCHEDULE-WATCH (owner priority, 2026-12-29 — before payments go-live): alert when a scheduled workflow does not run (BUILT 30 Dec, local on ci/schedule-watch; push waits for the owner's named OK of 2 workflow changes + "release")
+## SCHEDULE-WATCH (owner priority, 2026-12-29 — before payments go-live): alert when a scheduled workflow does not run (APPROVED 30 Dec, ships on this "release")
+
+**30 Dec owner OK (#175):** approved exactly — the new `schedule-watch.yml`, the +1 offline line in `ci-gates.yml`, and
+"SCHEDULE-WATCH" in `ci-speed1-gate-pin.json` `offline_added`. D1 yes (payments entries follow their switches), D2 8 h,
+D3 yes (fail only on a new problem), D5 yes (also runs after every ci-gates run on main); D4 (watcher outside GitHub)
+later, with CRON-TO-CF. No live dispatch (CI-only).
 
 **30 Dec build:** `docs/ops/SCHEDULE_WATCH.md` (Step 0 + build + decisions D1–D5).
 - The windows live in `scripts/ci/schedule-watch.json`; the watcher is `scripts/ci/schedule-watch.cjs`; the gate is
@@ -476,7 +481,13 @@ conflicting answer. Not the AISKILLS bug (that was Gate 1, one question), and no
 later lane put "Language: English · " first (`rowFacts` in the studio). Local fixture gate only (not in CI); 64/65 on the
 IMPORTER-MESSAGES fixture build, P-9 the one failure. Fix: pin the line with its "Language: …" part; nothing else changes.
 
-## CRON-TO-CF (owner, 2026-12-25 — from REPO-PRIVATE-CHECK / CI-COST-1 fix 2): the three cron pings move to Cloudflare Cron Triggers (OPEN; do it IN the payments go-live lane)
+## CRON-TO-CF (owner, 2026-12-25 — from REPO-PRIVATE-CHECK / CI-COST-1 fix 2): the three cron pings move to Cloudflare Cron Triggers (OPEN; REQUIRED before payments go-live — do it IN the payments go-live lane)
+
+**REQUIRED before payments go-live (owner, 2026-12-30, from SCHEDULE-WATCH):** payments must not go live on GitHub
+schedules. Measured over 14 days (`docs/ops/SCHEDULE_WATCH.md`): GitHub ran the 15-min reconcile ~4 times a day (of 96
+slots) and the hourly emails ~4 times a day (of 24), with typical gaps of 5.5–6 h and up to ~11 h. SCHEDULE-WATCH would
+alert on those gaps but cannot make the runs happen; the go-live lane is not ready to ship until these crons run on
+Cloudflare.
 
 `payments-reconcile.yml` (every 15 min), `payments-emails.yml` (hourly) and `account-erase.yml` (daily) only POST a
 couragelibrary.in cron route with `CRON_SECRET`. Today their jobs skip (switches `PAYMENTS_RECONCILE_ENABLED` /
