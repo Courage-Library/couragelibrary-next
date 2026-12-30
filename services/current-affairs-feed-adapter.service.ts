@@ -126,7 +126,7 @@ export const CA_FEED_CATEGORY_ALLOWLIST: Readonly<Record<string, CurrentAffairsC
   national: 'NATIONAL',
   sports: 'SPORTS',
   world: 'INTERNATIONAL',
-  // owner #175, 30 Dec 2026, from the 30-day feed survey; 'general' stays REJECTED
+  // owner OK by name (30 Dec 2026), from the 30-day feed survey; 'general' stays REJECTED
   'science-technology': 'SCIENCE_TECH',
   'art-culture': 'NATIONAL',
   agriculture: 'ECONOMY',
