@@ -1,5 +1,4 @@
 import Link from "next/link";
-import "./ca-student.css";
 import { CurrentAffairsStudentService } from "@/services/current-affairs-student.service";
 import { istToday, isDay } from "@/lib/current-affairs/student-view";
 import { caDayPath } from "@/lib/current-affairs/student-seo";

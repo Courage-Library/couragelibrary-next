@@ -460,7 +460,9 @@ test('SRC public client only, never the feed; route stylesheet; sitemap unchange
   assert(!/catch\s*\{\s*return \{ state: "empty"/.test(svc), 'a failed read is never "empty"');
   const layout = read('app/layout.tsx') + read('app/globals.css') + read('app/(site)/layout.tsx');
   assert(!/ca-student\.css/.test(layout), 'the route stylesheet is not in a root layout');
-  for (const f of [DAY_REL, STORY_REL, HUB_REL, CARD_REL]) assert(/ca-student\.css/.test(read(f)), `${f} imports the route stylesheet`);
+  for (const f of [DAY_REL, STORY_REL, HUB_REL, "app/(site)/dashboard/layout.tsx"]) assert(/ca-student\.css/.test(read(f)), `${f} imports the route stylesheet`);
+  // the card and the dashboard page stay plain TS modules (AUTH1-OFFLINE E-2/E-3 require the dashboard page)
+  for (const f of [CARD_REL, "app/(site)/dashboard/page.tsx"]) assert(!/\.css["']/.test(read(f)), `${f} imports a stylesheet`);
   assert(/caSitemapEntries\(baseUrl, caRes\.data\)|caSitemapEntries\(/.test(read('app/sitemap.ts')), 'sitemap uses the published-only builder');
   const css = read('components/current-affairs/ca-student.css');
   const classes = [...css.matchAll(/\.([a-z][\w-]*)/g)].map((m) => m[1]).filter((c) => !/^\d/.test(c));

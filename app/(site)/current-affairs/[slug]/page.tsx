@@ -152,7 +152,7 @@ export default async function CurrentAffairsArticleReaderPage({ params }: Articl
 
           {(s.lessons.length > 0 || quizMockId || s.questionCount > 0) && (
             <>
-              <h2 className="cas-h2">Learn &amp; practise</h2>
+              <h2 className="cas-h2">Learn &amp; practice</h2>
               <div className="cas-rel" data-ca-learn="">
                 {s.lessons.map((l) => (
                   <Link key={l.slug} href={`/articles/${l.slug}`}>

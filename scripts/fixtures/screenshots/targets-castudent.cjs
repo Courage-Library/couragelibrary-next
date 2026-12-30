@@ -82,7 +82,7 @@ const pages = [
     steps: async (page) => {
       await page.waitForSelector('[data-ca-page="story"][data-ca-state="ok"]', { timeout: 30000 });
       const t = await body(page);
-      for (const s of ['✓ Verified', 'Key points', 'Key facts for revision', 'Tier 1, official', 'Learn & practise', 'Save to revise', 'Coming soon', 'Report an error', 'Updated']) expect(t.includes(s), `story page lacks "${s}"`);
+      for (const s of ['✓ Verified', 'Key points', 'Key facts for revision', 'Tier 1, official', 'Learn & practice', 'Save to revise', 'Coming soon', 'Report an error', 'Updated']) expect(t.includes(s), `story page lacks "${s}"`);
       expect(await page.locator('[data-ca-save]').isDisabled(), 'Save to revise is disabled');
       const lds = await page.$$eval('script[type="application/ld+json"]', (s) => s.map((x) => JSON.parse(x.textContent)));
       const news = lds.find((j) => j['@type'] === 'NewsArticle');
