@@ -673,6 +673,133 @@ export type Database = {
           },
         ]
       }
+      ca_sync_items: {
+        Row: {
+          article_id: string | null
+          attempts: number
+          created_at: string
+          error_code: string | null
+          external_key: string
+          feed: string
+          gate: string | null
+          id: string
+          outcome: string
+          payload_checksum: string
+          recovered: boolean
+          run_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          article_id?: string | null
+          attempts?: number
+          created_at?: string
+          error_code?: string | null
+          external_key: string
+          feed: string
+          gate?: string | null
+          id?: string
+          outcome: string
+          payload_checksum: string
+          recovered?: boolean
+          run_id: string
+        }
+        Update: {
+          article_id?: string | null
+          attempts?: number
+          created_at?: string
+          error_code?: string | null
+          external_key?: string
+          feed?: string
+          gate?: string | null
+          id?: string
+          outcome?: string
+          payload_checksum?: string
+          recovered?: boolean
+          run_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ca_sync_items_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "ca_sync_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ca_sync_runs: {
+        Row: {
+          drafted: number
+          dry_run: boolean
+          duplicates: number
+          ended_at: string | null
+          error_code: string | null
+          failed: number
+          feed_files_read: number
+          gate_read_failures: number
+          id: string
+          inspected: number
+          recovered: number
+          rejected: number
+          rejected_adapter: number
+          rejected_gate1: number
+          rejected_gate2: number
+          rejected_gate3: number
+          rejected_gate4: number
+          retries: number
+          started_at: string
+          status: string
+          trigger: string
+        }
+        ComputedFields: never
+        Insert: {
+          drafted?: number
+          dry_run: boolean
+          duplicates?: number
+          ended_at?: string | null
+          error_code?: string | null
+          failed?: number
+          feed_files_read?: number
+          gate_read_failures?: number
+          id?: string
+          inspected?: number
+          recovered?: number
+          rejected?: number
+          rejected_adapter?: number
+          rejected_gate1?: number
+          rejected_gate2?: number
+          rejected_gate3?: number
+          rejected_gate4?: number
+          retries?: number
+          started_at?: string
+          status: string
+          trigger: string
+        }
+        Update: {
+          drafted?: number
+          dry_run?: boolean
+          duplicates?: number
+          ended_at?: string | null
+          error_code?: string | null
+          failed?: number
+          feed_files_read?: number
+          gate_read_failures?: number
+          id?: string
+          inspected?: number
+          recovered?: number
+          rejected?: number
+          rejected_adapter?: number
+          rejected_gate1?: number
+          rejected_gate2?: number
+          rejected_gate3?: number
+          rejected_gate4?: number
+          retries?: number
+          started_at?: string
+          status?: string
+          trigger?: string
+        }
+        Relationships: []
+      }
       canonical_taxonomy_nodes: {
         Row: {
           created_at: string

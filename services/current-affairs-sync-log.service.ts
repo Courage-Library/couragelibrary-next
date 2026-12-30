@@ -21,8 +21,8 @@ function fail(stage: string, error: { code?: string } | null | undefined): never
   throw Object.assign(new Error(`CA_SYNC_LOG_${stage}_FAILED`), { dbCode: error?.code || undefined, errorCode: "RUN_LOG_FAILED" });
 }
 
-// the 195 tables enter the generated types after the apply (types step); until then the client is untyped here
-type Db = any;
+// typed by the generated types since 195 is applied (types step, 30 Dec 2026)
+type Db = ReturnType<typeof createAdminServerSupabaseClient>;
 
 export function createSupabaseSyncLog(client?: Db): CaSyncLogStore {
   const db = (): Db => client ?? createAdminServerSupabaseClient();
