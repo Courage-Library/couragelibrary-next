@@ -20,6 +20,7 @@ import {
   fmtDay,
   initialEventDate,
   isSafeLink,
+  isValidEventDate,
   istToday,
   needsSave,
   reviewRecord,
@@ -504,7 +505,13 @@ export function CaReviewDrawer({
                 </StudioField>
               </div>
               <p id="ca-rv-date-note" className="text-caption text-fg-secondary">
-                {item.isMachine ? `Feed date ${fmtDay(item.newsDate)} is not confirmed. Enter the date the event happened.` : "Check the date the event happened."}
+                {draft.eventDate && !isValidEventDate(draft.eventDate, nowMs)
+                  ? "Enter a real date, not in the future."
+                  : item.isMachine && !draft.eventDate
+                    ? `Feed date ${fmtDay(item.newsDate)} is not confirmed. Enter the date the event happened.`
+                    : item.isMachine
+                      ? `Feed date was ${fmtDay(item.newsDate)}. Check that the event happened on the date you entered.`
+                      : "Check the date the event happened."}
               </p>
               {editing ? (
                 <DraftEditor draft={draft} article={article} set={set} setSource={setSource} setEdits={setEdits} />
