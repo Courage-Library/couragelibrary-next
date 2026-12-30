@@ -104,7 +104,8 @@ const EXAM_ALIAS_MAP: Record<string, string> = {
 export const CA_FEED_EXAM_SLUGS: readonly string[] = Object.freeze(Array.from(new Set(Object.values(EXAM_ALIAS_MAP))));
 
 /**
- * CA-8.1 D-CAT (owner, 30 Dec 2026): the FIXED category allow-list of the scheduled feed. The scheduled sync maps a feed
+ * CA-8.1 D-CAT (owner, 30 Dec 2026; sports + world added by the owner the same day): the FIXED category allow-list of
+ * the scheduled feed. The scheduled sync maps a feed
  * item's primaryCategory (trimmed, lower case) through this list ONLY: any other value — even one CATEGORY_MAP knows —
  * is REJECTED at the adapter. A reviewer can change the category during review. The manual import keeps CATEGORY_MAP.
  */
@@ -123,6 +124,8 @@ export const CA_FEED_CATEGORY_ALLOWLIST: Readonly<Record<string, CurrentAffairsC
   international: 'INTERNATIONAL',
   environment: 'ENVIRONMENT',
   national: 'NATIONAL',
+  sports: 'SPORTS',
+  world: 'INTERNATIONAL',
 });
 
 // Publisher Source Tier Classification

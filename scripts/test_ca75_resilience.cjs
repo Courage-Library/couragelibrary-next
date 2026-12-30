@@ -1042,13 +1042,14 @@ const DCAT_OWNER = {
   'state-affairs': 'STATE_SPECIFIC', 'defense-security': 'DEFENCE', judiciary: 'NATIONAL', polity: 'NATIONAL', education: 'NATIONAL',
   health: 'NATIONAL', technology: 'SCIENCE_TECH', science: 'SCIENCE_TECH', finance: 'ECONOMY', economy: 'ECONOMY',
   'government-schemes': 'GOVT_SCHEMES', international: 'INTERNATIONAL', environment: 'ENVIRONMENT', national: 'NATIONAL',
+  sports: 'SPORTS', world: 'INTERNATIONAL', // owner correction 30 Dec 2026
 };
-const DCAT_UNKNOWN = ['sports', 'world', 'business', 'defence', 'politics', 'awards', 'national-news', 'STATE_SPECIFIC', 'horoscope', 'state affairs', 'toString', '__proto__', 'constructor', 'hasOwnProperty'];
+const DCAT_UNKNOWN = ['cricket', 'global', 'business', 'defence', 'politics', 'awards', 'national-news', 'STATE_SPECIFIC', 'horoscope', 'state affairs', 'toString', '__proto__', 'constructor', 'hasOwnProperty'];
 async function checkCategoryAllow(M, V, gfc, A, s) {
   const bad = [];
   const list = A.CA_FEED_CATEGORY_ALLOWLIST;
   const sorted = (o) => JSON.stringify(Object.keys(o).sort().map((k) => [k, o[k]]));
-  if (!list || sorted(list) !== sorted(DCAT_OWNER)) bad.push(`allow-list is not exactly the owner's 14 aliases: ${list && sorted(list)}`);
+  if (!list || sorted(list) !== sorted(DCAT_OWNER)) bad.push(`allow-list is not exactly the owner's 16 aliases: ${list && sorted(list)}`);
   if (list && !Object.isFrozen(list)) bad.push('allow-list not frozen');
   const Ad = A.CurrentAffairsFeedAdapter;
   for (const [k, cat] of Object.entries(DCAT_OWNER)) {
@@ -1062,20 +1063,20 @@ async function checkCategoryAllow(M, V, gfc, A, s) {
     if (r.category || !/^CATEGORY_NOT_ALLOWED/.test(r.error || '')) bad.push(`unknown ${JSON.stringify(u)} accepted (${r.category})`);
   }
   // the manual import keeps its own map (no allow-list passed)
-  if (Ad.mapCategory('world').category !== 'INTERNATIONAL' || Ad.mapCategory('state-affairs').category) bad.push('the manual path changed');
+  if (Ad.mapCategory('global').category !== 'INTERNATIONAL' || Ad.mapCategory('state-affairs').category) bad.push('the manual path changed');
   const ok = Ad.transform(feedItem(1, { primaryCategory: 'state-affairs' }), { categoryAllowList: list, defaultTaxonomyNodeId: '00000000-0000-4000-8000-000000000001' });
   if (!ok.success || ok.payload.category !== 'STATE_SPECIFIC') bad.push(`transform state-affairs: ${ok.success} ${ok.payload && ok.payload.category} ${ok.errors}`);
-  const no = Ad.transform(feedItem(1, { primaryCategory: 'world' }), { categoryAllowList: list, defaultTaxonomyNodeId: '00000000-0000-4000-8000-000000000001' });
-  if (no.success || !no.errors.some((e) => /^CATEGORY_NOT_ALLOWED/.test(e))) bad.push('transform world accepted under the allow-list');
+  const no = Ad.transform(feedItem(1, { primaryCategory: 'business' }), { categoryAllowList: list, defaultTaxonomyNodeId: '00000000-0000-4000-8000-000000000001' });
+  if (no.success || !no.errors.some((e) => /^CATEGORY_NOT_ALLOWED/.test(e))) bad.push('transform business accepted under the allow-list');
   // end to end: the scheduled run drafts the listed categories and rejects (ADAPTER) a category only CATEGORY_MAP knows
-  const w = world81(M, { V, gfc, latest: [feedItem(1, { primaryCategory: 'state-affairs' }), feedItem(2, { primaryCategory: 'defense-security' }), feedItem(3, { primaryCategory: 'judiciary' }), feedItem(4, { primaryCategory: 'sports' }), feedItem(5, { primaryCategory: 'world' })] });
+  const w = world81(M, { V, gfc, latest: [feedItem(1, { primaryCategory: 'state-affairs' }), feedItem(2, { primaryCategory: 'sports' }), feedItem(3, { primaryCategory: 'world' }), feedItem(4, { primaryCategory: 'cricket' }), feedItem(5, { primaryCategory: 'business' })] });
   const a = await w.run();
   const gates = w.log.items.map((i) => `${i.outcome}:${i.gate}`).join(',');
   if (a.status !== 'COMPLETED' || a.counts.drafted !== 3 || a.counts.rejected !== 2 || a.counts.rejected_adapter !== 2 || (gates.match(/REJECTED:ADAPTER/g) || []).length !== 2) bad.push(`run: ${a.status} ${JSON.stringify(a.counts)} ${gates}`);
   if (!/categoryAllowList: CA_FEED_CATEGORY_ALLOWLIST,/.test(s.sched)) bad.push('the scheduled sync does not pass the allow-list');
   if (!/categoryAllowList: options\.categoryAllowList,/.test(s.prod)) bad.push('syncBatch does not hand the allow-list to the adapter');
   assert(bad.length === 0, bad.join('\n        '));
-  return `14 aliases (+ case / spaces) · ${DCAT_UNKNOWN.length} unknown rejected · manual path unchanged · run 3 drafted / 2 ADAPTER`;
+  return `16 aliases (+ case / spaces) · ${DCAT_UNKNOWN.length} unknown rejected · manual path unchanged · run 3 drafted / 2 ADAPTER`;
 }
 
 async function checkScheduled(M, V, gfc) {
@@ -1629,7 +1630,7 @@ function loadRoute81(calls, { src, switchSrc } = {}) {
     await mustFail('leak: planted string in the answer', () => checkNoLeak('nc', { ok: true, trigger: 'schedule', dryRun: false, status: 'COMPLETED', errorCode: PLANTED, counts: countsZero(), level: 'OK', alert: false, alertReasons: [] }, [], []));
     await mustFail('leak: a title column in an item row', () => checkNoLeak('nc', null, [{ run_id: 'r', feed: 'f', external_key: 'k', payload_checksum: 'c', outcome: 'REJECTED', recovered: false, gate: 'ADAPTER', error_code: null, attempts: 1, article_id: null, title: 'x' }], []));
     const mA = (from, to) => loadTs('services/current-affairs-feed-adapter.service.ts', { src: mut(s81.adapter, from, to) });
-    await mustFail('D-CAT: sports added to the allow-list', () => checkCategoryAllow(M81, V, gfc, mA("  national: 'NATIONAL',\n});", "  national: 'NATIONAL',\n  sports: 'SPORTS',\n});"), s81));
+    await mustFail('D-CAT: cricket added to the allow-list', () => checkCategoryAllow(M81, V, gfc, mA("  world: 'INTERNATIONAL',\n});", "  world: 'INTERNATIONAL',\n  cricket: 'SPORTS',\n});"), s81));
     await mustFail('D-CAT: unknown falls back to CATEGORY_MAP', () => checkCategoryAllow(M81, V, gfc, mA("      return hit ? { category: hit } : { error: 'CATEGORY_NOT_ALLOWED: the feed category is not on the allow-list.' };", "      if (hit) return { category: hit };"), s81));
     await mustFail('D-CAT: the scheduled sync drops the allow-list', () => checkCategoryAllow(mS81('            categoryAllowList: CA_FEED_CATEGORY_ALLOWLIST,\n', ''), V, gfc, A81, { ...s81, sched: mut(s81.sched, '            categoryAllowList: CA_FEED_CATEGORY_ALLOWLIST,\n', '') }));
     return '33 mutations, each caught';

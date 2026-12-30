@@ -153,7 +153,8 @@ either one as a check.
   - Owner 30 Dec (#175, approved exactly): the 4 CA75-RESILIENCE pin lines (7.5a → 8.1); CA75-LIVE in CI (dbtail after
     MOCK-RULES2A-LIVE, `passed` 11 = the default mode's count, estimate 60 s / cap 180 s, class security, group CA-ARTICLES).
     D-TAX yes (single `current-affairs` node). D-CAT: fixed feed allow-list `CA_FEED_CATEGORY_ALLOWLIST` (14 aliases,
-    unknown → REJECTED; R-14). Waits for: P2b's nightly green → DB window → "go DB" → "release".
+    unknown → REJECTED; R-14). Owner correction 30 Dec: + sports→SPORTS, world→INTERNATIONAL (16 aliases); a 30-day feed
+    category survey goes to the owner, and nothing unlisted is added without their OK. Waits for: P2b's nightly green → DB window → "go DB" → "release".
 
 - **Migration (probably 194):**
   - `ca_sync_runs` + `ca_sync_items` (RLS on, server-only, counts / codes only, kept 90 days);

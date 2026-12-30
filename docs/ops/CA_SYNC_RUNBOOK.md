@@ -31,7 +31,7 @@ no redirect. Limits: 256 KiB per file, 100 items per file, 10 s per read.
 0 or 2+ such nodes → the run stops with `TAXONOMY_UNRESOLVED`). Reviewers refine the mapping in Studio. Exam tags map only
 to the adapter's canonical exam slugs.
 
-**Categories (owner D-CAT, 30 Dec):** a fixed allow-list, `CA_FEED_CATEGORY_ALLOWLIST` in
+**Categories (owner D-CAT, 30 Dec; `sports` and `world` added by the owner the same day):** a fixed allow-list, `CA_FEED_CATEGORY_ALLOWLIST` in
 `services/current-affairs-feed-adapter.service.ts`. The feed's category is trimmed and lower-cased, then:
 
 | Feed category | Category |
@@ -42,10 +42,11 @@ to the adapter's canonical exam slugs.
 | technology, science | SCIENCE_TECH |
 | finance, economy | ECONOMY |
 | government-schemes | GOVT_SCHEMES |
-| international | INTERNATIONAL |
+| international, world | INTERNATIONAL |
 | environment | ENVIRONMENT |
+| sports | SPORTS |
 
-Any other value (also `sports` or `world`, which the manual import knows) makes the item REJECTED (`ADAPTER`), shown on
+Any other value (also `cricket`, `global` or `business`, which the manual import knows) makes the item REJECTED (`ADAPTER`), shown on
 the card as "not mappable". A reviewer can change the category during review.
 
 ## Switches (owner only, both OFF by default)
