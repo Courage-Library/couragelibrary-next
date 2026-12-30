@@ -2,13 +2,12 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
-## CA-8.3 (owner brief, 2026-12-30 — mockup "Current Affairs (review-first)"): student Current Affairs pages + SEO (BUILT, local on feat/ca-8-3 in C:/cl-ca-8-3; code only, no migration; push only on "release"; UI + public reads → no dispatch under SPEED-RULES-1 unless the owner says otherwise)
+## CA-8.3 (owner brief, 2026-12-30 — mockup "Current Affairs (review-first)"): student Current Affairs pages + SEO (BUILT + owner changes 30 Dec, local on feat/ca-8-3 in C:/cl-ca-8-3; code only, no migration; push only on "release"; UI + public reads → no dispatch under SPEED-RULES-1 unless the owner says otherwise)
 
 Built: dashboard card "Today's Current Affairs" (date pill + calendar: dots = days with published stories, future days
 disabled, India time; `?ca=YYYY-MM-DD` picks a past day); day page `/current-affairs/date/<date>` (category chips,
 search, Daily 10Q banner only when the quiz exists, previous / next day, month page); story page `/current-affairs/<slug>`
-(Verified, key points, key facts table, exams, sources with tier, lesson / daily quiz / practice links, "Save to revise"
-disabled with "Coming soon" (wired in CA-8.4), Report an error); separate "Nothing published for …" and "Couldn't load
+(Verified, key points, key facts table, exams, sources with tier, lesson / daily quiz / practice links, Report an error); separate "Nothing published for …" and "Couldn't load
 stories" states (a failed read is never shown as empty). SEO: titles / descriptions, canonical, NewsArticle (dateModified
 = the current published version, datePublished = the first), BreadcrumbList, ItemList, a generated share image per
 story, internal links, noindex for empty / failed / invalid days; drafts are never rendered or listed (public client +
@@ -27,19 +26,30 @@ version.status in code and every SQL read adds `AND v.status = 'PUBLISHED'`. (2)
 pulled siteConfig into the exam consoles (+439 B, /live-tests/[slug]/take over its cap); the URL helpers moved to
 student-view, and CA-8-3 now blocks SEO imports in client components.
 
-Waiting on the owner:
-- **Pin change (named OK):** add CA-8-3 to the CI offline list. `.github/workflows/ci-gates.yml` offline step: add
-  `          q CA-8-3 node scripts/test_ca8_3.cjs || fail=1`; `scripts/ci/ci-speed1-gate-pin.json` "offline_added":
-  before `…"DAILY-STUDY-PLAN",\n  "PASSAGE-GROUPS-P2B"\n ],` → after `…"PASSAGE-GROUPS-P2B",\n  "CA-8-3"\n ],`. Not applied.
-- Screenshot approval (390 + 1440). Differences from the mockup: existing URLs kept (`/current-affairs/date/<date>`,
-  `/current-affairs/<slug>`, no redirects); Share and Monthly PDF buttons left out (not in the brief); Govt schemes tag
-  is slate blue (no brown / amber); headings 20 px phone / 30 px desktop (existing size scale, DESIGN-V2-LEDGER M6).
-- "Save to revise" shown disabled with "Coming soon" (precedent: owner-approved "Coming soon" chips) — or omit it.
-- The dashboard card shows "Nothing published" every day while production has no CA stories (CA-8.1 sync not live):
-  keep it, or hide the card until the first published story.
+Owner 30 Dec (named OK, #175) — applied in 9ee2e7b5:
+- CA-8-3 added to the CI offline list exactly as proposed: `.github/workflows/ci-gates.yml` offline step
+  `          q CA-8-3 node scripts/test_ca8_3.cjs || fail=1` (after CA75-RESILIENCE); `scripts/ci/ci-speed1-gate-pin.json`
+  "offline_added": `…"PASSAGE-GROUPS-P2B",\n  "CA-8-3"\n ],`. CI-SPEED1-B: offline 280 → 281 pinned, passes.
+- "Save to revise" removed until CA-8.4 wires it (no disabled / coming-soon control); the gate asserts its absence.
+- Dashboard card hidden until at least one story is published (CurrentAffairsStudentService.hasAnyPublished: the
+  same isolation rule, paged; a failed check also hides it). Once stories exist, an empty day keeps the empty state
+  inside the card; the day page keeps its own empty state.
+- Hub category counts (CA-5 getHubData) use the current-version-PUBLISHED rule on both paths: the SQL count joins the
+  published version + `v.status = 'PUBLISHED'`; the Supabase fallback embeds the version status, is paged past the
+  1,000-row cap and never keeps a partial count. Gate checks HUB + N-7.
+- Mockup differences accepted (existing URLs, font sizes, tag colour). Share + Monthly PDF move to CA-8.5.
+
+Checks after the changes (HEAD 9ee2e7b5, 30 Dec): CA-8-3 22/22 (new: hidden-card cases, HUB, N-6 + N-7 negative
+controls), OFFLINE-LOCAL 282/282 (1,276 s), SERVER-CHECKS-LOCAL 10/10, ROUTE-JS-BUDGET PASS 102 routes (CA routes
++1 B vs the previous run, root CSS 41,463 B of 41,984; tightest login 24 B left), tsc + lint clean. Fixture E2E: 11
+targets / 22 shots, all assertions pass (new: nothing published → no card; every read fails → no card; only the day
+read fails → "Couldn't load"; hub National chip counts 1, not 2).
+
+Next: screenshot OK from the owner, then "release". Push only when no other lane is pushing (after SCHEDULE-WATCH).
+UI + public reads → no dispatch under SPEED-RULES-1 (no gate needs live proof).
+- Report an error → support ticket form when SUPPORT_TICKETS_ENABLED, otherwise an e-mail link to support.
 - The roadmap "Current Affairs plan (owner decisions 30 Dec 2026)" was not found in the repo; built from the brief and
   the mockup.
-- Report an error → support ticket form when SUPPORT_TICKETS_ENABLED, otherwise an e-mail link to support.
 
 ## SCHEDULE-WATCH (owner priority, 2026-12-29 — before payments go-live): alert when a scheduled workflow does not run (APPROVED 30 Dec, ships on this "release")
 
