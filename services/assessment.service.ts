@@ -1585,7 +1585,7 @@ export class AssessmentService {
    * that started the test); the session or the read could not be checked → "error" (503, the player retries).
    */
   private static async whyNoAttempt(supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>, readError: unknown): Promise<"auth" | "not_found" | "error"> {
-    const who = await getSessionState(supabase as unknown as Parameters<typeof getSessionState>[0]);
+    const who = await getSessionState(supabase);
     if (who.state === "none") return "auth";
     if (who.state === "error" || readError) return "error";
     return "not_found";
@@ -1699,8 +1699,8 @@ export class AssessmentService {
    * RESIL-MOCK R3: an attempt the sweep failed on goes to the back of the queue (the sweep reads the least recently
    * touched first), so rows that keep failing never starve newer expired attempts. A still-open attempt only.
    */
-  private static async toBackOfSweep(adminSb: ReturnType<typeof createAdminServerSupabaseClient>, attemptId: string, now: Date): Promise<void> {
-    const { error } = await adminSb.from("test_attempts").update({ last_activity_at: now.toISOString() }).eq("id", attemptId).eq("status", "in_progress");
+  private static async toBackOfSweep(attemptId: string, now: Date): Promise<void> {
+    const { error } = await createAdminServerSupabaseClient().from("test_attempts").update({ last_activity_at: now.toISOString() }).eq("id", attemptId).eq("status", "in_progress");
     if (error) reportWriteFailure({ fn: "AssessmentService.finalizeExpiredAttempts", table: "test_attempts", op: "update", code: errorCode(error), ids: { attemptId } });
   }
 
@@ -1747,14 +1747,14 @@ export class AssessmentService {
           const { error } = await adminSb.from("test_attempts").update({ status: "abandoned" }).eq("id", r.id).eq("status", "in_progress");
           if (error) {
             counts.failed++;
-            await AssessmentService.toBackOfSweep(adminSb, r.id, now); // R3
+            await AssessmentService.toBackOfSweep(r.id, now); // R3
           } else counts.abandoned++;
         } else if (outcome === "finalize") {
           const res = await AssessmentService.submitTestAttempt(r.id, r.user_id, { submittedAt: attemptDeadline(r.started_at, duration).toISOString() });
           if (res.success) counts.finalized++;
           else {
             counts.failed++;
-            await AssessmentService.toBackOfSweep(adminSb, r.id, now); // R3
+            await AssessmentService.toBackOfSweep(r.id, now); // R3
           }
         }
       }
@@ -1776,7 +1776,7 @@ export class AssessmentService {
         const supabase = await createServerSupabaseClient();
         // RESIL-MOCK R2: signed out (401 — the player keeps the answers and asks to sign in again) is told apart from a
         // session that could not be checked (503 — retry); neither is "time over"
-        const who = await getSessionState(supabase as unknown as Parameters<typeof getSessionState>[0]);
+        const who = await getSessionState(supabase);
         if (who.state === "user") userId = (who.user as { id?: string }).id;
         else if (who.state === "none") return { success: false, error: "Unauthorized", code: "AUTH_REQUIRED" };
         else return { success: false, error: "We could not check your sign-in. Your answers are kept. Please try again.", code: "SESSION_UNAVAILABLE" };
@@ -1983,7 +1983,7 @@ export class AssessmentService {
           if ((still as any)?.status !== "in_progress") return { success: true, resultId: (winner as any).id };
           repairing = true;
           testResult = winner;
-          const { error: resultUpdErr } = await (adminSb.from("test_results") as any).update({
+          const { error: resultUpdErr } = await adminSb.from("test_results").update({
             total_questions: scoredQuestions,
             attempted_count: attemptedCount,
             correct_count: correctCount,
@@ -2005,9 +2005,7 @@ export class AssessmentService {
       // 3. Insert section_results using adminSb (R3: a repair upserts on UNIQUE (test_result_id, mock_section_id))
       for (const [secId, metrics] of sectionMetrics.entries()) {
         const secAccuracy = metrics.attempted > 0 ? (metrics.correct / metrics.attempted) * 100 : 0;
-        const secTable = adminSb.from("section_results") as any;
-        const secWrite = repairing ? (row: unknown) => secTable.upsert(row, { onConflict: "test_result_id,mock_section_id" }) : (row: unknown) => secTable.insert(row);
-        const { error: secErr } = await secWrite({
+        const secRow = {
           test_result_id: testResult.id,
           mock_section_id: secId,
           total_questions: metrics.total,
@@ -2019,7 +2017,10 @@ export class AssessmentService {
           max_section_score: metrics.maxScore,
           accuracy_percentage: Math.round(secAccuracy * 100) / 100,
           time_spent_seconds: metrics.time,
-        } as any) ?? {};
+        } as any;
+        const { error: secErr } = repairing
+          ? await adminSb.from("section_results").upsert(secRow, { onConflict: "test_result_id,mock_section_id" })
+          : await adminSb.from("section_results").insert(secRow);
         // a duplicate means a concurrent submit already wrote this section (UNIQUE): nothing to report
         if (secErr && (secErr as { code?: string }).code !== "23505") reportWriteFailure({ fn: "AssessmentService.submitTestAttempt", table: "section_results", op: repairing ? "update" : "insert", code: errorCode(secErr), ids: { attemptId } });
       }

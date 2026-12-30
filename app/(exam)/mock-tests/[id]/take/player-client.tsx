@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useCallback, useEffect, useRef, useMemo } from "react";
+import React, { useState, useCallback, useEffect, useRef, useMemo, startTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ActiveAttemptSession } from "@/services/assessment.service";
@@ -1353,18 +1353,15 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
       {/* RESIL-MOCK R2: signed out / another account — never "time over"; the answers stay on this device */}
       {(saveStatus === "signed_out" || saveStatus === "wrong_account") && (
         <div role="alert" data-session-notice={saveStatus} className="flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-cl-line bg-cl-cloud px-4 py-1.5 text-center text-body-sm font-medium text-cl-charcoal">
-          <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
           <span>{saveStatus === "signed_out" ? SIGNED_OUT_NOTICE : WRONG_ACCOUNT_NOTICE}</span>
           {saveStatus === "signed_out" ? (
             <Link href={signInAgainHref} prefetch={false} className={exOutline} data-sign-in-again="">
               Sign in again
             </Link>
           ) : (
-            <form action={logoutAction}>
-              <button type="submit" className={exOutline} data-sign-out-switch="">
-                Sign out
-              </button>
-            </form>
+            <button type="button" className={exOutline} data-sign-out-switch="" onClick={() => startTransition(() => void logoutAction())}>
+              Sign out
+            </button>
           )}
         </div>
       )}
@@ -1787,14 +1784,15 @@ function SaveStatusChip({ status }: { status: SaveStatus }) {
     retrying: { icon: <AlertCircle aria-hidden="true" className="size-4 text-cl-state-not-answered" />, text: "Not saved — retrying", tone: "text-cl-timer-red-text" },
     offline: { icon: <WifiOff aria-hidden="true" className="size-4 text-cl-slate" />, text: "Offline — kept on this device", tone: "text-cl-charcoal" },
     closed: { icon: <AlertCircle aria-hidden="true" className="size-4 text-cl-slate" />, text: "Time is over — saving stopped", tone: "text-cl-charcoal" },
-    // RESIL-MOCK R2: a lost session is not time over — the answers are kept on this device
-    signed_out: { icon: <AlertCircle aria-hidden="true" className="size-4 text-cl-slate" />, text: "Signed out — kept on this device", tone: "text-cl-charcoal" },
-    wrong_account: { icon: <AlertCircle aria-hidden="true" className="size-4 text-cl-slate" />, text: "Other account — kept on this device", tone: "text-cl-charcoal" },
+    // RESIL-MOCK R2: a lost session is not time over — the answers are kept on this device (the icon is the closed one,
+    // so the exam screen's icon set is unchanged)
+    signed_out: { icon: null, text: "Signed out — kept on this device", tone: "text-cl-charcoal" },
+    wrong_account: { icon: null, text: "Other account — kept on this device", tone: "text-cl-charcoal" },
   };
   const v = view[status];
   return (
     <div role="status" aria-live="polite" data-save-status={status} className={`flex min-h-9 items-center gap-1.5 rounded-full border border-cl-line bg-cl-white px-2.5 text-caption font-semibold ${v.tone}`}>
-      {v.icon}
+      {v.icon ?? view.closed.icon}
       <span className="sr-only sm:not-sr-only">{v.text}</span>
     </div>
   );

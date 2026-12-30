@@ -23,7 +23,7 @@ autosave, tab-switch and anti-cheat rules unchanged; the exam look unchanged (re
 - **R4 time limits**: save 15 s, submit 45 s, state 10 s (`lib/assessment/fetch-timeout.ts`).
 - **R5 countdown**: re-synced to the server's time left on load, when visible again and when back online (midpoint of
   the round trip, moves only if > 2 s off, slow samples ignored; monotonic clock only).
-- **R6 exam error screen** (`components/errors/exam-error-content.tsx`): no "Go Home"; "Resume test" reloads (the same
+- **R6 exam error screen** (`components/errors/error-content.tsx` exam mode, used by `app/(exam)/error.tsx`): no "Go Home"; "Resume test" reloads (the same
   attempt resumes with its answers).
 - **R7 (D3)**: the device copies are kept after a submit; the result page compares them with the server and names the
   answers not received ("2 answers were not received by the server before the time limit, so they were not counted:
