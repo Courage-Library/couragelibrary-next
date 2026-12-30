@@ -13,7 +13,7 @@ account-erase late > 8 h, payments-reconcile no run in 2 h, payments-emails no r
 | `account-erase.yml` | `30 21 * * *` | `ACCOUNT_ERASE_ENABLED` | off: every scheduled run "skipped" |
 | `payments-reconcile.yml` | `*/15 * * * *` | `PAYMENTS_RECONCILE_ENABLED` | off: every scheduled run "skipped" |
 | `payments-emails.yml` | `7 * * * *` | `PAYMENTS_EMAILS_ENABLED` | off: every scheduled run "skipped" |
-| `ca-sync.yml` (CA-7.5b, not built) | every 3 h | `CA_SYNC_ENABLED` | does not exist yet |
+| `ca-sync.yml` (CA-8.1, former CA-7.5b) | every 3 h at :23 (`23 */3 * * *`) | `CA_SYNC_ENABLED` | built by CA-8.1; off until the owner turns both switches on |
 | Worker Cron Trigger (Cloudflare, not GitHub) | `30 20 * * *` finalize-attempts | none | logs only |
 
 A switched-off job still creates a scheduled **run**: GitHub fires the schedule, and the job's `if:` skips it. So "did the

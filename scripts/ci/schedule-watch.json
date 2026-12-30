@@ -6,7 +6,7 @@
     { "id": "account-erase", "workflow": "account-erase.yml", "kind": "daily", "cron": "30 21 * * *", "lateHours": 8 },
     { "id": "payments-reconcile", "workflow": "payments-reconcile.yml", "kind": "gap", "cron": "*/15 * * * *", "gapHours": 2, "switch": "PAYMENTS_RECONCILE_ENABLED" },
     { "id": "payments-emails", "workflow": "payments-emails.yml", "kind": "gap", "cron": "7 * * * *", "gapHours": 3, "switch": "PAYMENTS_EMAILS_ENABLED" },
-    { "id": "ca-sync", "workflow": "ca-sync.yml", "kind": "gap", "cron": "0 */3 * * *", "gapHours": 6, "switch": "CA_SYNC_ENABLED", "future": true },
+    { "id": "ca-sync", "workflow": "ca-sync.yml", "kind": "gap", "cron": "23 */3 * * *", "gapHours": 6, "switch": "CA_SYNC_ENABLED", "future": true },
     { "id": "schedule-watch", "workflow": "schedule-watch.yml", "kind": "gap", "cron": "41 * * * *", "gapHours": 12 }
   ]
 }
