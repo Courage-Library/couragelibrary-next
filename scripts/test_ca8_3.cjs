@@ -458,6 +458,14 @@ test('SRC public client only, never the feed; route stylesheet; sitemap unchange
   assert(reads.length === 3 && reads.every((r) => /\.eq\("status", "PUBLISHED"\)/.test(r) && /\.not\("published_version_id", "is", null\)/.test(r)), 'every article read filters PUBLISHED + pointer');
   assert((svc.match(/isRenderableStory\(/g) || []).length >= 3, 'every read re-checks isolation');
   assert(!/catch\s*\{\s*return \{ state: "empty"/.test(svc), 'a failed read is never "empty"');
+  // the CA-5 hub reads (still used by /current-affairs) check the pointed-to version too, not only RLS (fixture E2E 30 Dec)
+  const legacy = read("services/current-affairs.service.ts");
+  assert(/row\.current_affairs_article_versions\?\.status === "PUBLISHED"/.test(legacy) && /if \(!version \|\| version\.status !== "PUBLISHED"\) return;/.test(legacy), "hub reads drop a pointer to a non-published version");
+  const joins = legacy.split("JOIN public.current_affairs_article_versions v ON v.id = a.published_version_id").slice(1);
+  assert(joins.length >= 5 && joins.every((q) => {
+    const w = q.split("ORDER BY")[0]; // getByDate adds its WHERE in a second string, so the window runs to ORDER BY
+    return /AND v\.status = 'PUBLISHED'/.test(w) && (w.match(/AND v\.status = 'PUBLISHED'/g) || []).length >= (w.match(/AND a\.published_version_id IS NOT NULL/g) || []).length;
+  }), "every SQL read of a published version checks v.status");
   const layout = read('app/layout.tsx') + read('app/globals.css') + read('app/(site)/layout.tsx');
   assert(!/ca-student\.css/.test(layout), 'the route stylesheet is not in a root layout');
   for (const f of [DAY_REL, STORY_REL, HUB_REL, "app/(site)/dashboard/layout.tsx"]) assert(/ca-student\.css/.test(read(f)), `${f} imports the route stylesheet`);

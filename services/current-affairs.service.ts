@@ -72,6 +72,7 @@ export class CurrentAffairsService {
             WHERE a.news_date = $1
               AND a.status = 'PUBLISHED'
               AND a.published_version_id IS NOT NULL
+              AND v.status = 'PUBLISHED'
               AND em.exam_id = $2
           `;
           params.push(examId);
@@ -80,6 +81,7 @@ export class CurrentAffairsService {
             WHERE a.news_date = $1
               AND a.status = 'PUBLISHED'
               AND a.published_version_id IS NOT NULL
+              AND v.status = 'PUBLISHED'
           `;
         }
 
@@ -142,6 +144,7 @@ export class CurrentAffairsService {
           daily_quiz_mock_id,
           current_affairs_article_versions!fk_ca_articles_published_version (
             id,
+            status,
             headline,
             summary_md,
             key_takeaways,
@@ -186,7 +189,8 @@ export class CurrentAffairsService {
         }
 
         const version = row.current_affairs_article_versions;
-        if (!version) return;
+        // CA-8.3: the pointed-to version must itself be PUBLISHED (RLS also hides other versions; this does not rely on it)
+        if (!version || version.status !== "PUBLISHED") return;
 
         articles.push({
           id: row.id,
@@ -275,6 +279,7 @@ export class CurrentAffairsService {
           WHERE a.slug = $1
             AND a.status = 'PUBLISHED'
             AND a.published_version_id IS NOT NULL
+            AND v.status = 'PUBLISHED'
           LIMIT 1
         `;
 
@@ -564,6 +569,7 @@ export class CurrentAffairsService {
             AND a.id != $2
             AND a.status = 'PUBLISHED'
             AND a.published_version_id IS NOT NULL
+            AND v.status = 'PUBLISHED'
           ORDER BY a.news_date DESC, a.importance_tier ASC
           LIMIT $3
         `;
@@ -653,6 +659,7 @@ export class CurrentAffairsService {
           JOIN public.current_affairs_article_versions v ON v.id = a.published_version_id
           WHERE a.status = 'PUBLISHED'
             AND a.published_version_id IS NOT NULL
+            AND v.status = 'PUBLISHED'
           ORDER BY a.news_date DESC, a.importance_tier ASC, a.created_at DESC
           LIMIT 12`
         );
@@ -705,6 +712,7 @@ export class CurrentAffairsService {
             importance_tier,
             published_at,
             current_affairs_article_versions!fk_ca_articles_published_version (
+              status,
               headline,
               summary_md,
               key_takeaways,
@@ -722,7 +730,7 @@ export class CurrentAffairsService {
 
         if (recentData) {
           recentArticles = recentData
-            .filter((row: any) => Boolean(row.current_affairs_article_versions))
+            .filter((row: any) => row.current_affairs_article_versions?.status === "PUBLISHED") // CA-8.3: published version only
             .map((row: any) => {
               const version = row.current_affairs_article_versions;
               return {
@@ -827,6 +835,7 @@ export class CurrentAffairsService {
           JOIN public.current_affairs_article_versions v ON v.id = a.published_version_id
           WHERE a.status = 'PUBLISHED'
             AND a.published_version_id IS NOT NULL
+            AND v.status = 'PUBLISHED'
             AND a.news_date >= $1
             AND a.news_date <= $2
         `;
