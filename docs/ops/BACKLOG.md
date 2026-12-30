@@ -2,7 +2,16 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
-## SCHEDULE-WATCH (owner priority, 2026-12-29 — before payments go-live): alert when a scheduled workflow does not run (OPEN)
+## SCHEDULE-WATCH (owner priority, 2026-12-29 — before payments go-live): alert when a scheduled workflow does not run (BUILT 30 Dec, local on ci/schedule-watch; push waits for the owner's named OK of 2 workflow changes + "release")
+
+**30 Dec build:** `docs/ops/SCHEDULE_WATCH.md` (Step 0 + build + decisions D1–D5).
+- The windows live in `scripts/ci/schedule-watch.json`; the watcher is `scripts/ci/schedule-watch.cjs`; the gate is
+  SCHEDULE-WATCH.
+- `schedule-watch.yml` runs hourly and also on every ci-gates completion on main, because GitHub's scheduler is the
+  thing that fails.
+- Measured: reconcile and emails get only ~4 scheduled runs a day here, so their 2 h / 3 h windows are watched only
+  while their switches are on (D1).
+- The original idea of a watcher outside GitHub remains D4, together with CRON-TO-CF.
 
 On 28/29 Dec 2026 GitHub delayed or dropped all four scheduled workflows, with no error anywhere.
 

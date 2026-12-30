@@ -1,0 +1,12 @@
+{
+  "_about": "SCHEDULE-WATCH (owner brief 2026-12-30): the ONE file with every watched schedule and its window. Read by scripts/ci/schedule-watch.cjs, pinned by scripts/ci/test_schedule_watch.cjs (SCHEDULE-WATCH in the offline list). kind daily = the run for the latest slot of `cron` must be created within lateHours of the slot; kind gap = some scheduled run created within the last gapHours. switch = repository variable name: the entry is watched only while that variable is exactly 'true' (passed in by schedule-watch.yml as SW_<NAME>). future = the workflow file may not exist yet (no alert while its switch is off).",
+  "issueTitle": "Scheduled workflow missed its window",
+  "watch": [
+    { "id": "ci-gates-nightly", "workflow": "ci-gates.yml", "kind": "daily", "cron": "0 21 * * *", "lateHours": 8 },
+    { "id": "account-erase", "workflow": "account-erase.yml", "kind": "daily", "cron": "30 21 * * *", "lateHours": 8 },
+    { "id": "payments-reconcile", "workflow": "payments-reconcile.yml", "kind": "gap", "cron": "*/15 * * * *", "gapHours": 2, "switch": "PAYMENTS_RECONCILE_ENABLED" },
+    { "id": "payments-emails", "workflow": "payments-emails.yml", "kind": "gap", "cron": "7 * * * *", "gapHours": 3, "switch": "PAYMENTS_EMAILS_ENABLED" },
+    { "id": "ca-sync", "workflow": "ca-sync.yml", "kind": "gap", "cron": "0 */3 * * *", "gapHours": 6, "switch": "CA_SYNC_ENABLED", "future": true },
+    { "id": "schedule-watch", "workflow": "schedule-watch.yml", "kind": "gap", "cron": "41 * * * *", "gapHours": 12 }
+  ]
+}

@@ -189,6 +189,7 @@ jobs:
           q WORKER-SIZE-TRIM node scripts/test_worker_size_trim.cjs || fail=1
           q KATEX-ONE-COPY node scripts/test_katex_one_copy.cjs || fail=1
           q NIGHTLY-ALERT node scripts/ci/test_nightly_alert.cjs || fail=1
+          q SCHEDULE-WATCH node scripts/ci/test_schedule_watch.cjs || fail=1
           q LIVE-QUEUE-1 node scripts/test_ci_live_queue.cjs || fail=1
           q LEGAL-LINK-1 node scripts/test_legal_link1.cjs || fail=1
           q BRAND-ICONS-1 node scripts/test_brand_icons1.cjs || fail=1

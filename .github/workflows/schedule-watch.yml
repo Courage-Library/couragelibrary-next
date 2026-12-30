@@ -1,0 +1,54 @@
+# SCHEDULE-WATCH (owner brief 2026-12-30; backlog SCHEDULE-WATCH): alert the owner when a scheduled workflow misses its
+# window. The windows live in ONE file, scripts/ci/schedule-watch.json; the logic is scripts/ci/schedule-watch.cjs
+# (offline gate SCHEDULE-WATCH, scripts/ci/test_schedule_watch.cjs).
+#   - alert: ONE open issue "Scheduled workflow missed its window" (assigned to vars.NIGHTLY_ALERT_ASSIGNEE, the same
+#     user as the nightly-red issue); the run FAILS when the issue opens or gets a new problem, so GitHub e-mails it
+#   - triggers: hourly schedule AND every completed ci-gates run on main (push / nightly / dispatch). GitHub's scheduler
+#     is the thing being watched, so the watcher must not depend on it alone: on 28 Dec the schedules were lost while
+#     pushes still ran
+#   - PUBLIC repo: the issue text is config values, ISO times and fixed words only. GITHUB_TOKEN only; no secret;
+#     job permissions actions: read (workflow + run lists) and issues: write (the one issue); nothing else
+#   - cost: one job of well under a minute; it checks out only scripts/ci
+name: schedule-watch
+
+on:
+  schedule:
+    - cron: "41 * * * *"
+  workflow_run:
+    workflows: [ci-gates]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: schedule-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    # a workflow_run only for a ci-gates run of THIS repository (ci-gates has no pull_request trigger anyway); nothing
+    # from the triggering run is checked out or read: the checkout is this repository's default branch
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (node24)
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 (node24)
+        with:
+          node-version: '20.19.4'
+      - name: Check every watched schedule (one line each; issue on a miss)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIGHTLY_ALERT_ASSIGNEE: ${{ vars.NIGHTLY_ALERT_ASSIGNEE }}
+          SW_PAYMENTS_RECONCILE_ENABLED: ${{ vars.PAYMENTS_RECONCILE_ENABLED }}
+          SW_PAYMENTS_EMAILS_ENABLED: ${{ vars.PAYMENTS_EMAILS_ENABLED }}
+          SW_CA_SYNC_ENABLED: ${{ vars.CA_SYNC_ENABLED }}
+        run: node scripts/ci/schedule-watch.cjs
