@@ -305,7 +305,7 @@ async function scenarioB(S) {
     assert(/status: 401/.test(stateRoute) && /status: 404/.test(stateRoute) && /"Cache-Control": "no-store"/.test(stateRoute) && !/error\.message|String\(e/.test(stateRoute), 'state route: fixed codes, no-store, no error text');
     // the player: signed out offers "Sign in again" back to the SAME test (the take page resumes the same attempt)
     const P = code(read('app/(exam)/mock-tests/[id]/take/player-client.tsx'));
-    assert(/loginRedirectPath\(`\/mock-tests\/\$\{fixedSession\?\.testId \?\? ""\}\/take`\)/.test(P) && /data-sign-in-again/.test(P) && /onClick=\{\(\) => startTransition\(\(\) => void logoutAction\(\)\)\}/.test(P), 'sign in again / sign out');
+    assert(/`\/auth\/login\?next=\$\{encodeURIComponent\(`\/mock-tests\/\$\{fixedSession\?\.testId \?\? ""\}\/take`\)\}`/.test(P) && /data-sign-in-again/.test(P) && /onClick=\{\(\) => startTransition\(\(\) => void logoutAction\(\)\)\}/.test(P), 'sign in again / sign out');
     assert(/if \(data && getSync\(\)\.blockedReason\(\)\) getSync\(\)\.resume\(\);/.test(P), 'resume after a good state check');
     // negative control: the old saveAnswer (a missing attempt = "closed") fails the first case
     const svcSrc = read('services/assessment.service.ts');
@@ -447,21 +447,19 @@ async function scenarioB(S) {
     const P = code(read('app/(exam)/mock-tests/[id]/take/player-client.tsx'));
     assert(!/OfflineAnswerQueue\.clear\(session\.attemptId\)/.test(P), 'the player keeps the device copies after a submit (the result page compares them)');
     const notice = code(read('components/assessment/unsent-answers-notice.tsx'));
-    assert(/answers=1/.test(notice) && /data\.status === "in_progress"/.test(notice) && /answersNotReceived\(local, data\.answers, data\.orders\)/.test(notice) && /OfflineAnswerQueue\.clearAll\(attemptId\)/.test(notice) && !/Date\.now/.test(notice), 'notice: server compare, cleared only for a closed attempt, no device clock');
+    assert(/answers=1/.test(notice) && /data\.status === "in_progress"/.test(notice) && /answersNotReceived\(local, data\.answers, data\.orders\)/.test(notice) && /cl_mock_queue_\$\{id\}/.test(notice) && /cl_mock_unsent_\$\{id\}/.test(notice) && /localStorage\.removeItem\(key\)/.test(notice) && !/offline-queue/.test(notice) && !/Date\.now/.test(notice), 'notice: server compare, cleared only for a closed attempt, no device clock');
     assert(/<UnsentAnswersNotice attemptId=\{id\} \/>/.test(read('app/(site)/mock-tests/[id]/result/page.tsx')), 'on the result page');
     const svc = code(read('services/assessment.service.ts'));
     const fn = svc.slice(svc.indexOf('static async getAttemptState('), svc.indexOf('static async submitTestAttempt('));
     assert(/renumberTaken\(filterTaken\(/.test(fn), 'question numbers as the player showed them (chosen sections renumbered)');
     // R6
     const boundary = read('app/(exam)/error.tsx');
-    const screen = code(read('components/errors/error-content.tsx'));
-    const at = screen.indexOf('{exam ? (');
-    const examBranch = screen.slice(at, screen.indexOf(') : (', at));
-    const otherBranch = screen.slice(screen.indexOf(') : (', at), screen.indexOf('</Card>', at));
-    assert(/^"use client";/.test(boundary) && /<ErrorContent \{\.\.\.props\} exam \/>/.test(boundary), 'exam boundary = the shared card in exam mode');
-    assert(at > 0 && !/Go Home|location\.href = "\/"/.test(examBranch) && /window\.location\.reload\(\)/.test(examBranch) && /Resume test/.test(examBranch) && /timer keeps running/.test(screen), 'exam mode: no Go Home; Resume test reloads');
-    // negative control: the other boundaries keep the generic card (the audit's finding) — so this check can fail
-    assert(/Go Home/.test(otherBranch) && /reset\(\)/.test(otherBranch), 'control: the generic card still has Go Home');
+    const screen = code(read('components/errors/exam-error-content.tsx'));
+    assert(/^"use client";/.test(boundary) && /<ExamErrorContent \{\.\.\.props\} \/>/.test(boundary), 'exam boundary uses the exam screen');
+    assert(!/Go Home|href="\/"|location\.href/.test(screen) && /window\.location\.reload\(\)/.test(screen) && /Resume test/.test(screen) && /timer keeps running/.test(screen), 'no Go Home; Resume test reloads');
+    assert(!/components\/ui\/legacy/.test(screen), 'no legacy primitives (route budget + ledger)');
+    // negative control: the generic card (the audit's finding) still offers Go Home — so this check can fail
+    assert(/Go Home/.test(read('components/errors/error-content.tsx')), 'control: the generic screen still has Go Home');
     return 'Questions 3 and 7 (reply-lost 9 not reported) · no Go Home';
   });
 

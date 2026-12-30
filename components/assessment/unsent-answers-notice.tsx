@@ -1,10 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertCircle } from "lucide-react";
-import { OfflineAnswerQueue } from "@/lib/assessment/offline-queue";
-import { STATE_TIMEOUT_MS, fetchWithTimeout } from "@/lib/assessment/fetch-timeout";
-import { answersNotReceived, notReceivedMessage, type ServerAnswer } from "@/lib/assessment/not-received";
+import { answersNotReceived, notReceivedMessage, type LocalAnswer, type ServerAnswer } from "@/lib/assessment/not-received";
 
 /**
  * RESIL-MOCK R7 (owner D3) — on the result page: answers this device still holds that the server did not receive before
@@ -12,37 +9,56 @@ import { answersNotReceived, notReceivedMessage, type ServerAnswer } from "@/lib
  * stored answers decide (GET /api/assessment/attempt-state?answers=1); the device clock is never used. A device copy the
  * server already has (only the reply was lost) is not reported. Once the attempt is closed the device copies are removed,
  * so the notice is shown once. Nothing on this device → nothing is fetched and nothing is shown.
+ * Reads the device copies straight from the same localStorage keys as OfflineAnswerQueue (cl_mock_queue_ / cl_mock_unsent_)
+ * so the result page does not load the queue's send code (ROUTE-JS-BUDGET).
  */
+const KEYS = (id: string) => [`cl_mock_queue_${id}`, `cl_mock_unsent_${id}`];
+
+function deviceCopies(attemptId: string): LocalAnswer[] {
+  const byId = new Map<string, LocalAnswer & { timestamp?: number }>();
+  for (const key of KEYS(attemptId)) {
+    try {
+      const raw = localStorage.getItem(key);
+      for (const a of Object.values((raw ? JSON.parse(raw) : {}) as Record<string, LocalAnswer & { timestamp?: number }>)) {
+        const prev = byId.get(a.mockQuestionId);
+        if (!prev || (a.timestamp ?? 0) >= (prev.timestamp ?? 0)) byId.set(a.mockQuestionId, a);
+      }
+    } catch {
+      // storage unavailable / unreadable: nothing to report from it
+    }
+  }
+  return [...byId.values()];
+}
+
 export function UnsentAnswersNotice({ attemptId }: { attemptId: string }) {
   const [message, setMessage] = useState("");
 
   useEffect(() => {
-    const local = OfflineAnswerQueue.getAllLocal(attemptId);
+    const local = deviceCopies(attemptId);
     if (local.length === 0) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetchWithTimeout(`/api/assessment/attempt-state?attemptId=${encodeURIComponent(attemptId)}&answers=1`, { method: "GET", cache: "no-store" }, STATE_TIMEOUT_MS);
-        if (!res.ok) return; // signed out / not reachable: the device copies stay; the next visit tries again
-        const data = (await res.json().catch(() => null)) as { success?: boolean; status?: string; answers?: Record<string, ServerAnswer>; orders?: Record<string, number> } | null;
+    let live = true;
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 10_000); // R4: the same 10 s limit as the player's state check
+    fetch(`/api/assessment/attempt-state?attemptId=${encodeURIComponent(attemptId)}&answers=1`, { cache: "no-store", signal: ctl.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { success?: boolean; status?: string; answers?: Record<string, ServerAnswer>; orders?: Record<string, number> } | null) => {
+        // signed out / unreachable / still in progress: the device copies stay; the next visit tries again
         if (!data || data.success !== true || data.status === "in_progress" || !data.answers || !data.orders) return;
         const numbers = answersNotReceived(local, data.answers, data.orders);
-        if (!cancelled && numbers.length > 0) setMessage(notReceivedMessage(numbers));
-        OfflineAnswerQueue.clearAll(attemptId);
-      } catch {
-        // offline / timed out: the device copies stay; the next visit tries again
-      }
-    })();
+        if (live && numbers.length > 0) setMessage(notReceivedMessage(numbers));
+        for (const key of KEYS(attemptId)) localStorage.removeItem(key);
+      })
+      .catch(() => undefined)
+      .finally(() => clearTimeout(timer));
     return () => {
-      cancelled = true;
+      live = false;
     };
   }, [attemptId]);
 
   if (!message) return null;
   return (
-    <div role="status" data-unsent-notice="" className="mx-auto mb-4 flex max-w-3xl items-start gap-2 rounded-xl border border-cl-line bg-cl-cloud px-4 py-3 text-body-sm font-medium text-cl-charcoal">
-      <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-      <span>{message}</span>
+    <div role="status" data-unsent-notice="" className="mx-auto mb-4 max-w-3xl rounded-xl border border-cl-line bg-cl-cloud px-4 py-3 text-body-sm font-medium text-cl-charcoal">
+      {message}
     </div>
   );
 }

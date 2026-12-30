@@ -26,7 +26,6 @@ import { AUTO_SUBMIT_WAITS_MS, MANUAL_SUBMIT_WAITS_MS, autoSubmitRetryMs, drainB
 import { createAnswerSync, mergePending, type SaveStatus } from "@/lib/assessment/answer-sync";
 import { SAVE_TIMEOUT_MS, STATE_TIMEOUT_MS, SUBMIT_TIMEOUT_MS, fetchWithTimeout, timeoutSignal } from "@/lib/assessment/fetch-timeout";
 import { answersToResend } from "@/lib/assessment/not-received";
-import { loginRedirectPath } from "@/lib/auth/safe-redirect";
 import { logoutAction } from "@/app/(site)/auth/actions";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/legacy/button";
@@ -1306,7 +1305,8 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
     ? `You left the test window (${securityState.tabSwitchCount} time${securityState.tabSwitchCount > 1 ? "s" : ""}). Stay on this window during the test.`
     : null;
   // RESIL-MOCK R2: sign in again, then back to this test (the same attempt resumes; answers kept on this device are sent)
-  const signInAgainHref = loginRedirectPath(`/mock-tests/${fixedSession?.testId ?? ""}/take`);
+  // (the same shape as loginRedirectPath — a fixed path we build, so no sanitising import in the exam console bundle)
+  const signInAgainHref = `/auth/login?next=${encodeURIComponent(`/mock-tests/${fixedSession?.testId ?? ""}/take`)}`;
   const showSubmitOverlay =
     submissionState === "time_expired" || submissionState === "submitting" || submissionState === "submitted" || (submissionState === "error" && lastSubmitAutoRef.current);
 
