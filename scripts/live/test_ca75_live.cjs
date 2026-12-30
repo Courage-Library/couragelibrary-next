@@ -443,9 +443,10 @@ const { CA_FEED_EXAM_SLUGS } = require(path.join(ROOT, 'services/current-affairs
         }, { undo: true });
         check(`${label} (negative control: the check must FAIL)`, r.ok && r.v === true, r.ok ? 'the check passed' : r.code);
       };
-      await nc('NC-1 without the single-RUNNING index, L-3', 'DROP INDEX public.ca_sync_runs_one_running', L3);
-      await nc('NC-2 with an anon SELECT grant, L-2', 'GRANT SELECT ON public.ca_sync_runs TO anon; CREATE POLICY ca75_nc ON public.ca_sync_runs FOR SELECT TO anon USING (true)', L2);
-      await nc('NC-3 without the item key, L-4', 'DROP INDEX public.ca_sync_items_key', L4);
+      // LIVE-ISOLATION-1 I-5: each DDL line carries its own --pre / --local guard (never runs in the default CI mode)
+      if (PRE || LOCAL) await nc('NC-1 without the single-RUNNING index, L-3', 'DROP INDEX public.ca_sync_runs_one_running', L3);
+      if (PRE || LOCAL) await nc('NC-2 with an anon SELECT grant, L-2', 'GRANT SELECT ON public.ca_sync_runs TO anon; CREATE POLICY ca75_nc ON public.ca_sync_runs FOR SELECT TO anon USING (true)', L2);
+      if (PRE || LOCAL) await nc('NC-3 without the item key, L-4', 'DROP INDEX public.ca_sync_items_key', L4);
     }
   } catch (e) {
     if (!e.stop) check('CA75-LIVE crashed', false, `${e.code || ''} ${String(e.message).slice(0, 200)}`);
