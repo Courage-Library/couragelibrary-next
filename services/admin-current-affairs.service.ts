@@ -720,8 +720,7 @@ export class AdminCurrentAffairsService {
 
     const supabase = createAdminServerSupabaseClient();
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data: moved, error } = await (supabase as any)
+    const { data: moved, error } = await supabase
       .from('current_affairs_article_versions')
       .update({ status: 'IN_REVIEW' })
       .eq('id', versionId)
@@ -812,8 +811,7 @@ export class AdminCurrentAffairsService {
 
     // CA-8.2 (owner rule): Tier 4 sources can never be the only source — at least one Tier 1–3 source on THIS version.
     // A read that fails refuses the approval (never a pass).
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data: srcRows, error: srcErr } = await (supabase as any)
+    const { data: srcRows, error: srcErr } = await supabase
       .from('current_affairs_sources')
       .select('tier')
       .eq('version_id', versionId);
@@ -825,8 +823,7 @@ export class AdminCurrentAffairsService {
     }
 
     const now = new Date().toISOString();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data: moved, error } = await (supabase as any)
+    const { data: moved, error } = await supabase
       .from('current_affairs_article_versions')
       .update({
         status: 'APPROVED',
@@ -1145,8 +1142,7 @@ export class AdminCurrentAffairsService {
     const supabase = createAdminServerSupabaseClient();
 
     if (reject) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data: moved, error } = await (supabase as any)
+      const { data: moved, error } = await supabase
         .from('current_affairs_articles')
         .update({ status: 'ARCHIVED' })
         .eq('id', articleId)

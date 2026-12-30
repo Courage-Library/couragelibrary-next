@@ -113,7 +113,7 @@ export function FeedItemPanel({ article, item }: { article: AdminCurrentAffairsF
   const v = article.activeVersion;
   return (
     <section aria-labelledby="ca-rv-feed-title" className="space-y-3" data-ca-feed-item="">
-      <h3 id="ca-rv-feed-title" className="text-caption font-semibold uppercase tracking-wide text-fg-secondary">
+      <h3 id="ca-rv-feed-title" className="text-body-sm font-semibold text-fg-secondary">
         {item.isMachine ? "Feed item (untrusted, plain text)" : "Draft as saved (plain text)"}
       </h3>
       <p className="text-body font-semibold text-fg" data-ca-feed-headline="">{v.headline}</p>
@@ -490,7 +490,7 @@ export function CaReviewDrawer({
               </section>
             </div>
             <section aria-labelledby="ca-rv-draft-title" className="space-y-3" data-ca-draft="">
-              <h3 id="ca-rv-draft-title" className="text-caption font-semibold uppercase tracking-wide text-fg-secondary">Draft for students (editable)</h3>
+              <h3 id="ca-rv-draft-title" className="text-body-sm font-semibold text-fg-secondary">Draft for students (editable)</h3>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <StudioField label="Event date (required)" htmlFor="ca-rv-date">
                   <input id="ca-rv-date" type="date" value={draft.eventDate} max={istToday(nowMs)} onChange={(e) => set("eventDate", e.target.value)} className={studioControl} aria-describedby="ca-rv-date-note" data-ca-event-date="" />
