@@ -16,7 +16,8 @@
  *          row moved (the article is never set APPROVED with its version still a draft); the review record goes to the
  *          audit row; the studio's approve (no record) is unchanged
  *   C82-07 Edit keeps every mapping: the save payload carries the existing taxonomy / exam / learning / question
- *          mappings; the existing save leaves the article itself out of the duplicate gate (B1)
+ *          mappings; the existing save leaves the article itself out of the duplicate gate (B1: the service passes the
+ *          id AND the strict gate adapter honours it — the real gate 5 on a filtering fake; another article still matches)
  *   C82-08 Reject = the existing archive with a required reason (audit reason column), for a waiting story only
  *   C82-09 the queue read: DRAFT / IN_REVIEW only, newest first, machine = no author, source tiers, similar story; a read
  *          that fails is an error (never a list without its warnings); guarded by current_affairs.edit
@@ -102,6 +103,7 @@ const F = {
   nav: 'lib/admin/nav.ts',
   sheet: 'app/(site)/admin/admin-polish.css',
   types: 'types/current-affairs-review.ts',
+  validation: 'services/current-affairs-validation.service.ts',
 };
 const SRC = Object.fromEntries(Object.entries(F).map(([k, f]) => [k, read(f)]));
 const rules = (src = SRC.rules) => loader({}, { [F.rules]: src })(F.rules);
@@ -328,7 +330,7 @@ async function ruleExistingPath(svcSrc = SRC.service, routes = listRoutes(), app
   return '18 routes (no new one); 0-row approve / submit refused; record audited; studio approve unchanged';
 }
 
-async function ruleMappings(src = SRC.rules, svcSrc = SRC.service) {
+async function ruleMappings(src = SRC.rules, svcSrc = SRC.service, valSrc = SRC.validation) {
   const r = rules(src);
   const detail = {
     slug: 'rbi', newsDate: '2026-12-29', importanceTier: 'HIGH', examRelevanceNotes: { 'ssc-cgl': { focus: 'rates' } },
@@ -347,7 +349,27 @@ async function ruleMappings(src = SRC.rules, svcSrc = SRC.service) {
   const { svc, gateCalls } = loadService(() => ({ data: { status: 'DRAFT', version_number: 1 }, error: null }), { serviceSrc: svcSrc });
   await svc.saveDraft('a-77', 'v-1', p);
   assert(gateCalls.length === 1 && gateCalls[0][2] === 'a-77', `runAllGates called with ${JSON.stringify(gateCalls[0] && gateCalls[0].slice(1))}`);
-  return 'every mapping kept; confirmed date saved; duplicate gate excludes the article itself';
+  // B1 needs the gate adapter too: the REAL gate 5 through the REAL strict adapter, on a client that applies the filters
+  // like the database (one stored article a-77 with the same checksum and headline) — a re-save of a-77 passes, a
+  // different article with the same content is still a duplicate
+  const g5 = await gate5(valSrc, 'a-77');
+  assert(g5.passed, `a re-save of the article matched itself: ${g5.errors.join(' | ')}`);
+  const other = await gate5(valSrc, 'a-99');
+  assert(!other.passed && other.errors.length === 2, `another article with the same content passed gate 5: ${JSON.stringify(other.errors)}`);
+  return 'every mapping kept; confirmed date saved; duplicate gate (service + adapter) excludes the article itself, never another';
+}
+async function gate5(valSrc, exclude) {
+  const stored = { id: 'v-1', article_id: 'a-77', version_number: 1, status: 'DRAFT' };
+  const art = { id: 'a-77', slug: 'rbi', current_affairs_article_versions: [{ headline: 'RBI keeps repo rate' }] };
+  const keep = (q, row) => q.filters.every(([op, c, v]) => (op === 'neq' ? row[c] !== v : true));
+  const { db } = fakeDb((q) => {
+    if (q.table === 'current_affairs_article_versions') return { data: keep(q, stored) ? [stored] : [], error: null };
+    if (q.table === 'current_affairs_articles') return { data: keep(q, art) ? [art] : [], error: null };
+    return { data: [], error: null };
+  });
+  const load = loader({ '@/lib/supabase/server': { createAdminServerSupabaseClient: () => db }, '@/services/mdx-security-scanner': { MdxSecurityScanner: {} } }, { [F.validation]: valSrc });
+  const m = load(F.validation);
+  return m.CurrentAffairsValidationService.validateGate5_AntiDuplicateHash('c', '2026-12-30', 'ECONOMY', 'RBI keeps repo rate', m.createGateDbAdapter(), exclude);
 }
 
 async function ruleReject(svcSrc = SRC.service, drawer = SRC.drawer, route = SRC.archiveRoute) {
@@ -496,6 +518,8 @@ async function ruleCss(sheet = SRC.sheet) {
     await fires(() => ruleMappings(swap(SRC.rules, '    taxonomyMappings: detail.taxonomyMappings.map(', '    taxonomyMappings: [].map(')), 'taxonomy wiped');
     await fires(() => ruleMappings(swap(SRC.rules, '    newsDate: e.eventDate,', '    newsDate: detail.newsDate,')), 'feed date saved');
     await fires(() => ruleMappings(undefined, swap(SRC.service, 'runAllGates(payload, undefined, articleId);', 'runAllGates(payload);')), 'B1 back');
+    await fires(() => ruleMappings(undefined, undefined, swap(SRC.validation, "if (sql.includes('article_id != $2')) q = q.neq('article_id', params?.[1]);", '')), 'adapter ignores the checksum exclude');
+    await fires(() => ruleMappings(undefined, undefined, swap(SRC.validation, "if (sql.includes('a.id != $4')) hq = hq.neq('id', params?.[3]);", '')), 'adapter ignores the headline exclude');
     return note;
   });
   await test('C82-08 Reject = existing archive with a required reason, waiting stories only', async () => {

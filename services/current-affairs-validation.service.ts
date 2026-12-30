@@ -683,14 +683,20 @@ export function createGateDbAdapter(): DbQueryInterface {
         return rows(await supabase.from('learning_documents').select('id, status').eq('id', params?.[0]));
       }
       if (sql.includes('current_affairs_article_versions WHERE checksum_sha256 = $1')) {
-        return rows(await supabase.from('current_affairs_article_versions').select('id, article_id, version_number, status').eq('checksum_sha256', params?.[0]).limit(1));
+        // CA-8.2 (B1, = CA-GATE5-EXCLUDE): honour gate 5's "AND article_id != $2" — a re-save never matches its own article
+        let q = supabase.from('current_affairs_article_versions').select('id, article_id, version_number, status').eq('checksum_sha256', params?.[0]);
+        if (sql.includes('article_id != $2')) q = q.neq('article_id', params?.[1]);
+        return rows(await q.limit(1));
       }
       if (sql.includes('current_affairs_articles a') && sql.includes('news_date = $1')) {
-        const r = await supabase
+        let hq = supabase
           .from('current_affairs_articles')
           .select('id, slug, current_affairs_article_versions(headline)')
           .eq('news_date', params?.[0])
           .eq('category', params?.[1]);
+        // CA-8.2 (B1, = CA-GATE5-EXCLUDE): honour "AND a.id != $4"
+        if (sql.includes('a.id != $4')) hq = hq.neq('id', params?.[3]);
+        const r = await hq;
         const { rows: data } = rows(r);
         const want = String(params?.[2] ?? '').toLowerCase();
         const matched = (data as Array<{ current_affairs_article_versions?: Array<{ headline?: string | null }> | null }>).filter((row) => {
