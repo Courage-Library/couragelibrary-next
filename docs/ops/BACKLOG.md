@@ -155,7 +155,14 @@ either one as a check.
     D-TAX yes (single `current-affairs` node). D-CAT: fixed feed allow-list `CA_FEED_CATEGORY_ALLOWLIST` (14 aliases,
     unknown → REJECTED; R-14). Owner correction 30 Dec: + sports→SPORTS, world→INTERNATIONAL (16 aliases). 30-day survey (1–30 Dec, 528
     items): owner #175 added science-technology→SCIENCE_TECH, art-culture→NATIONAL, agriculture→ECONOMY, politiy→NATIONAL,
-    banking→ECONOMY (21 aliases); `general` (18) stays REJECTED. Waits for: P2b's nightly green → DB window → "go DB" → "release".
+    banking→ECONOMY (21 aliases); `general` (18) stays REJECTED.
+  - DB window 30 Dec (P2b closed, nightly 52656938001 green): backup pre-195-2026-12-30T14-56-43-resilient verified 100%;
+    TLS 3/3; `--pre`, one at a time: CA75-LIVE 14/14, a catalogue diff (every function body / policy / table ACL / trigger
+    unchanged, SECDEF 162), EXAM-INTAKE-E2 18/18 (L-0a lists 195), SECDEF-RATCHET 8/8, RLS 13/13, CA2-INTAKE, E1, LOGO,
+    ONBOARD-FIX-1-B, SEC-HARDEN-167 33/33, RBAC-SWITCH; dry run OK. Owner "go DB" → **195 APPLIED 15:35:17Z** (sha256
+    722dc955…); CA75-LIVE default 11/11 (= the CI pin); types +ca_sync_runs/items; the same 9 gates green after the apply;
+    SECDEF 162. Rebased onto SCHEDULE-WATCH a65ebc78 (its ca-sync cron entry now mirrors `23 */3 * * *`). Switches OFF.
+    Waits for: "release" → push + deploy → one live dispatch.
 
 - **Migration (probably 194):**
   - `ca_sync_runs` + `ca_sync_items` (RLS on, server-only, counts / codes only, kept 90 days);
