@@ -129,7 +129,8 @@ async function waitFor(url, ms) {
     fs.mkdirSync(dir, { recursive: true });
     const results = [];
     for (const t of targets.pages) {
-      for (const [vp, size] of Object.entries(VIEWPORTS)) {
+      // CA-8.2: a target file may name its own sizes (owner: 1920 × 1080, 1366 × 768, phone)
+      for (const [vp, size] of Object.entries(targets.viewports || all.viewports || VIEWPORTS)) {
         const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: 1, reducedMotion: 'reduce', locale: 'en-IN', timezoneId: 'Asia/Kolkata' });
         // nothing leaves the machine: every request that is not the local build or the local fake is aborted (the auth
         // fixture's test captcha would otherwise keep calling Cloudflare and the page never goes network-idle)
@@ -141,7 +142,7 @@ async function waitFor(url, ms) {
         const page = await ctx.newPage();
         const resp = await page.goto(`${base}${t.path}`, { waitUntil: 'networkidle', timeout: 60000 });
         await page.addStyleTag({ content: '*,*::before,*::after{caret-color:transparent!important}' });
-        if (t.steps) await t.steps(page, vp);
+        if (t.steps) await t.steps(page, vp, { dir, name: t.name }); // CA-8.2: dir lets a step save a moment (the approve animation)
         await page.waitForTimeout(400);
         // optional steps before the capture: keys (e.g. the expo's ArrowRight to a scene), one click (open a review card)
         for (const k of t.keys || []) { await page.keyboard.press(k); await page.waitForTimeout(150); }
@@ -157,11 +158,12 @@ async function waitFor(url, ms) {
         // one resize to the page height measured at the real viewport, then a full-page capture from the top: the fixed
         // shell (sidebar, top bar) spans the page instead of one screen, and it is never drawn mid-page (the lesson page
         // scrolls to the last-read block). A min-h-screen column + footer still adds the footer below — the capture takes it.
+        // CA-8.2: viewportOnly = the screen as the reviewer sees it (an open drawer is fixed to the window)
         const h = Math.min(8000, await page.evaluate(() => Math.ceil(document.documentElement.scrollHeight)));
-        if (h > size.height) await page.setViewportSize({ width: size.width, height: h });
+        if (h > size.height && !t.viewportOnly) await page.setViewportSize({ width: size.width, height: h });
         await page.evaluate(() => window.scrollTo(0, 0));
         await page.waitForTimeout(400);
-        await page.screenshot({ path: file, fullPage: true });
+        await page.screenshot({ path: file, fullPage: !t.viewportOnly });
         const boxes = await page.$$eval('[data-student-preview]', (els) => els.map((e) => {
           const r = e.getBoundingClientRect();
           return { x: Math.floor(r.left + window.scrollX), y: Math.floor(r.top + window.scrollY), w: Math.ceil(r.width), h: Math.ceil(r.height) };

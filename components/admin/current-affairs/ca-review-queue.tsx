@@ -92,7 +92,10 @@ export function CaReviewQueue({
   const waiting = useMemo(() => items.filter((i) => !approved.has(i.articleId)), [items, approved]);
   const counts = useMemo(() => {
     const c: Record<Stage, number> = { all: waiting.length, draft: 0, review: 0 };
-    for (const i of waiting) i.status === "IN_REVIEW" ? c.review++ : c.draft++;
+    for (const i of waiting) {
+      if (i.status === "IN_REVIEW") c.review++;
+      else c.draft++;
+    }
     return c;
   }, [waiting]);
   const shown = useMemo(() => waiting.filter((i) => inStage(stage, i.status) && passes(i)), [waiting, stage, passes]);
