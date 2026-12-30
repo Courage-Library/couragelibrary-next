@@ -2,6 +2,21 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## CA-8.2 (owner brief, 2026-12-30 — mockup tab "Admin review"): Current Affairs fast review screen (BUILT, local on feat/ca-8-2; code only, no migration; waits for the owner's screenshot OK, the named OK on 4 gate pins and "release"; UI + existing approve path → no own dispatch unless the owner asks)
+
+- **What it is:** `/admin/current-affairs/review` (key `current_affairs.edit`, the same key as the Studio; Approve needs `current_affairs.publish`). A queue of DRAFT / IN_REVIEW stories, newest first, filters by category, source tier and flags; a drawer with the feed item (plain text, untrusted) on the left and the draft for students (editable) on the right; automatic check chips (schema, links safe, source tier, category mapped, similar story); 3 required checks; Approve & next (A), Reject with reason (R), Edit, J / K. Same pattern and shared parts as Questions › Review.
+- **Approve uses the existing path:** save (PUT, only if changed) → submit (a draft) → approve. Two server rules were added to that path: Tier 4 sources can never be the only source (`TIER4_ONLY`; a failed sources read refuses), and an incomplete review record is refused (`CHECKS_INCOMPLETE`). Reject = the existing archive with a required reason (audit action `REJECT_ARTICLE`). Nothing is published from this screen; publish stays the Studio's compile + publish.
+- **Event date:** empty for machine drafts (never the feed date); must be a real day, not in the future (IST); saved as `news_date`.
+- **Fixed on the way (Step 0 bugs):** B1 `saveDraft` always failed as a duplicate of itself (the save now passes the article id AND the strict gate adapter honours gate 5’s exclude, checksum + headline — this also closes CA-GATE5-EXCLUDE; another article with the same content is still a duplicate); B3 submit / approve said success when no row moved (now `NOT_A_DRAFT` / `NOT_IN_REVIEW`, the article row untouched).
+- **Not done (follow-ups):**
+  - **CA-STUDIO-EDITOR-MAPPINGS (B2):** the Studio's own editor drawer sends `taxonomyMappings: []` — its save is refused by gate 1, and with gate 1 off it would wipe the mappings. Not changed in CA-8.2.
+  - **CA-RAW-FEED-TEXT:** the raw feed text is not stored; the left panel shows the stored machine draft as plain text. Keeping the raw text needs a migration (owner decides).
+  - **CA-MERGE-SIMILAR:** no merge exists in the CA services; the screen shows "Similar story" (headline words, ±3 days) and says to reject a duplicate. A merge needs its own design.
+  - **reviewed_at:** no such column; the review record lives in the audit log metadata.
+  - The 12 category labels are written in both CA-8.2 (`lib/current-affairs/review-rules.ts`) and CA-8.3 — one shared map later.
+- **Gate:** CA-8-2 (`scripts/test_ca8_2.cjs`, 13 checks, each with negative controls).
+- **Gate pins that need the owner’s named OK (not changed):** SEC1C S-01 (admin pages 65 → 66), ADMIN-UX1B AB-02 (the new page is not in the pre-R-A baseline), ADMIN-UX-13 U-09 (nav.ts byte pin e3bbd77920e86759 → 9425aa0455ce6f51), ADMIN-UX-16 U16-05 (staff routes + /admin/current-affairs/review). Exact before/after: the CA-8.2 report. Listing it in ci-gates.yml (+ `offline_added` in the CI pin) is a pin change: waits for the owner's OK; CA-8.3 adds its own line in the same place (trivial merge).
+
 ## RESIL-MOCK (owner brief, 2026-12-31 — RESILIENCE-AUDIT D1): mock answers and attempt integrity, R1–R7 (BUILT, local on feat/resil-mock in C:/cl-resil-mock; push on "release", then ONE live dispatch for R2 — owner D2)
 
 Matrix: `docs/ops/RESILIENCE_AUDIT_MATRIX.md` (R1–R7). App code only, no migration, no DB write. Server authority,
@@ -344,7 +359,7 @@ stays closed (401).
 Like the archived CA-7.4/7.5/7.6 suites, it connects with TLS verification disabled and writes and deletes one live article.
 It is in no gate. Not part of D5, so it was left in `scripts/`. Recommendation: archive it the same way.
 
-## CA-GATE5-EXCLUDE (owner, 2026-12-28 — found in CA-7.5a, not changed): gate 5 ignores excludeArticleId (OPEN)
+## CA-GATE5-EXCLUDE (owner, 2026-12-28 — found in CA-7.5a, not changed): gate 5 ignores excludeArticleId (FIXED in CA-8.2, local on feat/ca-8-2, own commit — the review screen needs it; the strict gate adapter only; ships on "release")
 
 The Supabase adapters (default and the new gate adapter) ignore gate 5's `excludeArticleId`
   (`AND article_id != $2` / `AND a.id != $4`). A re-validation of an existing article (Studio revision / the validate
