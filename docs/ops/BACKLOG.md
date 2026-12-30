@@ -33,6 +33,16 @@ autosave, tab-switch and anti-cheat rules unchanged; the exam look unchanged (re
 - Gate changes for the owner's named OK: PLAYER-RESUME PR-01 (a missing attempt is "not_found", no longer "closed"),
   EXAM-FINALIZE-1 in-memory DB (upsert + the section_results UNIQUE, as in the database), ci-gates.yml offline list +
   `ci-speed1-gate-pin.json` offline_added "RESIL-MOCK" (offline 281 → 282).
+- ROUTE-JS-BUDGET (owner named OK needed — caps only go down): same-folder builds vs origin/main 966f0d07 (gzip, first
+  load): take page 154,151 → 156,421 B (+2,270; cap 154,624), result page 146,596 → 147,482 B (+886; cap 146,944); every
+  other route +2 B (webpack runtime), all under their caps. Trimmed first (take +2,704 → +2,270, result +1,842 → +886:
+  shared error card left as on main, exam error screen in plain markup, no sanitiser import, the result notice reads the
+  device copies directly). Lazy chunks were not used: each adds runtime bytes to every route, and signup has 5 B left.
+  Proposed caps (today's size rounded up to the next 0.5 KiB, as the file's rule): take 154,624 → 156,672; result
+  146,944 → 147,968.
+- Checks (local, 31 Dec): OFFLINE-LOCAL 284/284 (db8eca6c); RESIL-MOCK 7/7; SERVER-CHECKS-LOCAL 9/10 — build (= typecheck)
+  and modes 1–4 pass, ROUTE-JS-BUDGET fails until the caps above are approved; fixture build: RESIL-MOCK-PAGES 9/9,
+  EXAM-UX-1 pages 69/69 (unchanged player layout).
 
 ## RESILIENCE-AUDIT (owner, 2026-12-31 — D10): one entry per risk of `docs/ops/RESILIENCE_AUDIT_MATRIX.md` (OPEN; nothing is built until the owner schedules a lane)
 
