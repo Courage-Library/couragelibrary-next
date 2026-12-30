@@ -357,6 +357,7 @@ a.cas-cal__d--sel:hover {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  margin-bottom: 16px;
 }
 .cas-h1 {
   margin: 0;
@@ -464,7 +465,7 @@ a.cas-cal__d--sel:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 8px;
+  gap: 6px 14px;
   margin: 10px 0 16px;
   font-size: 13px;
   color: var(--color-fg-secondary);
@@ -486,6 +487,7 @@ a.cas-cal__d--sel:hover {
 .cas-kp {
   margin: 0 0 16px;
   padding-left: 20px;
+  list-style: disc;
   font-size: 15px;
   line-height: 1.65;
   color: var(--color-fg);
@@ -553,6 +555,7 @@ a.cas-cal__d--sel:hover {
 .cas-src ul {
   margin: 4px 0 0;
   padding-left: 18px;
+  list-style: disc;
 }
 .cas-src a {
   color: var(--color-link);

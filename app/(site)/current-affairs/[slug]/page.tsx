@@ -91,19 +91,16 @@ export default async function CurrentAffairsArticleReaderPage({ params }: Articl
           <h1 className="cas-story__h">{s.headline}</h1>
           <div className="cas-meta">
             <time dateTime={s.newsDate}>{dayLabel(s.newsDate)}</time>
-            <span aria-hidden="true">·</span>
             <span className="cas-verified" data-ca-verified="">
               ✓ Verified
             </span>
             {s.exams.length > 0 && (
               <>
-                <span aria-hidden="true">·</span>
                 <span data-ca-exams="">For {s.exams.join(', ')}</span>
               </>
             )}
             {corrected && modified && (
               <>
-                <span aria-hidden="true">·</span>
                 <span data-ca-corrected="">
                   Updated <time dateTime={modified}>{dayLabel(istToday(Date.parse(modified)))}</time>
                 </span>
