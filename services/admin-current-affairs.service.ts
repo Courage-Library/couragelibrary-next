@@ -23,7 +23,7 @@ import {
   AdminCurrentAffairsVersionDetail,
   VersionDiffResult,
 } from '@/types/current-affairs';
-import { Json } from '@/types/database';
+import { Json, type TablesInsert, type TablesUpdate } from '@/types/database';
 import {
   allChecksTicked,
   findSimilar,
@@ -34,10 +34,10 @@ import {
 import type { CaReviewQueueItem } from '@/types/current-affairs-review';
 import type { CurrentAffairsSavePayload } from '@/types/current-affairs';
 import {
-  MAPPING_TABLES,
   isEditableVersionStatus,
   planMappingSave,
   storedTaxonomyAsInput,
+  type MappingKind,
   type StoredMappings,
 } from '@/lib/current-affairs/mapping-save';
 
@@ -581,6 +581,44 @@ export class AdminCurrentAffairsService {
   }
 
   /**
+   * CA-PREPUBLISH: the three mapping writes of one list, each on its own literal table (never a table name from a
+   * variable — EXAM-PUBLISH-ADMIN-ONLY W-1). The planner builds exactly these columns; article_id is always filtered.
+   */
+  private static mappingWriter(
+    supabase: ReturnType<typeof createAdminServerSupabaseClient>,
+    articleId: string,
+    kind: MappingKind
+  ) {
+    type R = Record<string, string | number | boolean | undefined>;
+    switch (kind) {
+      case 'taxonomy':
+        return {
+          remove: (keys: string[]) => supabase.from('current_affairs_taxonomy_mappings').delete().eq('article_id', articleId).in('taxonomy_node_id', keys),
+          update: (key: string, patch: R) => supabase.from('current_affairs_taxonomy_mappings').update(patch as TablesUpdate<'current_affairs_taxonomy_mappings'>).eq('article_id', articleId).eq('taxonomy_node_id', key),
+          insert: (rows: R[]) => supabase.from('current_affairs_taxonomy_mappings').insert(rows.map((r) => ({ ...r, article_id: articleId })) as TablesInsert<'current_affairs_taxonomy_mappings'>[]),
+        };
+      case 'exam':
+        return {
+          remove: (keys: string[]) => supabase.from('current_affairs_exam_mappings').delete().eq('article_id', articleId).in('exam_id', keys),
+          update: (key: string, patch: R) => supabase.from('current_affairs_exam_mappings').update(patch as TablesUpdate<'current_affairs_exam_mappings'>).eq('article_id', articleId).eq('exam_id', key),
+          insert: (rows: R[]) => supabase.from('current_affairs_exam_mappings').insert(rows.map((r) => ({ ...r, article_id: articleId })) as TablesInsert<'current_affairs_exam_mappings'>[]),
+        };
+      case 'learning':
+        return {
+          remove: (keys: string[]) => supabase.from('current_affairs_learning_mappings').delete().eq('article_id', articleId).in('learning_document_id', keys),
+          update: (key: string, patch: R) => supabase.from('current_affairs_learning_mappings').update(patch as TablesUpdate<'current_affairs_learning_mappings'>).eq('article_id', articleId).eq('learning_document_id', key),
+          insert: (rows: R[]) => supabase.from('current_affairs_learning_mappings').insert(rows.map((r) => ({ ...r, article_id: articleId })) as TablesInsert<'current_affairs_learning_mappings'>[]),
+        };
+      case 'question':
+        return {
+          remove: (keys: string[]) => supabase.from('current_affairs_question_mappings').delete().eq('article_id', articleId).in('question_id', keys),
+          update: (key: string, patch: R) => supabase.from('current_affairs_question_mappings').update(patch as TablesUpdate<'current_affairs_question_mappings'>).eq('article_id', articleId).eq('question_id', key),
+          insert: (rows: R[]) => supabase.from('current_affairs_question_mappings').insert(rows.map((r) => ({ ...r, article_id: articleId })) as TablesInsert<'current_affairs_question_mappings'>[]),
+        };
+    }
+  }
+
+  /**
    * Updates an existing DRAFT / IN_REVIEW version with manual edits and runs full validation.
    * CA-PREPUBLISH (CA-STUDIO-B2, owner D1–D3): a mapping list that is left out keeps the stored mappings; a list that is
    * present removes only the rows gone from it; nothing is written while the article has a published version and the
@@ -719,24 +757,21 @@ export class AdminCurrentAffairsService {
     // is checked (no silent loss). Not one transaction (no RPC without a migration): a failure stops at that step and
     // says which list, and it can never wipe a list, because no step deletes rows the save still wants.
     for (const plan of mappingPlan.plans) {
-      const { table, key } = MAPPING_TABLES[plan.kind];
+      const w = this.mappingWriter(supabase, articleId, plan.kind);
       const fail = (step: string) => ({
         success: false,
         error: `MAPPINGS_WRITE_FAILED: ${plan.kind} ${step} failed; the save stopped at this step.`,
       });
       if (plan.remove.length > 0) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { error } = await (supabase as any).from(table).delete().eq('article_id', articleId).in(key, plan.remove);
+        const { error } = await w.remove(plan.remove);
         if (error) return fail('remove');
       }
       for (const u of plan.update) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { error } = await (supabase as any).from(table).update(u.patch).eq('article_id', articleId).eq(key, u.key);
+        const { error } = await w.update(u.key, u.patch);
         if (error) return fail('update');
       }
       if (plan.insert.length > 0) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { error } = await (supabase as any).from(table).insert(plan.insert.map((r) => ({ article_id: articleId, ...r })));
+        const { error } = await w.insert(plan.insert);
         if (error) return fail('add');
       }
     }

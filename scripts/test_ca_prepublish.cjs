@@ -428,7 +428,7 @@ Module._load = function (req, parent, isMain) {
 };
 globalThis.fetch = () => { fs.appendFileSync(LOG, 'FETCH\\n'); process.stderr.write('TRAP: blocked fetch\\n'); process.exit(3); };
 `;
-const PROD_DB = 'postgres://postgres.abcdefghijklmnopqrst:pw@aws-0-ap-south-1.pooler.supabase.com:6543/postgres';
+const PROD_DB = 'postgres://aws-0-ap-south-1.pooler.supabase.com:6543/postgres';
 const PROD_API = 'https://abcdefghijklmnopqrst.supabase.co';
 const LOCAL_DB = 'postgres://postgres:postgres@127.0.0.1:54322/postgres';
 const CASES = [
@@ -472,7 +472,7 @@ function ruleS02(srcs, names = SUITES, cases = CASES) {
       runs++;
       const refused = /^REFUSED: /m.test(r.stderr);
       if (r.status !== 1 || !refused || r.trap) bad.push(`${n} (${c.id} ${c.what}): exit ${r.status}, REFUSED ${refused}, attempted [${r.trap.trim().replace(/\n/g, ', ')}]`);
-      if (/abcdefghijklmnopqrst|127\.0\.0\.1:5432|pw@/.test(r.stderr + r.stdout)) bad.push(`${n} (${c.id}): the refusal prints a URL`);
+      if (/abcdefghijklmnopqrst|pooler\.supabase|127\.0\.0\.1:54322|localhost:54321/.test(r.stderr + r.stdout)) bad.push(`${n} (${c.id}): the refusal prints a URL`);
     }
   }
   assert(bad.length === 0, bad.slice(0, 6).join('; '));
@@ -551,6 +551,7 @@ function ruleS04(extra = '') {
     const note = await ruleP08();
     await fires(() => ruleP08({ serviceSrc: swap(SRC.service, "    if (lists.some((r) => r.error || !Array.isArray(r.data))) return { ok: false };", "    if (false) return { ok: false };") }), 'read errors treated as no rows');
     await fires(() => ruleP08({ serviceSrc: swap(SRC.service, "        if (error) return fail('remove');", '') }), 'remove error ignored');
+    await fires(() => ruleP03({ serviceSrc: swap(SRC.service, "supabase.from('current_affairs_exam_mappings').delete().eq('article_id', articleId).in('exam_id', keys)", "supabase.from('current_affairs_exam_mappings').delete().eq('article_id', articleId)") }), 'remove without the key filter (wipes the list)');
     return note;
   });
   await test('P-09 the Studio drawer leaves the four lists out of an edit save; the review save still sends them all', async () => {
