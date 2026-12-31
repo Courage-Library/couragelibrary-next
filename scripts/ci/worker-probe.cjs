@@ -141,7 +141,7 @@ async function run(argv) {
   const { parseJsonc } = require('./worker-split.cjs');
   const cfg = parseJsonc(fs.readFileSync(path.join(dir, 'wrangler.jsonc'), 'utf8'));
   const tmp = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP || os.tmpdir(), 'worker-probe-'));
-  const env = { ...process.env, ...cfg.vars, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', NEXT_PUBLIC_SUPABASE_URL: 'https://ciblackhole.invalid', WRANGLER_SEND_METRICS: 'false' };
+  const env = { ...process.env, ...cfg.vars, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', NEXT_PUBLIC_SUPABASE_URL: 'https://cl0000000000.ciblackhole.invalid', WRANGLER_SEND_METRICS: 'false' };
   const logs = { next: fs.openSync(path.join(tmp, 'next.log'), 'w'), worker: fs.openSync(path.join(tmp, 'worker.log'), 'w') };
   const opts = (log) => ({ cwd: dir, env, stdio: ['ignore', log, log], shell: process.platform === 'win32', detached: process.platform !== 'win32' });
   const nextP = spawn('node', [path.join('node_modules', 'next', 'dist', 'bin', 'next'), 'start', '-p', String(nextPort), '-H', '127.0.0.1'], opts(logs.next));

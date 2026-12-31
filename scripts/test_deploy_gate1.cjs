@@ -124,7 +124,7 @@ function checkScope(wf) {
   const wpb = step(wp, 'Manifests (S1 + A), split, size and ratchet');
   assert(['opennext-route-manifests.cjs --verify', 'worker-split.cjs --verify', 'worker-size-budget.cjs', 'worker-size-ratchet.cjs'].every((c) => new RegExp(`node scripts/ci/${c.replace(/[.]/g, '\\.')} \\|\\| fail=1`).test(wpb)) && /exit \$fail/.test(wpb), 'worker-probe does not block on the S1 + A verify, split verify, WORKER-SIZE and the ratchet');
   assert(/run: cd "\$HOME\/w" && timeout \d+ node scripts\/ci\/worker-probe\.cjs$/m.test(step(wp, 'WORKER-PROBE — signed-out pages')), 'the WORKER-PROBE step does not run the probe in the short-path build');
-  assert(/NEXT_PUBLIC_SUPABASE_URL: https:\/\/ciblackhole\.invalid/.test(wp) && !/secrets\./.test(wp) && !/environment:/.test(wp), 'worker-probe is not on the blackhole / uses secrets or an environment');
+  assert(/NEXT_PUBLIC_SUPABASE_URL: https:\/\/cl0000000000\.ciblackhole\.invalid/.test(wp) && !/secrets\./.test(wp) && !/environment:/.test(wp), 'worker-probe is not on the blackhole / uses secrets or an environment');
   return 'scope job · offline + server-checks + worker-probe report on docs-only pushes';
 }
 
