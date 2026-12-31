@@ -171,3 +171,18 @@ the live job.
    - PASSAGE-GROUPS-P1/P2A/P2B `--live` and IMPORTER-POLISH-B local
 6. `apply-migration.cjs --dry-run` for 196.
 7. **STOP for "go DB".**
+
+## 6. Owner named OK (31 Dec, second message) — applied
+
+- **E-1, E-2, E-3** (with the question-panel call check plus 2 new broken copies), **E-4** (with the dated fixture:
+  tomorrow → servable, today → not), **E-5**, and **E-7** (ci-gates dbtail, CI-SPEED1 pin `passed 11`,
+  live-gate-caps 60 / 180, CI-LEAN-2 order / seconds / cap / group `CA-QUIZ`; dbtail 34.8 of 35 min): commit 57e8a4a5.
+- **C-17** (CI support CI-LIVE-SPLIT-1 `CANON` + CA84-LIVE after CA75-LIVE): named OK through the question dialog,
+  commit deb61e77.
+- **E-6 NOT applied.** Before "go DB" the owner sees, from the rolled-back `--pre` transaction:
+  - (a) the servable body diff 190 → 196 (CA84-LIVE prints it as INFO lines);
+  - (b) the new md5 (INFO line);
+  - (c) the servable count before and after 196 (check L-0b: must be identical).
+- QB-KEY1 live with E-4 reads `questions.stale_after`, so it runs **after** the apply (post-apply gates), not before.
+- The local copy has no question rows. `CA84-LIVE --local` covers L-0 / L-1 and the apply / refuse / rollback round
+  trip. L-2 to L-5 run in `--pre` and in the default mode.
