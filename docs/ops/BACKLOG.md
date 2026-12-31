@@ -45,9 +45,9 @@ autosave, tab-switch and anti-cheat rules unchanged; the exam look unchanged (re
   (144.5 KiB). Owner: these two caps are the CEILING for UI-2 / UI-3 — the exam and result redesign must fit inside
   them; no further raise. (The note field of route-js-budget.json is unchanged: owner "anything else changing in those
   files: STOP"; this entry is the record.)
-- Checks (local, 31 Dec): OFFLINE-LOCAL 284/284 (db8eca6c); RESIL-MOCK 7/7; SERVER-CHECKS-LOCAL 9/10 — build (= typecheck)
-  and modes 1–4 pass, ROUTE-JS-BUDGET fails until the caps above are approved; fixture build: RESIL-MOCK-PAGES 9/9,
-  EXAM-UX-1 pages 69/69 (unchanged player layout).
+- Checks (local, 31 Dec): SERVER-CHECKS-LOCAL 10/10 and OFFLINE-LOCAL 284/284 on 0beefd62 (caps applied); RESIL-MOCK 8/8;
+  fixture build: RESIL-MOCK-PAGES 9/9, EXAM-UX-1 pages 69/69 (unchanged player layout). Owner "release" 31 Dec; the release
+  commit also records D5–D9; offline re-run on it before the push.
 
 ## RESIL-MOCK-SEQ (owner, 2026-12-31): per-question save sequence (DB lane, LATER; needs a migration)
 
@@ -61,7 +61,9 @@ backup / dry-run / apply, a write-rule change (fn_attempt_answer_writable or a t
 
 R1–R7 → RESIL-MOCK (above). R8–R14 → PAYMENTS-GO-LIVE checklist (blockers, built in the go-live lane with CRON-TO-CF).
 Proposed lanes (matrix D1): RESIL-SESSION (R17–R19), COINS-REDEEM-OFF (R15), ACCESS-UNKNOWN (R16), AUTH-NETWORK (R21, R23,
-R24, R30); the rest as single items. Open owner decisions: D5 (R23), D6 (R24), D7 (R25 / R26), D8 (R27), D9 (dead AI code).
+R24, R30); the rest as single items. Owner decisions D5–D9 (31 Dec 2026, given with the RESIL-MOCK "release"; recorded here,
+nothing built in RESIL-MOCK): D5 + D6 → lane AUTH-RESIL (below, after RESIL-ACCESS); D7 → lesson images via our own
+domain, no Supabase custom domain now; D8 + D9 → built in the RESIL-ACCESS lane.
 - [ ] **RESIL-R15** `/api/store/redeem` works while coins are paused, can double-spend and over-claim stock — LIVE exposure depends on balances (lane COINS-REDEEM-OFF; the S fix: 404 while coins are paused).
 - [ ] **RESIL-R16** an access-check error shows "part of Courage Library PRO — See PRO" — LIVE (lane ACCESS-UNKNOWN: "couldn't check" ≠ "not entitled").
 - [ ] **RESIL-R17** a lost admin MFA (aal2) session reads "You do not have permission" (lane RESIL-SESSION).
@@ -70,11 +72,11 @@ R24, R30); the rest as single items. Open owner decisions: D5 (R23), D6 (R24), D
 - [ ] **RESIL-R20** client callers parse JSON before checking the status.
 - [ ] **RESIL-R21** Turnstile blocked → no sign-in / sign-up / reset; Retry is a no-op — LIVE (lane AUTH-NETWORK).
 - [ ] **RESIL-R22** Worker → Supabase data reads have no timeout — LIVE.
-- [ ] **RESIL-R23** password reset / code resend say "sent" during an outage; failed code checks use up tries — LIVE (owner D5; lane AUTH-NETWORK).
-- [ ] **RESIL-R24** one OTP rate limit per IP on hostel / college NAT and mobile CGNAT (owner D6; lane AUTH-NETWORK).
-- [ ] **RESIL-R25** lesson images are 1 h signed links to the Supabase host, cached 30 min, no fallback (owner D7).
-- [ ] **RESIL-R26** admin MFA runs browser → Supabase (owner D7).
-- [ ] **RESIL-R27** no HSTS on production while the security doc says it is set (owner D8).
+- [ ] **RESIL-R23** password reset / code resend say "sent" during an outage; failed code checks use up tries — LIVE (lane AUTH-RESIL). Owner D5: keep the neutral success message; on a temporary send failure show ONE generic "couldn't send right now, try again in a few minutes" for every e-mail (same text whether or not an account exists — no account enumeration); no code-try refund.
+- [ ] **RESIL-R24** one OTP rate limit per IP on hostel / college NAT and mobile CGNAT (lane AUTH-RESIL). Owner D6: limit per hashed e-mail (strict) + per IP (looser).
+- [ ] **RESIL-R25** lesson images are 1 h signed links to the Supabase host, cached 30 min, no fallback. Owner D7: serve lesson images through our own domain (lane not scheduled yet).
+- [ ] **RESIL-R26** admin MFA runs browser → Supabase. Owner D7: no Supabase custom domain now (stays as is; revisit only with the owner).
+- [ ] **RESIL-R27** no HSTS on production while the security doc says it is set. Owner D8: built in RESIL-ACCESS — header in `next.config.ts`, `max-age=31536000`, no `includeSubDomains`, no `preload`.
 - [ ] **RESIL-R28** heavy dynamic routes have no loading UI.
 - [ ] **RESIL-R29** two Auth round trips one after the other per signed-in navigation.
 - [ ] **RESIL-R30** auth submit can be tapped again while pending (lane AUTH-NETWORK).
@@ -85,7 +87,16 @@ R24, R30); the rest as single items. Open owner decisions: D5 (R23), D6 (R24), D
 - [ ] **RESIL-R35** exam logo badge has no onError fallback.
 - [ ] **RESIL-R36** certificate check says "Not Found" during an outage — FLAG (LIVE_TESTS off).
 - [ ] **RESIL-R37** live-test player: failed saves only show "offline", no retry — FLAG (LIVE_TESTS off; fix before enabling).
-- [ ] **RESIL-AI-DEAD** dead AI provider code (gemini-provider + orchestrator) — delete or mark dormant (owner D9).
+- [ ] **RESIL-AI-DEAD** dead AI provider code (gemini-provider + orchestrator, and their phase3e scripts). Owner D9: delete, in RESIL-ACCESS.
+
+## AUTH-RESIL (owner, 2026-12-31 — RESILIENCE-AUDIT D5 + D6): auth e-mail sends and code limits under failure (OPEN; after RESIL-ACCESS)
+
+- **R23 (D5):** keep the neutral "sent" message (anti-enumeration). A temporary send failure shows one generic message for
+  every e-mail: "couldn't send right now, try again in a few minutes" — identical for known and unknown e-mails. No
+  refund of a used code try (no DB function change).
+- **R24 (D6):** code / OTP rate limit keyed per hashed e-mail (strict) AND per IP (looser), so a shared hostel / college
+  NAT or mobile CGNAT address no longer locks out everyone behind it. Auth lane → its gates + one live dispatch.
+
 
 ## CA-8.3 (owner brief, 2026-12-30 — mockup "Current Affairs (review-first)"): student Current Affairs pages + SEO (BUILT + owner changes 30 Dec, local on feat/ca-8-3 in C:/cl-ca-8-3; code only, no migration; push only on "release"; UI + public reads → no dispatch under SPEED-RULES-1 unless the owner says otherwise)
 

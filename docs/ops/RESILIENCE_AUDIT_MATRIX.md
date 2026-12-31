@@ -8,7 +8,11 @@ write, no push, no build. Paths are relative to the repo root; line numbers are 
 accepted; the student is told exactly which and how many (server authoritative, device clock never trusted). D10: this
 file lives in `docs/ops/`; every risk has a backlog entry (`docs/ops/BACKLOG.md` RESILIENCE-AUDIT; R8–R14 in the
 PAYMENTS-GO-LIVE checklist with CRON-TO-CF). D4 is settled by the brief's no-migration rule (app-level R3 repair, no DB
-change). D5–D9 are still open.
+change). D5–D9 (owner, with the RESIL-MOCK "release"): D5 keep the neutral success message, one generic
+"couldn't send right now" on a temporary send failure for every e-mail, no code-try refund; D6 limit per hashed e-mail
+(strict) + per IP (looser) — D5 + D6 = lane AUTH-RESIL; D7 lesson images via our own domain, no Supabase custom domain
+now; D8 HSTS in next.config.ts (max-age=31536000, no includeSubDomains, no preload) and D9 delete the dead AI code, both
+in RESIL-ACCESS.
 
 **Evidence levels.** V = verified by reading the code (the top items were re-read by me, not only by a reviewer).
 R = reproduced by a local run. I = inferred from framework/platform behaviour.
