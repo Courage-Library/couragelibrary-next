@@ -8,8 +8,8 @@
  *       bar is fully on screen, top bar / tabs / bar heights (60·52·68 desktop, 54·44·64 below 1024), only the question
  *       panel scrolls (long passage), the section tabs are ONE row (all four visible at desktop widths), no sideways page
  *       overflow
- *   E-2 legend: 5 states, the counts add up to the section and follow Save & Next / Mark for review & next; filters with
- *       counts narrow the grid
+ *   E-2 legend: 5 states, the counts add up to the section and follow Save & Next / Mark for Review & Next; no filters
+ *       (UI-2, owner D3): the grid shows the whole section
  *   E-3 never auto-advance: choosing an option keeps the same question
  *   E-4 timer (fake clock): normal → amber at 5:00 → red at 1:00, token colours, ONE announcement each; no flashing
  *   E-5 phone sheet: opens, focus stays inside (Tab), Esc closes and returns focus; Submit test opens the existing
@@ -125,7 +125,10 @@ const isLocal = (u) => {
       const hdrBtns = topbar ? [...topbar.querySelectorAll('button, a, [role="timer"]')].filter(vis) : [];
       return {
         hdrOff: hdrBtns.filter((el) => { const b = el.getBoundingClientRect(); return b.left < -0.5 || b.right > window.innerWidth + 0.5; }).map((el) => (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 20)),
-        hdrDesktopOnly: ['[data-header-label="instructions"]', '[data-header-label="fullscreen"]', '[data-submit-test]'].map((s) => vis(topbar && topbar.querySelector(s))),
+        hdrDesktopOnly: ['[data-header-label="instructions"]', '[data-header-label="fullscreen"]'].map((s) => vis(topbar && topbar.querySelector(s))),
+        // UI-2 (owner D2): the desktop Submit test sits at the foot of the palette column, never in the top bar
+        colSubmit: vis(document.querySelector('[data-palette-column] [data-submit-test]')),
+        hdrSubmit: !!(topbar && topbar.querySelector('[data-submit-test]')),
         hdrPalette: vis(topbar && topbar.querySelector('[data-palette-open]')),
         titleW: Math.round(topbar?.querySelector('[data-exam-title]')?.getBoundingClientRect().width || 0),
         pageScroll: document.documentElement.scrollHeight - window.innerHeight,
@@ -146,9 +149,9 @@ const isLocal = (u) => {
     const want = desk ? [60, 52, 68] : [54, 44, 64];
     check(`E-1 ${vp.name}: no page scroll, no sideways overflow`, r.pageScroll <= 0 && r.overflowX <= 0, `page scroll ${r.pageScroll}, overflow ${r.overflowX}`);
     check(
-      `E-1 ${vp.name}: top bar — ${desk ? 'Instructions · Full screen · Submit test, no palette button' : 'palette button, desktop-only buttons hidden'}; nothing off screen; title ≥ 64 px`,
-      r.hdrOff.length === 0 && r.titleW >= 64 && (desk ? r.hdrDesktopOnly.every(Boolean) && !r.hdrPalette : !r.hdrDesktopOnly.some(Boolean) && r.hdrPalette),
-      `off-screen [${r.hdrOff.join(', ')}] · desktop-only ${r.hdrDesktopOnly.map(Number).join('')} · palette ${r.hdrPalette} · title ${r.titleW} px`,
+      `E-1 ${vp.name}: top bar — ${desk ? 'Instructions · Full screen, no palette button; Submit test at the palette foot' : 'Questions button, desktop-only buttons hidden'}; nothing off screen; title ≥ 64 px`,
+      r.hdrOff.length === 0 && r.titleW >= 64 && !r.hdrSubmit && (desk ? r.hdrDesktopOnly.every(Boolean) && !r.hdrPalette && r.colSubmit : !r.hdrDesktopOnly.some(Boolean) && r.hdrPalette && !r.colSubmit),
+      `off-screen [${r.hdrOff.join(', ')}] · desktop-only ${r.hdrDesktopOnly.map(Number).join('')} · palette ${r.hdrPalette} · submit column ${r.colSubmit} / top bar ${r.hdrSubmit} · title ${r.titleW} px`,
     );
     check(`E-1 ${vp.name}: action bar fully on screen`, r.barTop >= 0 && r.barBottom <= r.vh + 0.5, `bar ${Math.round(r.barTop)}–${Math.round(r.barBottom)} of ${r.vh}`);
     check(`E-1 ${vp.name}: heights top ${want[0]} · tabs ${want[1]} · bar ${want[2]}`, r.top === want[0] && r.tabsH === want[1] && r.barH === want[2], `top ${r.top} · tabs ${r.tabsH} · bar ${r.barH}`);
@@ -190,17 +193,12 @@ const isLocal = (u) => {
     await page.locator('[data-cbt="mark-next"]').click();
     await page.waitForTimeout(300);
     const l3 = await legend(page);
-    check('E-2 Mark for review & next: marked +1', l3.marked === l2.marked + 1, `marked ${l2.marked} → ${l3.marked}`);
-    // filters
+    check('E-2 Mark for Review & Next: marked +1', l3.marked === l2.marked + 1, `marked ${l2.marked} → ${l3.marked}`);
+    // UI-2 (owner D3): no filters — the grid shows the whole section
     const pal = page.locator('[data-palette-column]');
-    const fc = await pal.evaluate((el) => Object.fromEntries([...el.querySelectorAll('[data-filter-count]')].map((s) => [s.getAttribute('data-filter-count'), Number(s.textContent)])));
-    await pal.locator('[data-filter="marked"]').click();
-    const nMarked = await pal.locator('[data-palette-grid] button').count();
-    await pal.locator('[data-filter="unanswered"]').click();
-    const nUn = await pal.locator('[data-palette-grid] button').count();
-    await pal.locator('[data-filter="all"]').click();
+    const nFilters = await pal.locator('[data-palette-filters], [data-filter]').count();
     const nAll = await pal.locator('[data-palette-grid] button').count();
-    check('E-2 filters with counts narrow the grid', fc.all === 25 && nAll === 25 && nMarked === fc.marked && nUn === fc.unanswered && fc.marked === l3.marked + l3.marked_answered, `${JSON.stringify(fc)} → grid ${nAll}/${nUn}/${nMarked}`);
+    check('E-2 no filters; the grid shows the whole section', nFilters === 0 && nAll === 25, `filters ${nFilters} · grid ${nAll}`);
     check('E-2 no "Go to question" on screen', (await page.getByText(/go to question/i).count()) === 0);
     // E-6 keyboard: tabs + radio group
     const tab0 = page.locator('[role="tab"][aria-selected="true"]');
@@ -264,7 +262,7 @@ const isLocal = (u) => {
     );
     check('E-7 phone action bar + top bar targets ≥ 48 px', small.length === 0, small.map((b) => `${b.t} ${b.w}×${b.h}`).join('; '));
     const phoneLabels = await page.locator('[data-cbt-phone]').evaluateAll((els) => els.filter((e) => e.getClientRects().length > 0).map((e) => e.getAttribute('aria-label') || e.textContent.trim()));
-    check('E-5 phone bar: Previous · Mark · Clear (labelled icons) + Save & Next', phoneLabels.length === 4 && /Previous/.test(phoneLabels[0]) && /Mark for review/.test(phoneLabels[1]) && /Clear response/.test(phoneLabels[2]) && /Save & Next/.test(phoneLabels[3]), phoneLabels.join(' · '));
+    check('E-5 phone bar: Previous · Mark · Clear (labelled icons) + Save & Next', phoneLabels.length === 4 && /Previous/.test(phoneLabels[0]) && /Mark for Review/.test(phoneLabels[1]) && /Clear Response/.test(phoneLabels[2]) && /Save & Next/.test(phoneLabels[3]), phoneLabels.join(' · '));
     const opener = page.locator('[data-palette-open]');
     await opener.click();
     const sheet = page.locator('[data-palette-sheet]');
@@ -272,7 +270,7 @@ const isLocal = (u) => {
     await page.waitForTimeout(250);
     await shot(page, 'phone-390-palette-sheet');
     const sheetHas = await sheet.evaluate((el) => ({ legend: !!el.querySelector('[data-palette-legend]'), filters: !!el.querySelector('[data-palette-filters]'), grid: el.querySelectorAll('[data-palette-grid] button').length, submit: !!el.querySelector('[data-submit-test-sheet]'), text: el.textContent }));
-    check('E-5 sheet: legend, filters, grid, Submit test, Instructions, Full screen', sheetHas.legend && sheetHas.filters && sheetHas.grid === 25 && sheetHas.submit && /Instructions/.test(sheetHas.text) && /Full screen/.test(sheetHas.text), `grid ${sheetHas.grid}`);
+    check('E-5 sheet: legend, no filters, grid, Submit test, Instructions, Full screen', sheetHas.legend && !sheetHas.filters && sheetHas.grid === 25 && sheetHas.submit && /Instructions/.test(sheetHas.text) && /Full screen/.test(sheetHas.text), `grid ${sheetHas.grid}`);
     const cells = await sheet.locator('[data-palette-grid] button').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
     check('E-7 sheet palette cells ≥ 48 px', cells.every((h) => h >= 48), `min ${Math.min(...cells)}`);
     let inside = true;

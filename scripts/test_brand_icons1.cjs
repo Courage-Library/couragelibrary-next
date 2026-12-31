@@ -267,7 +267,8 @@ function examFingerprint(src) {
   return { hash: crypto.createHash('sha256').update(`${imp}\n${lines.join('\n')}`).digest('hex').slice(0, 16), lucide: names.length, lines: lines.length };
 }
 const EXAM_BASELINE = {
-  'app/(exam)/mock-tests/[id]/take/player-client.tsx': '8c8671f092f292b2', // 17 Lucide · 35 icon lines
+  // UI-2 (owner D1/D2/D10, 31 Dec 2026): title-case labels without icons, Submit at the palette foot, no spinners, the dot save status
+  'app/(exam)/mock-tests/[id]/take/player-client.tsx': 'b9dccedbe8128f59', // 14 Lucide · 19 icon lines
   // BULK-IMPORT-IMAGES (2026-12-16): the zoom icon and the lightbox moved into the shared QuestionImage (pinned here too)
   'components/assessment/question-options.tsx': 'de27b4e086116f91', // 1 Lucide · 1 icon lines
   'components/assessment/question-renderer.tsx': '5178e3bb3cca73fc', // 1 Lucide · 1 icon lines

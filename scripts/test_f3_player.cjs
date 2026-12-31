@@ -284,8 +284,8 @@ const P = code(read(PLAYER));
     // P1-08 CBT controls
     assert(/const newSelected = optionKey;/.test(P) && !/currentAnswer\.selectedOption === optionKey \? null/.test(P), 'no deselect on re-click');
     assert(/const handleSaveAndNext = useCallback\(\(\) => \{\s*if \(isAdaptive\) return;\s*setMark\(false\);/.test(P) && /const handleMarkAndNext = useCallback\(\(\) => \{\s*if \(isAdaptive\) return;\s*setMark\(true\);/.test(P), 'Save & Next clears the mark / Mark & Next sets it');
-    // EXAM-UX-1 spec §1.5: sentence-case CBT labels (same four controls, same handlers)
-    assert(/Save &amp; Next|"Save & Next"/.test(P) && /Mark for review &amp; next/.test(P) && /> Clear response\s*</.test(P) && /data-cbt="previous"/.test(P), 'CBT labels');
+    // UI-2 (owner D1, 31 Dec 2026): the real exam's title-case CBT labels (same four controls, same handlers)
+    assert(/Save &amp; Next|"Save & Next"/.test(P) && />\s*Mark for Review &amp; Next\s*</.test(P) && />\s*Clear Response\s*</.test(P) && /data-cbt="previous"/.test(P), 'CBT labels');
     assert(/onClick=\{handleMarkAndNext\} data-cbt="mark-next"/.test(P) && /onClick=\{executeClearResponse\} className=\{exText\} data-cbt="clear"/.test(P) && /onClick=\{handleSaveAndNext\} className=\{`\$\{exPrimary\} min-w-\[150px\]`\} data-cbt="save-next"/.test(P), 'CBT controls are not wired to the unchanged handlers');
     assert(!/isClearConfirmOpen|Clear Selected Response\?/.test(P) && /onClick=\{executeClearResponse\}/.test(P), 'one-click clear (no confirm modal)');
     assert(!/e\.key === "c" \|\| e\.key === "C"\) \{\s*handleClear/.test(P), 'c no longer clears');
@@ -348,10 +348,9 @@ const P = code(read(PLAYER));
     const tabs = (P.match(/data-section-tabs=""[\s\S]{0,80}className="([^"]*)"/) || [])[1] || '';
     assert(/role="tablist"/.test(P) && /\bflex\b/.test(tabs) && /overflow-x-auto/.test(tabs) && !/flex-wrap/.test(tabs) && /h-11 /.test(tabs) && /lg:h-\[52px\]/.test(tabs), 'section tabs are not one row (52 / 44 px)');
     assert(/role="tab"/.test(P) && /focus-ring flex h-11 shrink-0 items-center gap-2 whitespace-nowrap/.test(P) && /onKeyDown=\{onTabsKey\}/.test(P) && /data-tab-count=""/.test(P), 'tabs: 44 px, no wrap, arrow keys, counts');
-    // B4 palette filters: three segments with counts, no truncation / scroll
+    // B4 palette filters — UI-2 (owner D3, 31 Dec 2026): none, as on the real exam (the grid shows the whole section)
     const PAL = read('components/assessment/question-palette.tsx');
-    const filt = PAL.slice(PAL.indexOf('data-palette-filters'), PAL.indexOf('</div>', PAL.indexOf('data-palette-filters')));
-    assert(/data-palette-filters="" className="grid grid-cols-3/.test(filt) && /data-filter-count=/.test(filt) && !/truncate|whitespace-nowrap|overflow-x-auto/.test(filt), 'palette filter labels can truncate / scroll, or lack counts');
+    assert(!/data-palette-filters|data-filter-count|PALETTE_FILTERS/.test(PAL), 'palette filters are back (owner D3: none)');
     // B5 header: visible labels at ≥ 1024 px; below that both live, labelled, in the palette sheet (EXAM-UX-1 spec §2.4)
     assert(/className=\{`\$\{exText\} max-lg:hidden`\} data-header-label="instructions">\s*<HelpCircle aria-hidden="true" className="size-4" \/> Instructions/.test(P), 'Instructions label');
     assert(/data-header-label="fullscreen">[\s\S]{0,200}\} Full screen\s*</.test(P), 'Full screen label');

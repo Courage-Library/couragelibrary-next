@@ -8,14 +8,15 @@
  *       every gated viewport (1280×720, 1366×768, 1920×1080, 768×1024, 390×844, 360×740). The browser proof is
  *       scripts/live/test_exam_ux1_pages.cjs (local fixture build).
  *   X-2 no "Go to question no." anywhere (the grid covers it)
- *   X-3 ONE legend: all 5 states, each with its count (rendered with the real component); filters with counts
+ *   X-3 ONE legend: all 5 states, each with its count (rendered with the real component); no filters (UI-2, owner D3)
  *   X-4 cl-* tokens only: no colour literal and no legacy palette class in the player, palette, timer and their helpers
  *   X-5 never auto-advance: choosing an option saves it and stays on the question
  *   X-6 the watermark stays (same content, lighter), inside the question area; PASSAGE-GROUPS P2a (owner OK by name): the
  *       passage column, when shown, carries its own watermark with the same content
  *   X-7 timer: normal → amber ≤ 5:00 → red ≤ 1:00, no flashing, ONE announcement at 5 min and ONE at 1 min
  *   X-8 phone action bar: Previous / Mark / Clear as labelled icons (tooltips) + a wide Save & Next; palette sheet holds
- *       legend, filters, grid, Submit test (the existing confirmation), Instructions, Full screen
+ *       legend, grid, Submit test (the existing confirmation), Instructions, Full screen; the desktop Submit test sits at
+ *       the foot of the palette column (UI-2, owner D2); real-exam title case "Mark for Review" / "Clear Response" (D1)
  *   X-9 the test fixture is never a route in a deployed build (build-flag page extension + production 404 + noindex)
  *   X-10 negative controls: each broken variant is caught
  * Run: node scripts/test_exam_ux1.cjs
@@ -175,14 +176,14 @@ function checkLegend(palSrc, libSrc) {
     const m = html.match(new RegExp(`data-legend-count="${st}"[^>]*>(\\d+)<`));
     assert(m && Number(m[1]) === n, `legend count for "${st}" is ${m ? m[1] : 'missing'} (want ${n})`);
   }
-  const fc = Object.fromEntries([...html.matchAll(/data-filter-count="(\w+)"[^>]*>(\d+)</g)].map((m) => [m[1], Number(m[2])]));
-  assert(fc.all === 15 && fc.unanswered === 6 && fc.marked === 6, `filter counts ${JSON.stringify(fc)} (want all 15 · not answered 6 · marked 6)`);
+  // UI-2 (owner D3, 31 Dec 2026): no filters — the real exam palette has none; the grid shows every question of the section
+  assert(!/data-palette-filters|data-filter-count|data-filter=/.test(html), 'palette filters are back (owner D3: none, as on the real exam)');
   const cells = html.match(/<button[^>]*aria-label="Question \d+, [^"]+"[^>]*>/g) || [];
   assert(cells.length === 15 && cells.every((c) => /size-12/.test(c)), `${cells.length} grid cells (want 15, each 48 px)`);
   assert(/aria-label="Question 2, answered"/.test(html) && /aria-label="Question 4, not answered"/.test(html) && /aria-label="Question 15, answered &amp; marked for review"/.test(html), 'cell names are not "Question N, state"');
   assert((html.match(/aria-current="true"/g) || []).length === 1, 'the current question is not marked (aria-current)');
   assert(!/<input/.test(html), 'an input in the palette');
-  return '5 states + counts · 3 filters + counts · 15 × 48 px cells';
+  return '5 states + counts · no filters · 15 × 48 px cells';
 }
 
 // ---------------------------------------------------------------- X-4 tokens only
@@ -263,10 +264,14 @@ function checkPhone(P) {
   const clash = L.match(/className=\{`[^`]*(?<![\w:-])hidden\b[^`]*\$\{ex[A-Z]\w*\}[^`]*`\}|className=\{`[^`]*\$\{ex[A-Z]\w*\}[^`]*(?<![\w:-])hidden\b[^`]*`\}/);
   assert(!clash, `bare "hidden" with a class helper (shows at every width): ${clash && clash[0].slice(0, 90)}`);
   const hdr = L.slice(L.indexOf('data-exam-topbar=""'), L.indexOf('</header>'));
-  assert(['data-header-label="instructions"', 'data-header-label="fullscreen"', 'data-submit-test=""'].every((m) => new RegExp(`className=\\{\`\\$\\{ex[A-Z]\\w*\\} max-lg:hidden\`\\}[^>]*${m}`).test(hdr)), 'desktop-only header controls are not hidden below 1024 px');
+  assert(['data-header-label="instructions"', 'data-header-label="fullscreen"'].every((m) => new RegExp(`className=\\{\`\\$\\{ex[A-Z]\\w*\\} max-lg:hidden\`\\}[^>]*${m}`).test(hdr)), 'desktop-only header controls are not hidden below 1024 px');
+  // UI-2 (owner D2, 31 Dec 2026): the desktop "Submit test" sits at the foot of the palette column, as on the real exam
+  const col = L.slice(L.indexOf('data-palette-column=""'), L.indexOf('</aside>'));
+  assert(/className=\{`\$\{exOutline\} max-lg:hidden`\}[^>]*data-submit-test=""/.test(col) && !/data-submit-test=""/.test(hdr), 'desktop Submit test is not at the foot of the palette column');
   const iBar = L.indexOf('data-action-bar=""');
   const phone = L.slice(L.indexOf('className="flex h-[63px]', iBar), L.indexOf('{/* ====', iBar + 10) > 0 ? L.indexOf('{/* ====', iBar + 10) : undefined);
-  for (const [k, label] of [['previous', 'Previous'], ['mark', 'Mark for review'], ['clear', 'Clear response']]) {
+  // UI-2 (owner D1): the real exam's title case
+  for (const [k, label] of [['previous', 'Previous'], ['mark', 'Mark for Review'], ['clear', 'Clear Response']]) {
     const btn = (phone.match(new RegExp(`<Tooltip content=[^>]*>\\s*<button[^>]*aria-label="${label}[^"]*"[^>]*className=\\{exIcon\\}[^>]*data-cbt-phone="${k}"`)) || [])[0];
     assert(btn, `phone ${label}: not a labelled icon button with a tooltip`);
   }
@@ -301,7 +306,7 @@ function checkFixture(cfg, page, layout) {
   console.log('EXAM-UX-1 attempt screen (static)');
   await test('X-1 one 100dvh column; only the question scrolls; the action bar fits all six viewports', () => checkLayout(SRC.player));
   await test('X-2 no "Go to question no."', () => checkNoGoto(SRC.player, SRC.pal));
-  await test('X-3 one legend: 5 states with counts; filters with counts; 48 px named cells', () => checkLegend());
+  await test('X-3 one legend: 5 states with counts; no filters; 48 px named cells', () => checkLegend());
   await test('X-4 cl-* tokens only (no colour literal / legacy class) in the player, palette and timer', () =>
     checkTokens({ player: SRC.player, palette: SRC.pal, 'palette-lib': SRC.pallib, timer: SRC.timer, 'timer-lib': SRC.timerlib }));
   await test('X-5 never auto-advance', () => checkNoAutoAdvance(SRC.player));
@@ -328,8 +333,8 @@ function checkFixture(cfg, page, layout) {
       ['legend missing a state', () => checkLegend(undefined, mut(SRC.pallib, '  { status: "marked", label: "Marked for review" },\n', ''))],
       ['legend missing a count', () => checkLegend(mut(SRC.pal, '{counts[s.status]}', ''))],
       ['legend with a wrong count', () => checkLegend(mut(SRC.pal, '{counts[s.status]}', '{counts[s.status] + (s.status === "marked" ? 1 : 0)}'))],
-      ['a second legend', () => checkLegend(mut(SRC.pal, '{/* Filters with counts (segmented) */}', '<ul data-palette-legend="" />'))],
-      ['filters without counts', () => checkLegend(mut(SRC.pal, '<span className="tabular-nums" data-filter-count={f.key}>{fCounts[f.key]}</span>', ''))],
+      ['a second legend', () => checkLegend(mut(SRC.pal, '<div className="grid grid-cols-5 gap-2 p-1" data-palette-grid="">', '<ul data-palette-legend="" /><div className="grid grid-cols-5 gap-2 p-1" data-palette-grid="">'))],
+      ['palette filters back (owner D3)', () => checkLegend(mut(SRC.pal, '<div className="grid grid-cols-5 gap-2 p-1" data-palette-grid="">', '<div data-palette-filters=""><span data-filter-count="all">15</span></div><div className="grid grid-cols-5 gap-2 p-1" data-palette-grid="">'))],
       ['palette cells under 48 px', () => checkLegend(mut(SRC.pal, 'focus-ring relative flex size-12', 'focus-ring relative flex size-9'))],
       ['colour literal in the player', () => checkTokens({ player: mut(P, 'data-question-scroll=""', 'data-question-scroll="" style={{ color: "#c8341f" }}') })],
       ['rgb() colour in the palette', () => checkTokens({ palette: mut(SRC.pal, 'data-palette-grid=""', 'data-palette-grid="" style={{ background: "rgb(1, 2, 3)" }}') })],
@@ -353,6 +358,8 @@ function checkFixture(cfg, page, layout) {
       ['timer announces every second', () => checkTimer(mut(SRC.timer, '}, [tone]);', '}, [seconds, tone]);'), SRC.timerlib)],
       ['phone Previous without a label', () => checkPhone(mut(P, 'aria-label="Previous" className={exIcon} data-cbt-phone="previous"', 'className={exIcon} data-cbt-phone="previous"'))],
       ['sheet without Submit test', () => checkPhone(P.replace(/<button[\s\S]*?data-submit-test-sheet=""[\s\S]*?<\/button>/, ''))],
+      ['desktop Submit test missing from the palette column (owner D2)', () => checkPhone(P.replace(/<div className="cx-palsubmit">[\s\S]*?<\/div>/, ''))],
+      ['phone Mark in sentence case again (owner D1)', () => checkPhone(P.replace(/aria-label="Mark for Review/g, 'aria-label="Mark for review'))],
       ['desktop-only header button shown on phones (bare hidden + helper)', () => checkPhone(mut(P, 'className={`${exOutline} max-lg:hidden`} data-submit-test=""', 'className={`hidden lg:inline-flex ${exOutline}`} data-submit-test=""'))],
       ['Instructions always in the phone header', () => checkPhone(mut(P, 'className={`${exText} max-lg:hidden`} data-header-label="instructions"', 'className={exText} data-header-label="instructions"'))],
       ['fixture in every build', () => checkFixture(mut(SRC.config, '...(process.env.EXAM_UX_FIXTURE === "1" ? ["fixture.tsx"] : [])', '"fixture.tsx"'), SRC.fxPage, SRC.fxLayout)],
