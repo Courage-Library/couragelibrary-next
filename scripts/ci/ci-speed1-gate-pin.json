@@ -206,7 +206,8 @@
   "SCHEDULE-WATCH",
   "CA-8-3",
   "RESIL-MOCK",
-  "CA-8-2"
+  "CA-8-2",
+  "RESIL-ACCESS"
  ],
  "offline_before": [
   "CI-SUPPORT",
@@ -316,7 +317,6 @@
   "AGE-18",
   "SILENT-FAIL-1",
   "COINS-FREEZE",
-  "RESIL-ACCESS",
   "F9B-PAYMENTS",
   "PAY1-B1",
   "PAY1-B2A",
