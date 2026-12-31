@@ -187,10 +187,10 @@ function check(over = {}) {
     'course pages: no fake counts, reference lines, year labels or quotes');
   t('U-1d', !/createAdminServerSupabaseClient\(\)\.rpc|admin\.rpc/.test(f.actions) && /supabase\.rpc\("fn_lesson_complete"/.test(f.actions) && /supabase\.rpc\("fn_lesson_quick_check_answer"/.test(f.actions)
     && !/p_user|userId|user_id/.test(f.actions) && /isLessonCoinsEarnEnabled\(\)/.test(f.actions), 'actions: session client RPCs, no user id from the caller, coins shown only behind the flag');
-  t('U-1e', /lessonCoins: isLessonCoinsEarnEnabled\(\)/.test(f.shell) && !/from\("coin_wallets"\)/.test(f.shell) && /lessonCoins=\{Boolean\(account\.lessonCoins\)\}/.test(f.shell) && /<CoinBalance enabled=\{lessonCoins\} \/>/.test(f.studentShell) && /fetch\("\/api\/coins\/balance"/.test(f.header)
+  t('U-1e', /lessonCoins: isLessonCoinsEarnEnabled\(\)/.test(f.shell) && !/from\("coin_wallets"\)/.test(f.shell) && !/CoinBalance|lessonCoins/.test(f.studentShell) /* UI-0 FOUNDATION (owner 31 Dec 2026): no coin balance in the student shell */ && /fetch\("\/api\/coins\/balance"/.test(f.header)
     && /if \(!enabled \|\| n === null\) return null;/.test(f.header) && /if \(!isLessonCoinsEarnEnabled\(\)\) return NextResponse\.json\(\{ error: "Not found" \}, \{ status: 404/.test(f.balance)
     && !/createAdmin|service_role/.test(f.balance) &&/isLessonCoinsEarnEnabled\(\) \? <LessonCoinsWallet \/> : <CoinsPaused \/>/.test(f.wallet) && /result\.coins !== null && result\.coins > 0/.test(f.complete),
-    'coin UI (header balance, wallet, toast) only behind COINS_LESSON_EARN');
+    'coin UI (wallet, toast; no balance in the shell since UI-0) only behind COINS_LESSON_EARN');
   t('U-1f', !/from\("user_lesson_progress"\)(?:(?!from\()[^;])*\.eq\("language"/.test(f.service + f.master), 'progress read without a language filter (one record per lesson)');
   // found by the UI gate on a dropped connection: a session that could not be read must not answer as a visitor
   // (unrecorded → the completion stays blocked); a failed course read is an error, never a cached / shown "not found"

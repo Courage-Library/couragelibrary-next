@@ -99,7 +99,6 @@ export async function AppShell({ children }: { children: ReactNode }) {
           flags={{ practice: flags.PRACTICE, payments: isPaymentsEnabled() }}
           paywall={paywallOnForNav()}
           pathname={pathname}
-          lessonCoins={Boolean(account.lessonCoins)}
           profile={user ? loadShellProfile(user.id) : Promise.resolve(null)}
           footer={footer}
         >

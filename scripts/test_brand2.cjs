@@ -218,7 +218,7 @@ async function offline() {
 
   const GLASS = /\bglass-(?:light|dark)\b|\bGlass(?:Card|Chip|Nav)\b|@\/components\/ui\/glass"|\bbackdrop-filter\b/;
   await test('C-03 no glass in the exam engine, question review or admin; their roots are [data-no-glass] zones', () => {
-    const ZONES = ['app/(site)/mock-tests', 'app/(site)/live-tests', 'app/(site)/admin', 'app/(site)/mistakes/drill', 'app/(site)/battles', 'components/assessment', 'components/live-test', 'components/admin', 'components/mistakes'];
+    const ZONES = ['app/(site)/mock-tests', 'app/(site)/live-tests', 'app/(site)/admin', 'app/(focus)/mistakes/drill', 'app/(site)/battles', 'components/assessment', 'components/live-test', 'components/admin', 'components/mistakes'];
     const files = ZONES.flatMap((d) => walk(path.join(ROOT, d)));
     assert(files.length >= 100, `zone files ${files.length}`); // GATE-HYGIENE-1
     const bad = files.filter((f) => GLASS.test(fs.readFileSync(f, 'utf8'))).map(rel);
@@ -233,7 +233,7 @@ async function offline() {
       if (wrapped < n) bad.push(`${f}: ${wrapped}/${n} player / review returns inside <NoGlassZone>`);
     }
     if (!/data-no-glass=""/.test(read('app/(site)/admin/layout.tsx'))) bad.push('app/(site)/admin/layout.tsx root is not data-no-glass');
-    if (!/data-no-glass=""/.test(read('app/(site)/mistakes/drill/page.tsx'))) bad.push('app/(site)/mistakes/drill/page.tsx root is not data-no-glass');
+    if (!/data-no-glass=""/.test(read('app/(focus)/mistakes/drill/page.tsx'))) bad.push('app/(focus)/mistakes/drill/page.tsx root is not data-no-glass');
     if (!/\[data-no-glass\],\s*\[data-no-glass\] \* \{[^}]*backdrop-filter: none !important/.test(css)) bad.push('globals.css: [data-no-glass] rule missing');
     // HOME-1 design decision (owner, 2026-11-01; supersedes the #72 floating pill): ONE solid header for everyone
     // NAV-1 (re-pointed): THE visitor header (spec: 92 % white + blur, solid in lite mode / reduced transparency) and THE

@@ -19,7 +19,8 @@
  *   L2-09 page + list render: modes wired (Choose exam / being written / No lessons for <exam> yet / Search all exams);
  *         status badges; coming-soon rows with Practice N and never a lesson link; no Pro / lock markup
  *   L2-10 lesson end: "Practice N on this topic" (primary) + "Next lesson: <name>" link (UX-FIX-1: one spelling)
- *   L2-11 nav: Learn right after Home (sidebar + phone bar), More = Current Affairs + Mistake Vault, Learn active on
+ *   L2-11 nav (UI-0 FOUNDATION, owner 31 Dec 2026): Today · Practice · Mocks · Learn (sidebar + phone bar), no More —
+ *         Current Affairs + Mistake Vault in the avatar sheet on phones; Learn active on
  *         /learn, its lessons and /hi/learn
  *   L2-12 Home keeps a one-tap mocks entry for every student (owner 21 Dec 2026, after the centre "Today's mock" bar
  *         button went): the dashboard renders the quick-action cards with no condition, their first card links
@@ -394,13 +395,13 @@ function checkNav(nav = SRC.nav) {
   delete STUBS['@/lib/nav/visitor-nav'];
   const L = loadTs('content/nav/labels.ts');
   const items = N.studentItems(L.NAV_EN, { practice: true, payments: false, paywall: false }).map((i) => i.key).join(',');
-  assert(items === 'home,learn,practice,mocks,currentAffairs,mistakeVault', `sidebar: ${items}`);
+  assert(items === 'home,practice,mocks,learn,currentAffairs,mistakeVault', `sidebar: ${items}`);
   const bar = N.bottomItems(L.NAV_EN, { practice: true, payments: false, paywall: false });
-  assert(bar.tabs.map((i) => i.key).join(',') === 'home,learn,practice,mocks' && bar.more.map((i) => i.key).join(',') === 'currentAffairs,mistakeVault', `bar: ${bar.tabs.map((i) => i.key)} | more ${bar.more.map((i) => i.key)}`);
+  assert(bar.tabs.map((i) => i.key).join(',') === 'home,practice,mocks,learn' && (bar.sheet || []).map((i) => i.key).join(',') === 'currentAffairs,mistakeVault', `bar: ${bar.tabs.map((i) => i.key)} | sheet ${(bar.sheet || []).map((i) => i.key)}`);
   for (const p of ['/learn', '/learn/quantitative-aptitude/percentage', '/hi/learn/quantitative-aptitude/percentage']) assert(N.activeStudentKey(p) === 'learn', `Learn active on ${p}`);
   assert(N.activeStudentKey('/learning') !== 'learn' && N.activeStudentKey('/hi') !== 'learn', 'no prefix bleed');
-  assert(/<details className="cl-ss__more" data-more-menu="">/.test(SRC.shell) && /bar\.more\.map/.test(SRC.shell), 'the shell renders More as a sheet');
-  return 'Home · Learn · Practice · Mocks · More';
+  assert(/bar\.sheet\.map/.test(SRC.shell) && !/data-more-menu/.test(SRC.shell), 'the shell renders Current Affairs + Mistake Vault in the avatar sheet (no More)');
+  return 'Today · Practice · Mocks · Learn; sheet CA + Vault';
 }
 
 function checkHomeMock(dash = SRC.dash, cards = SRC.cards, nav = SRC.nav) {
@@ -430,7 +431,7 @@ function checkHomeMock(dash = SRC.dash, cards = SRC.cards, nav = SRC.nav) {
   await test('L2-08 loader modes against recording mocks', () => checkLoader());
   await test('L2-09 page + list render', () => checkRender());
   await test('L2-10 lesson end: Practice N on this topic + next lesson', () => checkLessonEnd());
-  await test('L2-11 nav: Learn after Home, phone bar with More', () => checkNav());
+  await test('L2-11 nav: Today · Practice · Mocks · Learn, no More', () => checkNav());
   await test('L2-12 Home keeps a one-tap mocks entry for every student', () => checkHomeMock());
   await test('L2-13 negative controls: each broken variant is caught', async () => {
     const controls = [
@@ -453,7 +454,8 @@ function checkHomeMock(dash = SRC.dash, cards = SRC.cards, nav = SRC.nav) {
       ['Choose exam card always shown', () => checkRender(SRC.client, mut(SRC.page, 'view.mode === "ALL" && view.chooseExamHref &&', 'view.chooseExamHref !== undefined &&'))],
       ['lesson end back to "Practice N questions"', () => checkLessonEnd(mut(SRC.lesson, '{lessonEndPracticeLabel(practice.count)}', '{practice.label}'))],
       ['lesson end without the next lesson name', () => checkLessonEnd(mut(SRC.lesson, 'Next lesson: {nb.next.name} →', 'Next lesson'))],
-      ['Learn last in the sidebar', () => checkNav(mut(mut(SRC.nav, '  if (learnReady) items.push({ key: "learn", href: "/learn", label: t.learn, icon: "learn" });\n  if (f.practice) items', '  if (f.practice) items'), '  return items;', '  if (learnReady) items.push({ key: "learn", href: "/learn", label: t.learn, icon: "learn" });\n  return items;'))],
+      ['Learn back right after Today in the sidebar', () => checkNav(mut(mut(SRC.nav, '  if (learnReady) items.push({ key: "learn", href: "/learn", label: t.learn, icon: "learn" });\n', ''), '  if (f.practice) items.push(', '  if (learnReady) items.push({ key: "learn", href: "/learn", label: t.learn, icon: "learn" });\n  if (f.practice) items.push('))],
+      ['a More sheet back in the shell', () => { SRC.shell = SRC.shell.replace('{bar.sheet.map(', '{bar.more.map('); try { return checkNav(); } finally { SRC.shell = SRC.shell.replace('{bar.more.map(', '{bar.sheet.map('); } }],
       ['the Home mock card behind a flag', () => checkHomeMock(mut(SRC.dash, '        <QuickActionCards ', '        {isProEnabled() && <QuickActionCards '))],
       ['the Home mock card dropped', () => checkHomeMock(SRC.dash, mut(SRC.cards, '<Link href="/mock-tests" className="group">', '<Link href="/practice" className="group">'))],
       ['Mocks tab only with practice on', () => checkHomeMock(SRC.dash, SRC.cards, mut(SRC.nav, '  tabs.push({ key: "mocks"', '  if (f.practice) tabs.push({ key: "mocks"'))],

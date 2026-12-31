@@ -501,7 +501,7 @@ function ruleRendered(src) {
     const otherCss = all.filter((f) => f.endsWith('.css') && /@import[^;]*admin-polish/.test(read(f)));
     assert(otherCss.length === 0, `imported from a stylesheet: ${otherCss}`);
     const note = ruleSheet(SRC.sheet, importers);
-    await fires(() => ruleSheet(SRC.sheet, [...importers, 'app/(site)/practice/session/page.tsx']), 'a student page loads the sheet');
+    await fires(() => ruleSheet(SRC.sheet, [...importers, 'app/(focus)/practice/session/page.tsx']), 'a student page loads the sheet');
     await fires(() => ruleSheet(swap(SRC.sheet, '[data-admin-shell] input[type="checkbox"]:not([data-student-preview] *):disabled {', 'input[type="checkbox"]:disabled {'), importers), 'a rule outside the admin shell');
     await fires(() => ruleSheet(swap(SRC.sheet, '[data-admin-shell] .cl-row-leave:not([data-student-preview] *) {', '[data-admin-shell] .cl-row-leave {'), importers), 'a rule that reaches into a student preview');
     await fires(() => ruleSheet(swap(SRC.sheet, 'background-color: var(--color-success-700);', 'background-color: #0e7a52;'), importers), 'a colour literal');

@@ -52,7 +52,13 @@ if (OUT.startsWith(PROJECT + path.sep)) {
   process.exit(2);
 }
 
-const VIEWPORTS = { phone: { width: 390, height: 844 }, desktop: { width: 1440, height: 900 } };
+// UI-0: --phone <width> (e.g. 360) changes the phone width only; the default stays 390 × 844
+const PHONE_W = Number(arg('phone', 390));
+if (!(PHONE_W >= 320 && PHONE_W <= 430)) {
+  console.log('refused: --phone must be a phone width between 320 and 430');
+  process.exit(2);
+}
+const VIEWPORTS = { phone: { width: PHONE_W, height: PHONE_W === 390 ? 844 : 800 }, desktop: { width: 1440, height: 900 } };
 
 function run(cmd, args, env, { quiet = true, timeoutMs = 20 * 60 * 1000 } = {}) {
   return new Promise((resolve, reject) => {

@@ -11,6 +11,10 @@ import type { BrandIconName } from "@/lib/icons/brand-icon-data";
  * LEARN-CANONICAL L2 (owner, Learn tab mockup approved 21 Dec 2026): "Learn" right after Home in the sidebar; the phone
  * bottom bar is Home · Learn · Practice · Mocks · More, with Current Affairs and Mistake Vault under More (it replaces
  * the centre "Today's mock" button; the Mocks list still shows today's daily mock first).
+ * UI-0 FOUNDATION (owner, "calm study desk", 31 Dec 2026): the phone bottom bar is exactly Today · Practice · Mocks ·
+ * Learn (no "More"); Current Affairs and Mistake Vault sit in the avatar sheet on phones; the sidebar (>= 1024 px) is
+ * Today · Practice · Mocks · Learn · Current Affairs · Mistake Vault. /plan lights Today; /mistakes and /memory-lock light
+ * Mistake Vault in the sidebar and Today on the phone bar; Current Affairs lights no phone tab. No coin balance in the shell.
  */
 
 export type StudentKey = "home" | "practice" | "mocks" | "currentAffairs" | "results" | "mistakeVault" | "learn";
@@ -37,28 +41,36 @@ export const RESULTS_ROUTE: string | null = null;
 export const STUDENT_HOME = "/dashboard";
 
 export function studentItems(t: NavLabels, f: StudentFlags, learnReady: boolean = LEARN_INDEX_READY): StudentItem[] {
-  const items: StudentItem[] = [{ key: "home", href: STUDENT_HOME, label: t.home, icon: "home" }];
-  if (learnReady) items.push({ key: "learn", href: "/learn", label: t.learn, icon: "learn" });
+  const items: StudentItem[] = [{ key: "home", href: STUDENT_HOME, label: t.today, icon: "home" }];
   if (f.practice) items.push({ key: "practice", href: "/practice", label: t.practice, icon: "practice" });
   items.push({ key: "mocks", href: "/mock-tests", label: t.mocks, icon: "mocks" });
+  if (learnReady) items.push({ key: "learn", href: "/learn", label: t.learn, icon: "learn" });
   items.push({ key: "currentAffairs", href: "/current-affairs", label: t.currentAffairs, icon: "current-affairs" });
   if (RESULTS_ROUTE) items.push({ key: "results", href: RESULTS_ROUTE, label: t.results, icon: "results" });
   items.push({ key: "mistakeVault", href: "/mistakes", label: t.mistakeVault, icon: "mistake-vault", pro: f.paywall });
   return items;
 }
 
-/** The phone bottom bar: Home · Practice · [centre] · Mocks · CA. */
-/** The phone bottom bar: the tabs, then "More" (a sheet) with the rest of the student items. */
-export function bottomItems(t: NavLabels, f: StudentFlags, learnReady: boolean = LEARN_INDEX_READY): { tabs: StudentItem[]; more: StudentItem[] } {
-  const tabs: StudentItem[] = [{ key: "home", href: STUDENT_HOME, label: t.home, icon: "home" }];
-  if (learnReady) tabs.push({ key: "learn", href: "/learn", label: t.learn, icon: "learn" });
+/**
+ * UI-0: the phone bottom bar = exactly Today · Practice · Mocks · Learn (Practice only while practice is on), and the
+ * phone-only part of the avatar sheet = Current Affairs · Mistake Vault. `lights` = the active keys that light a tab
+ * (Mistake Vault / Memory Lock are reached from Today on phones, so they light Today; Current Affairs lights none).
+ */
+export function bottomItems(t: NavLabels, f: StudentFlags, learnReady: boolean = LEARN_INDEX_READY): { tabs: StudentItem[]; sheet: StudentItem[] } {
+  const tabs: StudentItem[] = [{ key: "home", href: STUDENT_HOME, label: t.today, icon: "home" }];
   if (f.practice) tabs.push({ key: "practice", href: "/practice", label: t.practice, icon: "practice" });
   tabs.push({ key: "mocks", href: "/mock-tests", label: t.mocks, icon: "mocks" });
-  const more: StudentItem[] = [
+  if (learnReady) tabs.push({ key: "learn", href: "/learn", label: t.learn, icon: "learn" });
+  const sheet: StudentItem[] = [
     { key: "currentAffairs", href: "/current-affairs", label: t.currentAffairs, icon: "current-affairs" },
     { key: "mistakeVault", href: "/mistakes", label: t.mistakeVault, icon: "mistake-vault" },
   ];
-  return { tabs, more };
+  return { tabs, sheet };
+}
+
+/** UI-0: the active keys that light each phone tab (its own key first). */
+export function tabLights(key: StudentKey): string {
+  return key === "home" ? "home,mistakeVault" : key;
 }
 
 export interface AccountView {
@@ -110,12 +122,12 @@ export function isExamFocus(pathname: string): boolean {
 export function activeStudentKey(pathname: string): StudentKey | null {
   const p = pathname.split(/[?#]/)[0] || "/";
   const under = (b: string) => p === b || p.startsWith(`${b}/`);
-  if (under("/dashboard")) return "home";
+  if (under("/dashboard") || under("/plan")) return "home";
   if (under("/practice")) return "practice";
   if (under("/mock-tests") || under("/live-tests")) return "mocks";
   if (under("/current-affairs")) return "currentAffairs";
   if (RESULTS_ROUTE && under(RESULTS_ROUTE)) return "results";
-  if (under("/mistakes")) return "mistakeVault";
+  if (under("/mistakes") || under("/memory-lock")) return "mistakeVault";
   if (LEARN_INDEX_READY && (under("/learn") || under("/hi/learn"))) return "learn";
   return null;
 }

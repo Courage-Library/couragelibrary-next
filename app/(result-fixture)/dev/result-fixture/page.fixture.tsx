@@ -176,7 +176,6 @@ export default async function ResultFixturePage({ searchParams }: { searchParams
       flags={{ practice: true, payments: false }}
       paywall={Promise.resolve(false)}
       pathname="/mock-tests/fx-cur/result"
-      lessonCoins={false}
       footer={<StudentFooter />}
     >
       <NoGlassZone>

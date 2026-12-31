@@ -327,7 +327,7 @@ function k01Sources(mig = MIG, assess = ASSESS) {
     eq(r.SEE_PRO, { label: 'See Pro \u2192', href: '/pricing' }, 'See Pro');
     assert(/\{paymentsOpen && needsPro\(code\) \?/.test(BOX), 'the lock box shows See Pro while payments are closed');
     assert(/seePro: paymentsOpen \? SEE_PRO\.href : null/.test(ASSESS), 'the mock list shows See Pro while payments are closed');
-    assert(/\{isPaymentsEnabled\(\) \? \(\s*<a href=\{SEE_PRO\.href\}/.test(read('app/(site)/practice/session/page.tsx')), 'the topic limit shows See Pro while payments are closed');
+    assert(/\{isPaymentsEnabled\(\) \? \(\s*<a href=\{SEE_PRO\.href\}/.test(read('app/(focus)/practice/session/page.tsx')), 'the topic limit shows See Pro while payments are closed');
   });
 
   await test('D-01 drill: a FREE_WINDOW refusal retries once from the latest 20 of the student\'s own vault (session client)', async () => {

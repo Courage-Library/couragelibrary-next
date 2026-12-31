@@ -2,14 +2,15 @@ import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { logoutAction } from "@/app/(site)/auth/actions";
 import type { NavLabels } from "@/content/nav/labels";
-import { accountLinks, activeStudentKey, bottomItems, studentItems, studentTitle, STUDENT_HOME, type AccountView, type MenuLink, type StudentFlags, type StudentItem } from "@/lib/nav/student-nav";
-import { ChevronLeft, CircleHelp, CreditCard, Ellipsis, LayoutDashboard, LogOut, Settings, User } from "lucide-react";
+import { accountLinks, activeStudentKey, bottomItems, studentItems, studentTitle, tabLights, STUDENT_HOME, type AccountView, type MenuLink, type StudentFlags, type StudentItem } from "@/lib/nav/student-nav";
+import { ChevronLeft, CircleHelp, CreditCard, LayoutDashboard, LogOut, Settings, User } from "lucide-react";
 import { CourageAvatar } from "@/components/avatar/courage-avatar";
 import type { ShellProfile } from "@/lib/settings/server";
 import { BrandIcon } from "@/components/icons/brand-icon";
 import { Icon } from "@/components/icons/icon";
 import { StudentNavEnhancer } from "./student-nav-enhancer";
-import { CoinBalance } from "./coin-balance";
+// UI-0: the shell owns its stylesheet (route-level, loaded with the (site) layout) — it is no longer in the root CSS
+import "@/app/nav-student.css";
 
 /**
  * NAV-1 Stage B — THE student shell (docs/design/NAV_V1_SPEC.md §2, owner-approved 23 Nov 2026) for every per-request
@@ -26,6 +27,10 @@ import { CoinBalance } from "./coin-balance";
  * the shell never waits; a neutral circle until it arrives); the menu opens with avatar + name + @Courage ID (a link to the
  * Profile page), then Profile / Settings / Help with icons and Sign out. The language switch left the menu (the content
  * language is in Settings › Preparation).
+ * UI-0 FOUNDATION (owner, 31 Dec 2026): phone bar = Today · Practice · Mocks · Learn (no "More"); Current Affairs and
+ * Mistake Vault are the first items of the avatar SHEET on phones (hidden on desktop, where the sidebar has them); no coin
+ * balance in the shell (coins wait for their own lane); the lesson page hides the phone bar (reading mode, CSS only:
+ * [data-reading] in app/nav-student.css). The shell stylesheet is imported here, not by the root layout.
  */
 
 function Brand({ variant }: { variant: "side" | "phone" }) {
@@ -67,7 +72,7 @@ function SideItem({ it, current, paywall }: { it: StudentItem; current: boolean;
 
 function BarItem({ it, current }: { it: StudentItem; current: boolean }) {
   return (
-    <Link className="cl-ss__tab" href={it.href} aria-current={current ? "page" : undefined} data-student-key={it.key}>
+    <Link className="cl-ss__tab" href={it.href} aria-current={current ? "page" : undefined} data-student-key={it.key} data-student-keys={tabLights(it.key)}>
       <BrandIcon name={it.icon} size={22} active="current" />
       <span>{it.label}</span>
     </Link>
@@ -143,8 +148,6 @@ export interface StudentShellProps {
   flags: Omit<StudentFlags, "paywall">;
   paywall: Promise<boolean>;
   pathname: string;
-  /** COURSE-UX-1 (owner: kept, flag-gated): the coin balance in the top bar while lesson coins are on */
-  lessonCoins: boolean;
   /** ONBOARD-FIX-1: the student's own avatar + Courage ID + display name (one own-row read, streamed, never rejects) */
   profile?: Promise<ShellProfile | null>;
   footer: ReactNode;
@@ -154,12 +157,13 @@ export interface StudentShellProps {
 
 const NO_PROFILE: Promise<ShellProfile | null> = Promise.resolve(null);
 
-export function StudentShell({ t, account, flags, paywall, pathname, lessonCoins, profile = NO_PROFILE, footer, banner, children }: StudentShellProps) {
+export function StudentShell({ t, account, flags, paywall, pathname, profile = NO_PROFILE, footer, banner, children }: StudentShellProps) {
   // the PRO chip itself streams; the item list never depends on the switch (paywall false here = no layout change)
   const f: StudentFlags = { ...flags, paywall: false };
   const items = studentItems(t, f);
   const bar = bottomItems(t, f);
   const active = activeStudentKey(pathname);
+  const lit = (it: StudentItem) => !!active && tabLights(it.key).split(",").includes(active);
   const title = studentTitle(t, pathname, f);
   const links = accountLinks(t, account, f, false);
   const sheetOnly = accountLinks(t, account, f, true).filter((l) => !links.some((x) => x.key === l.key));
@@ -198,7 +202,6 @@ export function StudentShell({ t, account, flags, paywall, pathname, lessonCoins
             <p className="cl-ss__title" data-student-title="" />
           )}
           <span className="cl-ss__sp" />
-          <CoinBalance enabled={lessonCoins} />
           <details className="cl-ss__acct" data-account-menu="">
             <summary className="cl-ss__av cl-ss__av--animal" aria-label={`${t.account}: ${account.name}`} data-account-toggle="">
               <ShellAvatar profile={profile} size={38} />
@@ -226,6 +229,14 @@ export function StudentShell({ t, account, flags, paywall, pathname, lessonCoins
                 </div>
               )}
               <ul className="cl-ss__links">
+                {bar.sheet.map((it) => (
+                  <li key={it.key} className="cl-ss__sheet-only">
+                    <Link className="cl-ss__mi" href={it.href} aria-current={active === it.key ? "page" : undefined} data-student-key={it.key} data-account-item={it.key}>
+                      <BrandIcon name={it.icon} size={18} active="current" />
+                      {it.label}
+                    </Link>
+                  </li>
+                ))}
                 {sheetOnly.map((l) => (
                   <li key={l.key} className="cl-ss__sheet-only">
                     <MenuItem l={l} />
@@ -256,29 +267,8 @@ export function StudentShell({ t, account, flags, paywall, pathname, lessonCoins
 
       <nav className="cl-ss__bar" aria-label={t.studentNav} data-student-bar="">
         {bar.tabs.map((it) => (
-          <BarItem key={it.key} it={it} current={active === it.key} />
+          <BarItem key={it.key} it={it} current={lit(it)} />
         ))}
-        {/* LEARN-CANONICAL L2: "More" — a sheet (native <details>, like the avatar sheet) with the other student items */}
-        <details className="cl-ss__more" data-more-menu="">
-          <summary className="cl-ss__tab" data-more-toggle="" data-more-keys={bar.more.map((it) => it.key).join(",")} data-active={bar.more.some((it) => it.key === active) ? "" : undefined}>
-            <Icon icon={Ellipsis} size={22} className="cl-ss__ic" />
-            <span>{t.more}</span>
-          </summary>
-          <div className="cl-ss__backdrop" data-more-backdrop="" aria-hidden="true" />
-          <div className="cl-ss__menu" role="dialog" aria-label={t.more} data-more-panel="">
-            <span className="cl-ss__grab" aria-hidden="true" />
-            <ul className="cl-ss__links">
-              {bar.more.map((it) => (
-                <li key={it.key}>
-                  <Link className="cl-ss__mi" href={it.href} aria-current={active === it.key ? "page" : undefined} data-student-key={it.key}>
-                    <BrandIcon name={it.icon} size={20} active="current" />
-                    {it.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </details>
       </nav>
       <StudentNavEnhancer />
     </div>

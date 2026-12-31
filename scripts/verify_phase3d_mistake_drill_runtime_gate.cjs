@@ -265,8 +265,8 @@ async function runProductionRuntimeGate() {
     'components/mistakes/mistake-drill-customizer.tsx',
     'components/mistakes/mistake-drill-runner.tsx',
     'components/mistakes/mistake-drill-result.tsx',
-    'app/(site)/mistakes/drill/page.tsx',
-    'app/(site)/mistakes/drill/drill-client.tsx',
+    'app/(focus)/mistakes/drill/page.tsx',
+    'app/(focus)/mistakes/drill/drill-client.tsx',
   ];
 
   for (const rf of requiredFiles) {

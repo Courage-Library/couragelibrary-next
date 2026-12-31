@@ -9,10 +9,11 @@ import { LANG_PREF_KEY, SIDEBAR_PREF_KEY } from "@/lib/ui/nav-prefs";
  * NAV-1 Stage B — the student shell's only client code. It renders nothing visible; it enhances the server markup:
  *   - collapse toggle: <html data-sidebar="collapsed">, remembered in localStorage (applied before paint by the inline
  *     script in app/layout.tsx — no layout shift on reload)
- *   - avatar menu / sheet and the phone bar's "More" sheet (native <details>, LEARN-CANONICAL L2): focus moves in, Tab is
+ *   - avatar menu / sheet (native <details>; UI-0: the phone bar has no "More" sheet any more): focus moves in, Tab is
  *     trapped, Esc / outside click / overlay close it and focus returns to its toggle; a route change closes it; the page
  *     behind does not scroll while a phone sheet is open
- *   - the active item + the top-bar title after client-side navigation
+ *   - the active item + the top-bar title after client-side navigation (a phone tab lists the keys that light it in
+ *     data-student-keys, UI-0: Mistake Vault lights Today on phones)
  *   - language (spec §4, client-side only): EN | हिंदी remembered; on a page with a Hindi version (an hreflang="hi"
  *     alternate in <head>) choosing हिंदी opens it, and later visits of such pages open the Hindi version; elsewhere the
  *     page stays English ("Hindi where available")
@@ -48,16 +49,14 @@ export function StudentNavEnhancer() {
     const key = activeStudentKey(pathname);
     let title = "";
     shell.querySelectorAll<HTMLElement>("[data-student-key]").forEach((a) => {
-      const on = a.dataset.studentKey === key;
+      const on = !!key && (a.dataset.studentKeys ?? a.dataset.studentKey)!.split(",").includes(key);
       if (on) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
       if (on && !title && a.closest(".cl-ss__nav")) title = a.querySelector(".cl-ss__lbl")?.textContent ?? "";
     });
     const t = shell.querySelector<HTMLElement>("[data-student-title]");
     if (t) t.textContent = title;
-    const more = shell.querySelector<HTMLElement>("[data-more-toggle]");
-    if (more) more.toggleAttribute("data-active", !!key && (more.dataset.moreKeys ?? "").split(",").includes(key));
-    shell.querySelectorAll<HTMLDetailsElement>("[data-account-menu], [data-more-menu]").forEach((d) => (d.open = false));
+    shell.querySelectorAll<HTMLDetailsElement>("[data-account-menu]").forEach((d) => (d.open = false));
     const pref = store.get(LANG_PREF_KEY) === "hi" ? "hi" : "en";
     shell.querySelectorAll<HTMLButtonElement>("[data-lang-choice]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.langChoice === pref)));
     if (pref === "hi" && !/^\/hi(\/|$)/.test(pathname)) {
@@ -91,10 +90,10 @@ export function StudentNavEnhancer() {
     return () => btn.removeEventListener("click", onClick);
   }, []);
 
-  // avatar menu (desktop dropdown) / sheet (phone), and the phone bar's "More" sheet — the same behaviour
+  // avatar menu (desktop dropdown) / sheet (phone)
   useEffect(() => {
     const shell = ref.current?.closest("[data-student-shell]");
-    const offs = (["account", "more"] as const).map((kind) => {
+    const offs = (["account"] as const).map((kind) => {
       const d = shell?.querySelector<HTMLDetailsElement>(`[data-${kind}-menu]`);
       const toggle = shell?.querySelector<HTMLElement>(`[data-${kind}-toggle]`);
       const panel = shell?.querySelector<HTMLElement>(`[data-${kind}-panel]`);

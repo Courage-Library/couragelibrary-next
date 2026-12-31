@@ -98,7 +98,7 @@ const ALL = [...walk('app'), ...walk('components'), ...walk('lib')];
     const css = read(SHEET);
     const importers = ALL.filter((f) => /\.tsx?$/.test(f) && /import\s+["'][^"']*admin-buttons\.css["']/.test(read(f)));
     const n = rule(css, importers);
-    fires(() => rule(css, [...importers, 'app/(site)/practice/session/page.tsx']), 'a student page loads the sheet');
+    fires(() => rule(css, [...importers, 'app/(focus)/practice/session/page.tsx']), 'a student page loads the sheet');
     fires(() => rule(swap(css, '[data-admin-shell] [data-badge]', 'body [data-badge]'), importers), 'a rule widened to the whole page');
     fires(() => rule(swap(css, '[data-admin-shell] [data-badge]:not([data-student-preview] *)', '[data-admin-shell] [data-badge]'), importers), 'a rule that reaches into a student preview');
     fires(() => rule(css + '\n@layer components { [data-admin-shell] a:not([data-student-preview] *) { color: red } }', importers), 'a layered rule');
@@ -224,7 +224,7 @@ const ALL = [...walk('app'), ...walk('components'), ...walk('lib')];
         assert(!/adm-btn-/.test(src), `${f} uses an admin button marker`);
       }
       // the negative-control pages: a student page and the exam engine use the shared Button, outside the scope
-      for (const f of ['app/(site)/practice/session/page.tsx', 'components/assessment/submit-dialog.tsx']) {
+      for (const f of ['app/(focus)/practice/session/page.tsx', 'components/assessment/submit-dialog.tsx']) {
         const src = files.find(([g]) => g === f);
         assert(src && /from "@\/components\/ui\/button"/.test(src[1]), `${f} uses the shared Button`);
       }
@@ -238,7 +238,7 @@ const ALL = [...walk('app'), ...walk('components'), ...walk('lib')];
     fires(() => rule(swap(btn, 'md: "h-11 px-4 text-body"', 'md: "h-12 px-4 text-body"'), badge, tokens, files), 'the shared Button resized for everyone');
     fires(() => rule(btn, swap(badge, 'inline-flex items-center rounded-full border', 'inline-flex items-center rounded-badge border'), tokens, files), 'student badges changed');
     fires(() => rule(btn, badge, swap(tokens, '--radius-control: 12px;', '--radius-control: 9999px;'), files), 'the 12 px token changed');
-    fires(() => rule(btn, badge, tokens, files.map(([f, s]) => [f, f === 'app/(site)/practice/session/page.tsx' ? s + '\n<div data-admin-shell="" />' : s])), 'a student page inside the admin scope');
+    fires(() => rule(btn, badge, tokens, files.map(([f, s]) => [f, f === 'app/(focus)/practice/session/page.tsx' ? s + '\n<div data-admin-shell="" />' : s])), 'a student page inside the admin scope');
     fires(() => rule(btn, badge, tokens, files.map(([f, s]) => [f, f === 'components/assessment/submit-dialog.tsx' ? s + '\nimport "../../app/(site)/admin/admin-buttons.css";' : s])), 'the exam engine loads the admin sheet');
     return `${files.length} files; students: rounded-control 12 px`;
   });

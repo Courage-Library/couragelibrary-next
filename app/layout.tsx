@@ -7,7 +7,8 @@ import { AUTH_HINT_SCRIPT } from "@/lib/ui/auth-hint";
 import { NAV_PREFS_SCRIPT } from "@/lib/ui/nav-prefs";
 import "./globals.css";
 import "./nav.css";
-import "./nav-student.css";
+// UI-0 FOUNDATION: the student shell stylesheet (app/nav-student.css) is imported by components/nav/student-shell.tsx
+// (route-level, with the (site) layout) — the root stylesheet only holds what every page needs
 import "./footer.css";
 
 // BRAND-2 (bilingual typography) + BUILD-FONT-1: the three families are committed woff2 files in app/fonts (SIL OFL 1.1,

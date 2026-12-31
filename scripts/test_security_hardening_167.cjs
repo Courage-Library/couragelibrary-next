@@ -607,7 +607,7 @@ const r2 = ({ stmts, src }) => {
   const ml = src('lib/memory-lock/server.ts');
   if (!/for \(const \[id, n\] of await nodesByIds\(hidden\)\) names\.set\(id, n\.name\);/.test(ml)) p.push('Memory Lock: hidden topic names not filled');
   if (!/rpc\("fn_memory_lock_servable_ids", \{ p_uid: userId, p_question_ids: ids \}\)/.test(ml) || !/if \(error \|\| !Array\.isArray\(data\)\) return \[\];/.test(ml)) p.push('Memory Lock: servable ids not read from fn_memory_lock_servable_ids (fail closed)');
-  const page = src('app/(site)/memory-lock/session/page.tsx');
+  const page = src('app/(focus)/memory-lock/session/page.tsx');
   if (!/const ids = await memoryLockServableIds\(session\.user\.id, /.test(page)) p.push('Memory Lock session page serves ids without the servable filter');
   const hn = src('lib/taxonomy/hidden-node-names.server.ts');
   if (!/^import "server-only";/.test(hn) || !/select\("id, name, slug, root_subject_id"\)\.in\("id", want\)/.test(hn) || !/\.slice\(0, 500\)/.test(hn)) p.push('hidden-node-names: not a server-only read of exactly the given ids (id / name / slug / subject)');
@@ -653,7 +653,7 @@ const r2 = ({ stmts, src }) => {
   withControls('R-2 own-row reads that embed a taxonomy node fill the hidden QA fixture names; Memory Lock fills names + serves only servable ids', r2, r2Input, [
     ['a planted own-row embed without a fill', { ...r2Input, stmts: [...stmts, plantedVault] }],
     ['a Mistake Vault fill removed', { ...r2Input, mutated: 'fill', src: srcOf({ 'services/planted-vault.service.ts': '', 'services/mistake.service.ts': read('services/mistake.service.ts').replace('    await fillHiddenTopics(vaultRows, (r) => r.topic_id);\n', '') }) }],
-    ['the Memory Lock servable filter removed from the page', { ...r2Input, mutated: 'page', src: srcOf({ 'services/planted-vault.service.ts': '', 'app/(site)/memory-lock/session/page.tsx': read('app/(site)/memory-lock/session/page.tsx').replace('const ids = await memoryLockServableIds(session.user.id, ', 'const ids = (') }) }],
+    ['the Memory Lock servable filter removed from the page', { ...r2Input, mutated: 'page', src: srcOf({ 'services/planted-vault.service.ts': '', 'app/(focus)/memory-lock/session/page.tsx': read('app/(focus)/memory-lock/session/page.tsx').replace('const ids = await memoryLockServableIds(session.user.id, ', 'const ids = (') }) }],
   ]);
 
   console.log(`\nSEC-HARDEN-167: ${failed === 0 ? `${passed}/${passed} passed` : `FAILURES (${failed} of ${passed + failed})`}`);

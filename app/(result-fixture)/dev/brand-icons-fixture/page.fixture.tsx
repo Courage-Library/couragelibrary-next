@@ -26,7 +26,6 @@ export default function BrandIconsFixturePage() {
       flags={{ practice: true, payments: false }}
       paywall={Promise.resolve(false)}
       pathname="/dashboard"
-      lessonCoins={false}
       footer={<StudentFooter />}
     >
       <NoGlassZone>

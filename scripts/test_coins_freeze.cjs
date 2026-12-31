@@ -87,9 +87,9 @@ test('CF-06 BRAND-3 fix 1: with COINS_ENABLED off NO coin UI renders (balance, e
   const shell = read('components/shell/app-shell.tsx');
   assert(/<CoinsFlagProvider enabled=\{isCoinsEnabled\(\)\}>\{children\}<\/CoinsFlagProvider>/.test(shell) && /coins: isCoinsEnabled\(\),/.test(shell), 'shell provides the flag');
   // NAV-1 Stage B (re-pointed, rule kept and tightened): the student nav has NO Wallet / Rewards store link at all (owner:
-  // avatar menu = spec + Admin + Billing + Study preferences); the only coin UI is the top-bar balance, behind lessonCoins
+  // avatar menu = spec + Admin + Billing + Study preferences); the top-bar balance is gone too (UI-0 FOUNDATION, owner 31 Dec 2026: no coin balance in the shell)
   const nav = read('lib/nav/student-nav.ts') + read('components/nav/student-shell.tsx');
-  assert(!/"\/wallet"|"\/store"/.test(nav) && /<CoinBalance enabled=\{lessonCoins\} \/>/.test(read('components/nav/student-shell.tsx')) && /if \(!enabled \|\| n === null\) return null;/.test(read('components/nav/coin-balance.tsx')), 'wallet / store links hidden');
+  assert(!/"\/wallet"|"\/store"/.test(nav) && !/CoinBalance|coin-balance|lessonCoins/.test(read('components/nav/student-shell.tsx')) && /if \(!enabled \|\| n === null\) return null;/.test(read('components/nav/coin-balance.tsx')), 'wallet / store links hidden');
   for (const f of ['app/(site)/wallet/page.tsx', 'app/(site)/store/page.tsx']) {
     const s = read(f);
     // COURSE-UX-1 (decision #78 + owner exception 2026-11-03, lesson EARNING only): with COINS_LESSON_EARN on, the wallet shows the
@@ -102,7 +102,6 @@ test('CF-06 BRAND-3 fix 1: with COINS_ENABLED off NO coin UI renders (balance, e
   const GUARDED = {
     'app/(site)/dashboard/page.tsx': /\{isCoinsEnabled\(\) && \(/,
     'components/assessment/result-view-client.tsx': /\{coinsEnabled && rewards && rewards\.totalCoinsEarned > 0 &&/,
-    'components/assessment/mock-test-dashboard-view.tsx': /\{coinsEnabled && \(\s*<Link\s*href="\/wallet"/,
     'components/gamification/streak-recovery-modal.tsx': /\{coinsEnabled && \(\s*<Link\s*href="\/store"/,
     'app/(site)/battles/[id]/arena-client.tsx': /\{coinsEnabled && \(/,
     'components/flashcards/flashcard-completion.tsx': /\{coinsEnabled && \(/,
@@ -111,6 +110,8 @@ test('CF-06 BRAND-3 fix 1: with COINS_ENABLED off NO coin UI renders (balance, e
     'app/(site)/performance/page.tsx': /\{isCoinsEnabled\(\) && evt\.coinsEarned !== undefined/,
   };
   for (const [f, rx] of Object.entries(GUARDED)) assert(rx.test(read(f)), `${f}: coin UI not behind the flag`);
+  // UI-0 FOUNDATION (owner 31 Dec 2026): the mock hub's level / coins / badges card is gone — no coin UI there at all
+  assert(!/\/wallet|data-coin-ui|useCoinsEnabled|coinsEnabled/.test(read('components/assessment/mock-test-dashboard-view.tsx')), 'mock hub: coin UI left');
   assert(!/earn CL Coins|earn coin rewards/i.test(read('components/assessment/mock-test-dashboard-view.tsx') + read('app/(site)/battles/page.tsx')), 'coin promise copy');
   return `${Object.keys(GUARDED).length} coin-UI sites gated; wallet / store paused; links hidden`;
 });

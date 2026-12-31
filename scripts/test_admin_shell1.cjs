@@ -97,7 +97,7 @@ function checkMenuData(snSrc = SRC.sn) {
 // ------------------------------------------------------------------ AS-2
 function renderMenu(o = {}) {
   const SN = loadTs(SN_REL, o.sn ?? SRC.sn);
-  const stubs = { ...STUBS, '@/app/(site)/auth/actions': { logoutAction: async () => {} }, './student-nav-enhancer': { StudentNavEnhancer: () => null }, './coin-balance': { CoinBalance: () => null }, '@/lib/nav/student-nav': SN };
+  const stubs = { ...STUBS, '@/app/(site)/auth/actions': { logoutAction: async () => {} }, './student-nav-enhancer': { StudentNavEnhancer: () => null }, './coin-balance': { CoinBalance: () => null }, '@/app/nav-student.css': {}, '@/lib/nav/student-nav': SN };
   const SS = loadTs(SS_REL, o.ss ?? SRC.ss, stubs);
   const L = loadTs(LB_REL);
   const props = { t: L.NAV_EN, account: { name: 'Asha Verma', isStaff: true, profile: true, settings: true }, flags: { practice: true, payments: true }, paywall: Promise.resolve(false), pathname: '/dashboard', lessonCoins: false, footer: React.createElement('footer', null, 'f'), children: React.createElement('h1', null, 'Page') };

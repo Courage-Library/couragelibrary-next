@@ -2,6 +2,8 @@
  * NAV-1 Stage B — the student shell (.cl-ss): sidebar >= 1024 px (240 / 72 px), top bar, avatar menu / sheet, bottom bar.
  * docs/design/NAV_V1_SPEC.md §2-§5. Every colour is a cl-* token (app/globals.css) — no colour literal (gated, NAV-1).
  * The collapsed state is <html data-sidebar="collapsed">, set before the first paint (lib/ui/nav-prefs.ts).
+ * UI-0 FOUNDATION (31 Dec 2026): imported by components/nav/student-shell.tsx, NOT by the root layout (root CSS budget);
+ * phone bar = 4 tabs, no "More"; no coin balance; the lesson page (a lesson with text) hides the phone bar.
  */
 .cl-ss {
   /* SYLLABUS-UI-1 token: in-page sticky bars stick right below the student top bar (58 px; 60 px from 1024 px) */
@@ -157,21 +159,6 @@ html[data-sidebar="collapsed"] .cl-ss__toggle .cl-ss__ic {
 .cl-ss__sp {
   flex: 1;
 }
-.cl-ss__coins {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 48px;
-  padding: 0 10px;
-  border-radius: 10px;
-  color: var(--color-cl-charcoal);
-  font-weight: 600;
-  font-size: 14px;
-  text-decoration: none;
-}
-.cl-ss__coins .cl-ss__ic {
-  color: var(--color-cl-blue);
-}
 .cl-ss__main {
   flex: 1;
   outline: none;
@@ -306,25 +293,12 @@ html[data-sidebar="collapsed"] .cl-ss__toggle .cl-ss__ic {
   gap: 3px;
   min-height: 56px;
   font-size: 11px;
+  font-weight: 600;
   color: var(--color-cl-slate);
   text-decoration: none;
 }
-.cl-ss__tab[aria-current="page"],
-.cl-ss__more > .cl-ss__tab[data-active] {
+.cl-ss__tab[aria-current="page"] {
   color: var(--color-cl-blue-text);
-  font-weight: 600;
-}
-/* LEARN-CANONICAL L2: "More" (a native <details>) — its sheet is the avatar sheet's twin */
-.cl-ss__more {
-  flex: 1;
-  display: flex;
-}
-.cl-ss__more > .cl-ss__tab {
-  list-style: none;
-  cursor: pointer;
-}
-.cl-ss__more > .cl-ss__tab::-webkit-details-marker {
-  display: none;
 }
 .cl-ss__mi[aria-current="page"] {
   color: var(--color-cl-blue-text);
@@ -346,16 +320,22 @@ html[data-sidebar="collapsed"] .cl-ss__toggle .cl-ss__ic {
   .cl-ss__col:has([data-result-bar="review"]) {
     padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
   }
-  .cl-ss__acct[open] .cl-ss__backdrop,
-  .cl-ss__more[open] .cl-ss__backdrop {
+  /* UI-0 reading mode (owner 31 Dec 2026): a lesson with text renders its blocks (data-lesson-blocks, only with a body); the phone bar steps aside so the
+     lesson has the whole screen (no :has support = the bar stays, harmless) */
+  .cl-ss:has([data-lesson-blocks]) .cl-ss__bar {
+    display: none;
+  }
+  .cl-ss__col:has([data-lesson-blocks]) {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .cl-ss__acct[open] .cl-ss__backdrop {
     display: block;
     position: fixed;
     inset: 0;
     z-index: 40;
     background: var(--cl-overlay);
   }
-  .cl-ss__acct[open] .cl-ss__menu,
-  .cl-ss__more[open] .cl-ss__menu {
+  .cl-ss__acct[open] .cl-ss__menu {
     position: fixed;
     left: 0;
     right: 0;
@@ -366,8 +346,7 @@ html[data-sidebar="collapsed"] .cl-ss__toggle .cl-ss__ic {
     padding: 10px 14px calc(16px + env(safe-area-inset-bottom, 0px));
     border-radius: 20px 20px 0 0;
   }
-  .cl-ss__acct:not([open]) .cl-ss__menu,
-  .cl-ss__more:not([open]) .cl-ss__menu {
+  .cl-ss__acct:not([open]) .cl-ss__menu {
     display: none;
   }
   .cl-ss__grab {

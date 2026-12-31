@@ -19,6 +19,8 @@ export interface NavLabels {
   allExams: string;
   comingSoon: string;
   home: string;
+  /** UI-0 (owner, calm study desk 31 Dec 2026): the student home is "Today" in the shell */
+  today: string;
   practice: string;
   mocks: string;
   results: string;
@@ -69,6 +71,7 @@ export const NAV_EN: NavLabels = {
   allExams: "All exams →",
   comingSoon: "Coming soon",
   home: "Home",
+  today: "Today",
   practice: "Practice",
   mocks: "Mocks",
   results: "Results",
@@ -118,6 +121,7 @@ export const NAV_HI: NavLabels = {
   allExams: "सभी परीक्षाएँ →",
   comingSoon: "जल्द आ रहा है",
   home: "होम",
+  today: "आज",
   practice: "प्रैक्टिस",
   mocks: "मॉक",
   results: "परिणाम",

@@ -210,7 +210,11 @@
   "RESIL-ACCESS",
   "CA-PREPUBLISH",
   "AUTH-RESIL",
-  "CA-8-4"
+  "CA-8-4",
+  "UI0-SHELL",
+  "UI0-COMPONENTS",
+  "UI0-NO-EMOJI-GRADIENT",
+  "UI0-ROOT-CSS"
  ],
  "offline_before": [
   "CI-SUPPORT",

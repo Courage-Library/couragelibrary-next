@@ -135,7 +135,7 @@ const ROW = (qid, vid, lang = 'en', extra = {}) => ({
     assert(!/question_answers|correct_option_key|explanation/.test(srv), 'the practice read module selects keys / explanations');
     const typeSrc = (read('lib/practice/engine.ts').match(/export type PracticeQuestion = \{[\s\S]*?\n\};/) || [''])[0];
     assert(typeSrc && !/correct|explanation|answer/i.test(typeSrc), 'PracticeQuestion type has a key field');
-    for (const f of ['components/practice/practice-runner.tsx', 'components/practice/report-question-button.tsx', 'app/(site)/practice/session/page.tsx', 'app/(site)/practice/page.tsx']) {
+    for (const f of ['components/practice/practice-runner.tsx', 'components/practice/report-question-button.tsx', 'app/(focus)/practice/session/page.tsx', 'app/(site)/practice/page.tsx']) {
       assert(!/createAdminServerSupabaseClient|service_role|SERVICE_ROLE/.test(code(read(f))), `${f}: service role`);
     }
     return 'payload = text + options only';
@@ -210,7 +210,7 @@ const ROW = (qid, vid, lang = 'en', extra = {}) => ({
     const noToggle = html(h(PracticeRunner, props([E.toPracticeQuestion(en, [], 't1')])));
     assert(/aria-pressed/.test(withToggle) && /Hindi/.test(text(withToggle)) && !/aria-pressed/.test(noToggle), 'toggle only with an alternate');
     assert(/lang="hi"/.test(withToggle), 'Hindi content marked lang="hi"');
-    const ui = ['content/practice.ts', 'components/practice/practice-runner.tsx', 'components/practice/report-question-button.tsx', 'app/(site)/practice/page.tsx', 'app/(site)/practice/session/page.tsx'].map((f) => code(read(f))).join('\n');
+    const ui = ['content/practice.ts', 'components/practice/practice-runner.tsx', 'components/practice/report-question-button.tsx', 'app/(site)/practice/page.tsx', 'app/(focus)/practice/session/page.tsx'].map((f) => code(read(f))).join('\n');
     assert(!/[ऀ-ॿ]/.test(ui), 'Hindi UI text');
     return 'hi → en fallback; toggle conditional';
   });
@@ -328,7 +328,7 @@ const ROW = (qid, vid, lang = 'en', extra = {}) => ({
     const page = require(path.join(ROOT, 'app/(site)/practice/page.tsx')).default;
     const hub = html(await page({ searchParams: Promise.resolve({}) }));
     assert(!/data-practice-chooser/.test(hub) && /Drill your mistakes/.test(text(hub)), 'hub rendered');
-    const sess = require(path.join(ROOT, 'app/(site)/practice/session/page.tsx')).default;
+    const sess = require(path.join(ROOT, 'app/(focus)/practice/session/page.tsx')).default;
     let nf = false;
     try { await sess({ searchParams: Promise.resolve({ topic: '00000000-0000-0000-0000-000000000000' }) }); } catch (e) { nf = e instanceof NotFoundSignal; }
     assert(nf, 'session must 404 with the flag off');

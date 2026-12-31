@@ -229,6 +229,24 @@ from antivirus or load), not only ENOENT. Owner accepted it as transient (kept l
 EBUSY/EPERM, otherwise report the real error code instead of "unresolved". Offline-only; #175 still applies (a failing
 auth/security gate = stop and ask before any re-run).
 
+## UI-0 FOUNDATION (owner, 2026-12-31): student shell (Today · Practice · Mocks · Learn), (focus) group, shared student pieces (BUILT, local on feat/ui-0-foundation in C:/cl-ui-0; push only on "release", code only, no dispatch; after RESIL-ACCESS part 1 is on main)
+
+- Owner 31 Dec: named OK for the six existing-gate updates (NAV-1, ADMIN-SHELL-1, COURSE-UX-1 U-1e, COINS-FREEZE CF-06,
+  BRAND-ICONS-1 B-4, LEARN-CANONICAL-L2 L2-11); root CSS cap 41,984 → 40,448 B (measured 40,275 B).
+- Login budget: every route grew +21 B (shared webpack runtime after three session routes moved to (focus)); /auth/login
+  went 4 B over its cap on the laptop. Owner: option 1, measured ONCE after the rebase onto RESIL-ACCESS part 1 — raise only
+  /auth/login and /auth/signup (and any route over solely by that shared shift) to the next 512 B step above the measured
+  size, max +1,024 B per route; anything else over = stop.
+
+## UI-0-MOCK-HUB-GAP → UI-3 (owner, 2026-12-31 — found in UI-0 fixture screenshots; pre-existing, not changed)
+
+- The signed-out /mock-tests page shows a large empty gap above "Start preparing today" on phones (360 px). It is on main
+  (966f0d07) before UI-0 too. Fix in UI-3 (mock hub).
+
+## UI-0-MEMORY-LOCK-FIXTURE-500 → UI-6 (owner, 2026-12-31 — found in UI-0 fixture screenshots; fake-DB gap, not changed)
+
+- /memory-lock/session answers HTTP 500 in the fixture build (fake Supabase), before and after UI-0 alike. The fake does not
+  model what the session reads. Fix in UI-6 (fixture model).
 
 ## DATE-BOUNDARY-GATES (owner, 2027-01-01 — from AUTH-RESIL): gates that compare IST "today" with displayed dates break on month/year/day boundaries (OPEN; separate small lane)
 

@@ -1,6 +1,5 @@
 "use client";
 
-import { useCoinsEnabled } from "@/lib/coins/flag-context";
 import React, { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -46,7 +45,6 @@ function formatScore(score: number | undefined | null): string {
 export function MockTestDashboardView({ data }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const coinsEnabled = useCoinsEnabled();
 
   // State for "+ Add Exam" Modal
   const [showAddExamModal, setShowAddExamModal] = useState(false);
@@ -65,7 +63,6 @@ export function MockTestDashboardView({ data }: Props) {
     recentAttempts,
     performance,
     streak,
-    rewards,
   } = data;
 
   const isAllExamsSelected = selectedExamSlug === "all";
@@ -104,7 +101,7 @@ export function MockTestDashboardView({ data }: Props) {
               <span className="px-2.5 py-0.5 text-[11px] font-extrabold rounded-full bg-blue-50 text-blue-700 border border-blue-200/80">
                 Mock tests
               </span>
-              {streak.currentStreak > 0 && (
+              {user && streak.currentStreak > 0 && (
                 <span className="px-2.5 py-0.5 text-[11px] font-extrabold rounded-full bg-accent-50 text-accent-800 border border-accent-200/80 flex items-center gap-1">
                   <Flame className="w-3.5 h-3.5 text-accent-700" />
                   {streak.currentStreak} Day Streak
@@ -551,7 +548,8 @@ export function MockTestDashboardView({ data }: Props) {
         {/* ========================================================================= */}
         {/* 5. YOUR PREPARATION BY EXAM (MULTI-EXAM PREPARATION CARDS)                */}
         {/* ========================================================================= */}
-        {examPrepSummaries.length > 0 && (
+        {/* UI-0 (owner 31 Dec 2026): a visitor sees no accuracy / score rows (nothing of theirs to show) */}
+        {user && examPrepSummaries.length > 0 && (
           <div className="space-y-3 pt-2">
             <h2 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
               <BarChart3 className="w-5 h-5 text-blue-600" />
@@ -791,6 +789,9 @@ export function MockTestDashboardView({ data }: Props) {
         {/* ========================================================================= */}
         {/* 9. STREAK & CONSISTENCY SECTION                                          */}
         {/* ========================================================================= */}
+        {/* UI-0 (owner 31 Dec 2026): the streak card only for a signed-in student (a visitor has no streak to keep);
+            the level / badges card is hidden until badges and levels ship in their own lane (no rewards for nothing) */}
+        {user && (
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4 pt-2">
           <Card className="md:col-span-6 p-5 bg-white border border-slate-200/80 rounded-2xl shadow-2xs space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
@@ -830,57 +831,8 @@ export function MockTestDashboardView({ data }: Props) {
             )}
           </Card>
 
-          {/* 10. PROGRESS & REWARDS SECTION */}
-          <Card className="md:col-span-6 p-5 bg-white border border-slate-200/80 rounded-2xl shadow-2xs space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <Award className="w-5 h-5 text-purple-600" />
-                <h3 className="text-sm font-extrabold text-slate-900">
-                  {rewards.levelTitle}
-                </h3>
-              </div>
-              {coinsEnabled && (
-                <Link
-                  href="/wallet"
-                  className="text-xs font-bold text-purple-700 hover:text-purple-900 hover:underline transition-colors"
-                  title="View CL Wallet & Rewards"
-                  data-coin-ui=""
-                >
-                  {rewards.currentCoins} CL Coins &rarr;
-                </Link>
-              )}
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-xs text-slate-600 font-semibold">
-                <span>Level Progress</span>
-                <span>{rewards.levelProgressPct}%</span>
-              </div>
-              <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-purple-600 rounded-full transition-all"
-                  style={{ width: `${rewards.levelProgressPct}%` }}
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-2 pt-1">
-              {rewards.badges.map((b) => (
-                <span
-                  key={b.id}
-                  className={`px-2.5 py-1 text-[10px] font-bold rounded-lg border flex items-center gap-1 ${
-                    b.unlocked
-                      ? "bg-purple-50 text-purple-800 border-purple-200"
-                      : "bg-surface-sunken text-fg-secondary border-line"
-                  }`}
-                >
-                  <Award className="w-3 h-3" />
-                  {b.title}
-                </span>
-              ))}
-            </div>
-          </Card>
         </div>
+        )}
       </Container>
 
       {/* ========================================================================= */}
