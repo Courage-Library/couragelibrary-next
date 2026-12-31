@@ -279,7 +279,7 @@ must not be a GitHub schedule itself, or it would be dropped with the others: e.
 checks the GitHub API and alerts through the existing alert channel. Payments rely on reconcile and emails, so this
 must land before payments go-live. Workflow / alert change → named OK.
 
-## WORKER-SIZE-PREPUSH (owner, 2026-12-28 — from the MOCK-RULES 2a release): catch worker-size failures before the push (BUILT 2026-12-31, local on feat/worker-size-prepush; push on "release" after RESIL-ACCESS's fix-forward is green)
+## WORKER-SIZE-PREPUSH (owner, 2026-12-28 — from the MOCK-RULES 2a release): catch worker-size failures before the push (RELEASED 2026-12-31: main+prod 01e34ef4; proof A OPEN — A3)
 
 **31 Dec 2026 (RESIL-ACCESS):** second time. Push 635120df passed the offline list (286/286), the server checks and push CI (52950872352), then deploy 52953166815 failed WORKER-SIZE-RATCHET: `route-entries` 8584 KiB > 8172 + slack (8581); main ef08f200 was at 8577. Production stayed on ef08f20 while main moved ahead, and every lane behind it was frozen until the fix-forward. Owner raised the pin to 8584 (named OK) and marked this item URGENT.
 
@@ -299,6 +299,14 @@ probe at exactly the limit — 33f0fa0f server-chunks 4842 (deploy 4843), 635120
   (+19 negative controls). A separate workflow, not a ci-gates trigger: pre-promotion takes the newest check run per NAME
   for a sha from any workflow, so ci-gates on prepush/** would put skipped offline / server-checks runs on the same sha.
 - **Proof still open:** the next code release's push-CI numbers must equal its deploy's to the KiB (A); first live prepush run (C).
+- **Released 31 Dec** (owner "release" after CA-PREPUBLISH green): offline 287/287; main 79cfbfd6 → 01e34ef4; push CI
+  52994569293 green, deploy 52997630193 green (PROBE-URL-LENGTH PASS), /api/health 01e34ef. **C proven:** prepush run
+  52993316954 green (scope + worker-probe only; no ci-gates / deploy run on the branch; branch deleted after green).
+  **A not proven:** same commit, probe vs deploy — route-entries 8582 vs 8584, server-chunks 4964 vs 4965, total 18912 vs
+  18914 KiB (prepush read server-chunks 4965). The URL fix closed ~1 of 3 KiB. Remaining cause: the probe's other inlined
+  public values differ from production (anon / publishable key are short placeholders; Google client id and Turnstile
+  site key are not set). **A3 (needs named OK):** probe values of production length for those four, and PROBE-URL-LENGTH
+  compares every NEXT_PUBLIC_* the deploy sets (PASS / FAIL only).
 
 The original note (28 Dec):
 
