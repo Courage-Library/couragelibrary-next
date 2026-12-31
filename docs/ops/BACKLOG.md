@@ -230,6 +230,16 @@ EBUSY/EPERM, otherwise report the real error code instead of "unresolved". Offli
 auth/security gate = stop and ask before any re-run).
 
 
+## DATE-BOUNDARY-GATES (owner, 2027-01-01 — from AUTH-RESIL): gates that compare IST "today" with displayed dates break on month/year/day boundaries (OPEN; separate small lane)
+
+AUTH-RESIL push run 53020126031 (main e338ad4e, 1 Jan 2027 00:23 IST) went red on CA-8-3 R-4 only ("future day is not
+a link"): the test guarded on TODAY's month, but the card draws D's month (D = yesterday, IST), so on the 1st of every
+month tomorrow is not on the calendar; deploy skipped, prod stayed 1fc4869a. Fixed forward (owner named OK): guard on
+D's month. Scan every gate that compares IST "today" (or UTC "now") with a displayed date — month / year / day and the
+18:30Z IST-vs-UTC day boundary — and add a fixed-clock test mode (e.g. an injectable now / `--today=YYYY-MM-DD`) so
+the boundary cases (1st of month, 1 Jan, 18:29Z / 18:31Z) run on every push, not only on the day they happen.
+
+
 ## CA-8.3 (owner brief, 2026-12-30 — mockup "Current Affairs (review-first)"): student Current Affairs pages + SEO (BUILT + owner changes 30 Dec, local on feat/ca-8-3 in C:/cl-ca-8-3; code only, no migration; push only on "release"; UI + public reads → no dispatch under SPEED-RULES-1 unless the owner says otherwise)
 
 Built: dashboard card "Today's Current Affairs" (date pill + calendar: dots = days with published stories, future days

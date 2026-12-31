@@ -426,7 +426,8 @@ test('R-4 dashboard card: ok / empty / error; calendar links', async () => {
   assert(/5 stories · Daily quiz ready/.test(text(ok)) && ok.includes(`href="/current-affairs/date/${D}"`), 'count + quiz + All stories');
   assert(ok.includes(`data-ca-day="${D}"`) && new RegExp(`cas-cal__d--has[^"]*"[^>]*data-ca-day="${D}"`).test(ok), 'published day has a dot');
   const fut = V.addDays(TODAY, 1);
-  if (fut.slice(0, 7) === TODAY.slice(0, 7)) assert(new RegExp(`<span[^>]*data-ca-day="${fut}" data-ca-day-state="future"`).test(ok), 'future day is not a link');
+  // the card draws D's month (D = yesterday, IST): on the 1st, tomorrow is in a month the calendar does not show
+  if (fut.slice(0, 7) === D.slice(0, 7)) assert(new RegExp(`<span[^>]*data-ca-day="${fut}" data-ca-day-state="future"`).test(ok), 'future day is not a link');
   assert(!/href="[^"]*\?ca=\d{4}-\d{2}-\d{2}[^"]*"[^>]*data-ca-day-state="future"/.test(ok), 'no link to a future day');
   const empty = renderToStaticMarkup(await Card.CaTodayCard({ requested: EMPTY }));
   assert(/data-ca-card="empty"/.test(empty) && /Nothing published for/.test(text(empty)), 'empty');
