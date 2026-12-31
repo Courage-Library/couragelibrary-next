@@ -25,6 +25,13 @@ Each item has an owner condition. It is not started until the architect schedule
 - Fix: the drawer loads and sends the story's existing mappings (or omits the field so the service keeps them); gate with negative controls (a Studio save keeps the mappings; an empty list is refused, never written).
 - Condition: must be fixed before the first story is published (CA_SYNC_ENABLED is OFF today). Own lane, code only.
 
+## CA2-SUITE-QUARANTINE (owner, 2026-12-31 — found in CA-8.2): two legacy CA suites write / delete live Current Affairs data — MUST FIX BEFORE THE FIRST PUBLISH
+
+- `scripts/test_ca2_forensic_suite.cjs` starts with `DELETE FROM public.current_affairs_articles` (every article), reads the DB URL from .env.local without SAFE-NET and turns TLS verification off. `scripts/test_ca73_real_github_feed_staging.cjs` turns TLS verification off and inserts + deletes one live article (backlog CA73-SUITE-LIVE-WRITE). Neither is in any gate.
+- Owner 31 Dec: both must refuse to start against the production project — the same exit guard at the top of the file as the archived CA-7.4 suite (scripts/archive/ca7) — with a gate that proves the refusal (runs each file with a fake env, expects a non-zero exit and the REFUSED line before any connection; negative control: a copy without the guard is caught).
+- CA-8.2 ran the offline gates instead (owner accepted 31 Dec): CA75-RESILIENCE 19/19, CA-INGEST-KEY-STATUS 3/3, CA-8-2 13/13 (C82-07), DUP-KEY-OPTIONS 8/8.
+- Condition: must be fixed before the first story is published, next to CA-STUDIO-B2. Own lane, code only, no DB action.
+
 ## RESIL-MOCK (owner brief, 2026-12-31 — RESILIENCE-AUDIT D1): mock answers and attempt integrity, R1–R7 (BUILT, local on feat/resil-mock in C:/cl-resil-mock; push on "release", then ONE live dispatch for R2 — owner D2)
 
 Matrix: `docs/ops/RESILIENCE_AUDIT_MATRIX.md` (R1–R7). App code only, no migration, no DB write. Server authority,
