@@ -69,7 +69,16 @@ const OWNER = canOf(RBAC.all);
 // RBAC-FIX R-A: who could open each page BEFORE R-A (scripts/fixtures/rbac_ra_baseline.json: staff = staff + admin)
 const BASELINE = JSON.parse(read('scripts/fixtures/rbac_ra_baseline.json')).calls.filter((c) => c.kind === 'requireAdminPage');
 const pageFile = (href) => [`app${href}/page.tsx`, `app/(site)${href}/page.tsx`, `app/(site)/(admin-auth)${href}/page.tsx`].find((f) => fs.existsSync(path.join(ROOT, f)));
-const beforeOf = (href) => { const f = pageFile(href); const b = f && BASELINE.find((c) => c.f === f); return b ? b.before : undefined; };
+// CA-8.2 (owner named OK 31 Dec 2026): pages added AFTER R-A (no baseline row; the baseline file stays the pre-R-A record) with
+// the key their guard must name — such a page counts as staff only while its guard names exactly that key
+const AFTER_RA = { '/admin/current-affairs/review': 'current_affairs.edit' }; // CA-8.2: same key as the Studio
+const beforeOf = (href) => {
+  const f = pageFile(href);
+  const b = f && BASELINE.find((c) => c.f === f);
+  if (b) return b.before;
+  if (f && AFTER_RA[href]) return pageKey(read(f)) === AFTER_RA[href] ? 'staff' : `after R-A, guard is not ${AFTER_RA[href]}`;
+  return undefined;
+};
 /** the key a page's guard names: requireAdminPage({ permission: "k" }) → k; requireTeamPage (any team member) → team.dashboard */
 const pageKey = (src) => {
   const m = code(src).match(/requireAdminPage\(\{([^}]*)\}\)/);

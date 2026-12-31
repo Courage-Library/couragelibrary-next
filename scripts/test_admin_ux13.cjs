@@ -435,7 +435,9 @@ const user = (n, email, extra = {}) => ({
       // RBAC-RB follow-up: 14d6f8fe… → e3bbd77920e86759… (owner 23 Dec 2026: Settings becomes a labelled group of direct items — no tab
       // row; 5 new icon keys; the two PAYMENTS pages ride as Free & Pro tabs; keys / hrefs / ROUTE_PERMISSIONS unchanged;
       // gates ADMIN-UX-16 U16-01..05 + NAV-IA-1 N-6). Same meaning here.
-      'lib/admin/nav.ts': 'e3bbd77920e86759',
+      // CA-8.2: e3bbd779… → 9425aa04… (owner named OK 31 Dec 2026: Current affairs gets the tabs Studio + Review, both
+      // current_affairs.edit, + the ROUTE_PERMISSIONS line for /admin/current-affairs/review; every other line unchanged).
+      'lib/admin/nav.ts': '9425aa0455ce6f51',
     };
     const slice = (s, start, end) => {
       const i = s.indexOf(start);
