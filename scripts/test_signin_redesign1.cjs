@@ -308,8 +308,8 @@ const AUTH_LOGIC_PINS = {
   "app/(auth)/auth/forgot-password/forgot-password-form.tsx": "183a4b4a609f9080", // EMAIL-OTP: the code screen after the reset request; AUTH-FRAME-1: import path only
   "app/(auth)/auth/update-password/page.tsx": "19500bc1d32a060d", // AUTH-FRAME-1 / AUTH-UI-SPLIT (owner OK by name 26 Dec 2026): needs a session, else /auth/login?m=link-expired
   "app/(auth)/auth/update-password/update-password-form.tsx": "5fa0757db2aa4e12", // AUTH-FRAME-1 / AUTH-UI-SPLIT (owner OK by name 26 Dec 2026): import paths only (app/(auth), auth-ui-base)
-  "components/auth/google-signin-button.tsx": "7612ee2194e6c0eb",
-  "components/auth/turnstile-widget.tsx": "1339d870e52c4e77",
+  "components/auth/google-signin-button.tsx": "9fc3a6c33847f58d", // RESIL-ACCESS R21 (owner OK by name 31 Dec 2026): 7612ee21… → 9fc3a6c3… — onError on the same Google script + the "couldn&apos;t load on this network" line; nonce flow, script host and sign-in unchanged
+  "components/auth/turnstile-widget.tsx": "8a15081d631fa4c7", // RESIL-ACCESS R21 (owner OK by name 31 Dec 2026): 1339d870… → 8a15081d… — a failed script load is reported at once; Try again re-requests the SAME Turnstile URL; token / server check unchanged
   "components/auth/use-captcha-gate.ts": "87e0a8e39c6908aa",
   "components/auth/consent-checkbox.tsx": "3774f0fbe602e69c",
   "components/auth/password-field.tsx": "13e343a3794d5452", // AUTH-FRAME-1 / AUTH-UI-SPLIT (owner OK by name 26 Dec 2026): imports auth-ui-base only

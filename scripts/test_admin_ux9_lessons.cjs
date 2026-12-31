@@ -137,8 +137,10 @@ const PIN = {
   'components/learning/lesson-blocks-renderer.tsx': '442e87d4b2437aa2',
   // LEARN-CANONICAL L2 (owner, Learn tab mockup approved 21 Dec 2026): 72c70192… → 8e649142… — the lesson end only
   // ("Practice N on this topic" primary + "Next lesson: <name>" link, gate LEARN-CANONICAL-L2 L2-10); renderer untouched
-  'components/learning/master-lesson-page.tsx': '8e64914242681aee',
-  'services/learning/master-lesson.service.ts': '6ec740c301ff2154',
+  // RESIL-ACCESS R16 (owner OK by name 31 Dec 2026): page 8e649142… → e354c6d1…, service 6ec740c3… → 8b8763a7… — an access
+  // check with no answer shows "We couldn't check your access" instead of the Pro card (still locked; gate RESIL-ACCESS RA-16)
+  'components/learning/master-lesson-page.tsx': 'e354c6d13a7745d6',
+  'services/learning/master-lesson.service.ts': '8b8763a7b8d7ac2c',
   // RBAC-FIX R-A: bd43d6c0… → ba3463a3… re-pinned (the shell takes viewer {label, searchUsers} instead of role; the account
   // badge shows the viewer's label; the breadcrumb / bar markup is unchanged — T-01 still renders the crumbs)
   'components/admin/admin-top-header.tsx': 'ba3463a3fe21b2dc',
