@@ -186,3 +186,16 @@ the live job.
 - QB-KEY1 live with E-4 reads `questions.stale_after`, so it runs **after** the apply (post-apply gates), not before.
 - The local copy has no question rows. `CA84-LIVE --local` covers L-0 / L-1 and the apply / refuse / rollback round
   trip. L-2 to L-5 run in `--pre` and in the default mode.
+
+## 7. First full offline run (281/288) and fixes
+
+- Fixed in lane code, with no pin changed:
+  - RBAC-RA RA-2: the Daily 10Q guard calls are inline again.
+  - MOCK-RULES2A K-03 / K-04: the template insert form, and the CA84-LIVE kind now goes through `_mock-kind.cjs`.
+  - TYPES1 unknownAs: the new cast is removed.
+  - ADMIN-CONSISTENCY C-04: the question panel uses the shared ExamPicker.
+  - LIVE-ISOLATION I-5: the CA84-LIVE text needle was read as DDL; it no longer looks like a DDL statement.
+  - Commit 7faa91a4.
+- Owner choices (question dialog, 31 Dec):
+  - E-5: the 196 line sits **above** the 195 line, so CA75-RESILIENCE R-10's pinned 195 line is unchanged.
+  - GATE-LOG-ALWAYS G-8: CA84-LIVE is classified **security** in `scripts/live/gate-classes.json`.
