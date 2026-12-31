@@ -8,6 +8,7 @@ import { StudioField, studioControl, studioPrimaryAction, studioQuietAction } fr
 import { SquareTag, stageTone } from "@/components/admin/questions/question-ui";
 import { ApproveLabel, ReviewBodySkeleton, createItemCache, isTypingTarget, type ApproveState } from "@/components/admin/questions/review-polish";
 import { Dialog } from "@/components/ui/dialog";
+import { CaMcqPanel } from "@/components/admin/current-affairs/ca-mcq-panel";
 import {
   CA_IMPORTANCE,
   CA_REVIEW_CATEGORIES,
@@ -284,6 +285,22 @@ export function CaReviewDrawer({
     [getDetail, show, onStage],
   );
 
+  /**
+   * CA-8.4: a question was linked → read the story again and take ONLY its fresh mappings (the reviewer's unsaved edits
+   * stay). The next save sends the question list with the new question in it, so the save never removes it.
+   */
+  const refreshMappings = useCallback(
+    (id: string) => {
+      cache.current.drop(id);
+      getDetail(id).then((res) => {
+        if (openRef.current !== id || errorOf(res) || !res.data) return;
+        const a = res.data as AdminCurrentAffairsFullArticle;
+        setArticle((cur) => (cur && cur.id === a.id ? { ...cur, questionMappings: a.questionMappings, taxonomyMappings: a.taxonomyMappings, examMappings: a.examMappings, learningMappings: a.learningMappings } : cur));
+      });
+    },
+    [getDetail],
+  );
+
   /** the stage of the loaded VERSION (fresh after every change): approve and submit filter on it */
   const status = article ? article.activeVersion.status : null;
   const draft = edits ?? null;
@@ -521,6 +538,8 @@ export function CaReviewDrawer({
                 <DraftView draft={draft} article={article} />
               )}
               {item.feedback && <p className="rounded-control bg-warning-50 px-3 py-2 text-body-sm text-warning-800">Earlier note: {item.feedback}</p>}
+              <CaMcqPanel article={article} onLinked={() => articleId && refreshMappings(articleId)} />
+
               {approvable && (
                 <fieldset className="cl-rq-checks rounded-card" data-ca-review-checklist="">
                   <legend className="sr-only">Your checks</legend>

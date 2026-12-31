@@ -72,6 +72,10 @@
   "durable_objects": { "bindings": [{ "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DOQueueHandler"] }],
   "images": { "binding": "IMAGES" },
+  // CA-8.4 (owner 31 Dec 2026, AI = A): Workers AI for the Current Affairs question draft (lib/ai/workers-ai.ts). Used only
+  // while the Worker var CA_AI_DRAFT_ENABLED is exactly "true" (owner-only, default OFF); at most CA_AI_DRAFT_DAILY_CAP
+  // (≤ 50) drafts per IST day; story text only.
+  "ai": { "binding": "AI" },
   // OTP-ATTEMPT-LIMIT (owner 25 Dec 2026): per real IP (an HMAC of CF-Connecting-IP), lib/auth/otp-attempts.ts OTP_LIMITERS
   // AUTH-RESIL (owner D6, 31 Dec 2026): + per e-mail (an HMAC of the address, strict); per IP raised (looser)
   "ratelimits": [

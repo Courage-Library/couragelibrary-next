@@ -6,6 +6,7 @@ import { Container } from '@/components/ui/legacy/container';
 import { JsonLd } from '@/components/seo/json-ld';
 import { CaErrorState } from '@/components/current-affairs/ca-states';
 import { CaStoryRow } from '@/components/current-affairs/ca-story-row';
+import { CaSaveToRevise } from '@/components/current-affairs/ca-save-to-revise';
 import '@/components/current-affairs/ca-student.css';
 import { CurrentAffairsStudentService } from '@/services/current-affairs-student.service';
 import { constructMetadata } from '@/lib/seo/metadata';
@@ -17,8 +18,9 @@ import { caBreadcrumbJsonLd, caDayPath, caStoryPath, newsArticleJsonLd, storyCru
 /**
  * CA-8.3 story page (owner mockup "Story page"): category, headline, "Verified" (every story here passed review and was
  * published), the exams it matters for, key points, the key facts table, sources with their tier, lesson / practice
- * links and "Report an error". "Save to revise" is not rendered until CA-8.4 wires it (owner 30 Dec: no disabled or
- * coming-soon controls).
+ * links and "Report an error". CA-8.4 (owner D5): "Save to revise" appears only after the signed-in student has answered
+ * the story's question (CaSaveToRevise asks from the browser; this page is cached for everyone). No disabled or
+ * coming-soon control before that (owner 30 Dec).
  * Only a PUBLISHED article through its published-version pointer is rendered (CurrentAffairsStudentService.readStory);
  * a draft, an archived story or an unknown slug → 404; a failed read → the "Couldn't load" state (noindex), never a 404.
  * SEO: NewsArticle (dateModified moves with a correction) + BreadcrumbList; the generated share card next to this file.
@@ -164,6 +166,7 @@ export default async function CurrentAffairsArticleReaderPage({ params }: Articl
           )}
 
           <div className="cas-actions">
+            <CaSaveToRevise slug={s.slug} />
             <a href={reportHref(s.slug)} className="cas-btn" data-ca-report="">
               Report an error
             </a>
