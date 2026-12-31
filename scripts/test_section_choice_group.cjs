@@ -513,6 +513,7 @@ try {
         + (a.rules.some((x) => /^OTP-ATTEMPT-LIMIT \(migration 186, owner 2026-12-25\): max total raised by exactly 1 and B-service by 1 for fn_otp_attempt /.test(x)) && a.functions['fn_otp_attempt(p_key text, p_action text)'] ? 1 : 0) // OTP-ATTEMPT-LIMIT 186: +1
         + (a.rules.some((x) => /^SIGNED-IN-DEVICES \(migration 189, owner 2026-12-26\): max total \/ client_executable_callable \/ A raised by exactly 2 for fn_my_sessions and fn_sign_out_session /.test(x)) && a.functions['fn_sign_out_session(p_session_id uuid)'] ? 2 : 0) // SIGNED-IN-DEVICES 189: +2
         + (a.rules.some((x) => /^MOCK-RULES 2a \(migration 193, owner go 2026-12-27\): max total \/ client_executable_callable \/ A raised by exactly 1 for fn_set_free_limits_enabled /.test(x)) && a.functions['fn_set_free_limits_enabled(p_enabled boolean)'] ? 1 : 0) // MOCK-RULES 2a 193: +1
+        + (a.rules.some((x) => /^TOPIC-MASTERY-1 \(migration 197, owner 2026-12-31\): max total \/ client_executable_callable \/ A raised by exactly 1 for fn_topic_status /.test(x)) && a.functions['fn_topic_status(p_topic_ids uuid[])'] ? 1 : 0) // TOPIC-MASTERY-1 197: +1
       && ['fn_mock_build_state(p_mock_test_id uuid)', 'fn_mock_build(p_mock_test_id uuid, p_plan jsonb)', 'fn_attempt_answer_writable(p_attempt_id uuid, p_mock_question_id uuid)'].every((k) => a.functions[k])
       && !Object.keys(a.functions).some((k) => /choice/.test(k));
     check('D-12 the allow-list records 161: no new SECURITY DEFINER, max total 135 unchanged, the 3 replaced entries kept', Boolean(ok));

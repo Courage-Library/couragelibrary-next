@@ -82,6 +82,7 @@ PUBLISH-CONFIRM-LIVE the crash at the first draft).
 | `scripts/live/test_taxonomy_merge_fk_live.cjs` | TAXONOMY-MERGE-FK-CLASSIFIED-LIVE | not team | service role and anon |
 | `scripts/live/test_taxonomy_merge_qa_fixture_guard_live.cjs` | TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE | not team | service role and anon |
 | `scripts/live/test_test_content_155.cjs` | TEST-CONTENT-155-LIVE | not team | anon and the service role |
+| `scripts/live/test_topic_mastery_197.cjs` | TOPIC-MASTERY-197-LIVE | not team | TOPIC-MASTERY-1 (migration 197, owner 31 Dec 2026): stub students (AAL1) of the rolled-back transaction call fn_topic_status; anon and the service role refused (42501); the QA admin id only as the publisher of the fixture questions / lessons (data, owner role / service role) |
 | `scripts/live/test_username1.cjs` | USERNAME-1-LIVE | not team | a student; QA staff / admin ids as data |
 | `scripts/test_ci_speed1_b.cjs` | CI-SPEED-1-B (offline) | not team | a code string in an offline fixture; no database |
 | `scripts/test_drill1.cjs` | DRILL1 | not team | SQL: a made-up student; the QA staff uses a real AAL2 PostgREST session (qa-session.cjs) |
@@ -99,4 +100,4 @@ Closed (owner 2026-12-21, EDITOR-LIVE-E07): `scripts/test_gap2_4b_editor.cjs` wa
 mode archived leftover QA drafts as the QA admin with an AAL1 token in a committed transaction. The mode is dropped; the
 script is offline only and sets no claims any more (CI coverage unchanged: EDITOR offline, GAP2-4A, RLS P-8).
 
-Totals: 27 converted, 4 service-only refusal, 37 not team, 0 open.
+Totals: 27 converted, 4 service-only refusal, 38 not team, 0 open.

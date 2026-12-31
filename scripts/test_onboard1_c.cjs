@@ -174,7 +174,8 @@ function oc02(allow = SRC.allow) {
   const r186 = a.rules.some((r) => /^OTP-ATTEMPT-LIMIT \(migration 186, owner 2026-12-25\): max total raised by exactly 1 and B-service by 1 for fn_otp_attempt /.test(r)) ? 1 : 0; // OTP-ATTEMPT-LIMIT 186 (owner 25 Dec 2026): +1 total / B-service later
   const r189 = a.rules.some((r) => /^SIGNED-IN-DEVICES \(migration 189, owner 2026-12-26\): max total \/ client_executable_callable \/ A raised by exactly 2 for fn_my_sessions and fn_sign_out_session /.test(r)) ? 2 : 0; // SIGNED-IN-DEVICES 189: +2 total / client / A
   const r193 = a.rules.some((r) => /^MOCK-RULES 2a \(migration 193, owner go 2026-12-27\): max total \/ client_executable_callable \/ A raised by exactly 1 for fn_set_free_limits_enabled /.test(r)) ? 1 : 0; // MOCK-RULES 2a 193: +1 total / client / A (fn_set_free_limits_enabled)
-  if (a.max.total !== base.total + 1 + r186 + r189 + r193 || a.max.client_executable_callable !== base.client_executable_callable + 1 + r189 + r193 || a.max.A !== base.A + 1 + r189 + r193 || a.max['B-service'] !== base['B-service'] + r186 || a.max.anon_or_public !== base.anon_or_public)
+  const r197 = a.rules.some((r) => /^TOPIC-MASTERY-1 \(migration 197, owner 2026-12-31\): max total \/ client_executable_callable \/ A raised by exactly 1 for fn_topic_status /.test(r)) ? 1 : 0; // TOPIC-MASTERY-1 197: +1 total / client / A (fn_topic_status)
+  if (a.max.total !== base.total + 1 + r186 + r189 + r193 + r197 || a.max.client_executable_callable !== base.client_executable_callable + 1 + r189 + r193 + r197 || a.max.A !== base.A + 1 + r189 + r193 + r197 || a.max['B-service'] !== base['B-service'] + r186 || a.max.anon_or_public !== base.anon_or_public)
     p.push(`max ${JSON.stringify(a.max)} ≠ main ${JSON.stringify(base)} + 1 total / client / A`);
   return p;
 }
