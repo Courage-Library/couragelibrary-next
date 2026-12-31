@@ -10,12 +10,15 @@ autosave, tab-switch and anti-cheat rules unchanged; the exam look unchanged (re
   sent when the earlier one returns, so an older answer never arrives after a newer one. A save whose delivery is unknown
   (timeout / network / 5xx other than our 503) is re-sent once 30 s later (HEAL_MS). The submit reads the server's copy
   (GET attempt-state?answers=1) and re-sends every answer it holds differently before scoring. Residual (documented, no
-  migration): a request delayed by more than 30 s inside the network could still land late; a per-question sequence
-  column would close it (needs a migration → owner).
+  migration): a request delayed by more than 30 s inside the network could still land late → RESIL-MOCK-SEQ (below).
 - **R2 lost session ≠ time over**: save / submit / attempt-state answer 401 AUTH_REQUIRED (signed out), 404
   ATTEMPT_NOT_FOUND (another account), 503 (could not check) — never 409 "closed". The player pauses the autosave,
   keeps every answer on the device, shows "Sign in again" (back to the same test: the take page resumes the same
   attempt and merges the device queue) or "Sign out" (another account); a good state check resumes and sends them.
+  STUDENT-UI-AUDIT question (owner 31 Dec): a refused save (database write rule, 42501) used to be "closed" every time,
+  so a question outside the paper or a session lost mid-request showed "Time is over — saving stopped" while time
+  remained. Now "closed" only when a fresh read shows the attempt closed or past its save window; in time → 503
+  (retried), session gone → 401 / 404. Proof: RESIL-MOCK RM-8 (control: the old mapping answers "closed" in time).
 - **R3 half-failed submit**: the close is conditional (`status = in_progress`); a failed close is not a success; a retry
   that finds the result row while the attempt is open brings the result up to date, upserts the section rows and
   closes it; only the call that closed it runs Mistake Vault + coins (once). The finalize sweep reads the least recently
@@ -28,21 +31,31 @@ autosave, tab-switch and anti-cheat rules unchanged; the exam look unchanged (re
 - **R7 (D3)**: the device copies are kept after a submit; the result page compares them with the server and names the
   answers not received ("2 answers were not received by the server before the time limit, so they were not counted:
   Questions 3 and 7."), then clears them. Not counted, never accepted late.
-- Gates: RESIL-MOCK (new, offline: RM-1..RM-7, the audit's two simulations are RM-1 / RM-2, negative controls for each);
+- Gates: RESIL-MOCK (new, offline: RM-1..RM-8, the audit's two simulations are RM-1 / RM-2, negative controls for each);
   fixture page check `scripts/live/test_resil_mock_pages.cjs` (S-1..S-7, local fixture build only).
-- Gate changes for the owner's named OK: PLAYER-RESUME PR-01 (a missing attempt is "not_found", no longer "closed"),
+- Gate changes — owner named OK 31 Dec, all six exactly as reported: PLAYER-RESUME PR-01 (a missing attempt is "not_found", no longer "closed"),
   EXAM-FINALIZE-1 in-memory DB (upsert + the section_results UNIQUE, as in the database), ci-gates.yml offline list +
   `ci-speed1-gate-pin.json` offline_added "RESIL-MOCK" (offline 281 → 282).
-- ROUTE-JS-BUDGET (owner named OK needed — caps only go down): same-folder builds vs origin/main 966f0d07 (gzip, first
+- ROUTE-JS-BUDGET (owner named OK 31 Dec, applied): same-folder builds vs origin/main 966f0d07 (gzip, first
   load): take page 154,151 → 156,421 B (+2,270; cap 154,624), result page 146,596 → 147,482 B (+886; cap 146,944); every
   other route +2 B (webpack runtime), all under their caps. Trimmed first (take +2,704 → +2,270, result +1,842 → +886:
   shared error card left as on main, exam error screen in plain markup, no sanitiser import, the result notice reads the
   device copies directly). Lazy chunks were not used: each adds runtime bytes to every route, and signup has 5 B left.
-  Proposed caps (today's size rounded up to the next 0.5 KiB, as the file's rule): take 154,624 → 156,672; result
-  146,944 → 147,968.
+  Caps (today's size rounded up to the next 0.5 KiB): take 154,624 → 156,672 (153.0 KiB); result 146,944 → 147,968
+  (144.5 KiB). Owner: these two caps are the CEILING for UI-2 / UI-3 — the exam and result redesign must fit inside
+  them; no further raise. (The note field of route-js-budget.json is unchanged: owner "anything else changing in those
+  files: STOP"; this entry is the record.)
 - Checks (local, 31 Dec): OFFLINE-LOCAL 284/284 (db8eca6c); RESIL-MOCK 7/7; SERVER-CHECKS-LOCAL 9/10 — build (= typecheck)
   and modes 1–4 pass, ROUTE-JS-BUDGET fails until the caps above are approved; fixture build: RESIL-MOCK-PAGES 9/9,
   EXAM-UX-1 pages 69/69 (unchanged player layout).
+
+## RESIL-MOCK-SEQ (owner, 2026-12-31): per-question save sequence (DB lane, LATER; needs a migration)
+
+A per-question sequence / version number on attempt_answers (the device sends it, the write keeps only a higher one), so
+a save delayed in the network by more than 30 s can never land over a newer answer. Today's mitigation (RESIL-MOCK R1):
+one save per question on the wire, a heal re-send 30 s after an uncertain delivery, and the pre-submit reconcile (the
+submit reads the server's copy and re-sends every answer it holds differently before scoring). Needs: migration +
+backup / dry-run / apply, a write-rule change (fn_attempt_answer_writable or a trigger), its live gates, one dispatch.
 
 ## RESILIENCE-AUDIT (owner, 2026-12-31 — D10): one entry per risk of `docs/ops/RESILIENCE_AUDIT_MATRIX.md` (OPEN; nothing is built until the owner schedules a lane)
 
