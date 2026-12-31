@@ -1630,9 +1630,15 @@ export class AssessmentService {
       });
 
     // F3 (R7): the client shows "Saved" only on a confirmed write. RLS lets a student write answers only to their own
-    // IN-PROGRESS attempt, so a policy refusal (42501) means the attempt is closed (submitted / time over): stop retrying.
+    // in-progress attempt, inside its time, for a question of their paper. RESIL-MOCK R2: a policy refusal (42501) is
+    // "closed" (the player shows "Time is over") only when a fresh read shows the attempt closed or past its save
+    // window; a lost session is "auth" / "not_found"; anything else (a question outside the paper) is "error".
     if (!error) return "ok";
-    return (error as { code?: string }).code === "42501" ? "closed" : "error";
+    if ((error as { code?: string }).code !== "42501") return "error";
+    const { data: again, error: againErr } = await supabase.from("test_attempts").select("status, started_at").eq("id", attemptId).maybeSingle();
+    if (!again || againErr) return AssessmentService.whyNoAttempt(supabase, againErr);
+    if (again.status !== "in_progress") return "closed";
+    return Date.now() > attemptDeadline(again.started_at, duration).getTime() + SAVE_GRACE_SECONDS * 1000 ? "closed" : "error";
   }
 
   /**

@@ -18,6 +18,8 @@
  *        bad samples ignored); no device clock
  *   RM-7 R6 + R7: the exam error screen has no "Go Home" and resumes by reloading; answers not received are named
  *        exactly (D3) and the device copies are not cleared before the result page has compared them
+ *   RM-8 R2 a refused save (database rule 42501) is "closed" (= "Time is over") only when a fresh read shows the attempt
+ *        closed or past its save window; in time → "error" (503, retried); session gone → "auth"
  * Run: node scripts/test_resil_mock.cjs
  */
 const fs = require('fs');
@@ -316,6 +318,58 @@ async function scenarioB(S) {
     userClient = null;
     assert(oldSave === 'closed', `control must reproduce the audit (closed), got ${oldSave}`);
     return 'auth / not_found / error · submit AUTH_REQUIRED / SESSION_UNAVAILABLE / ATTEMPT_NOT_FOUND · control: closed';
+  });
+
+  await test('RM-8 R2 a refused save never shows "Time is over" while time remains (STUDENT-UI-AUDIT question)', async () => {
+    // The database write rule (fn_attempt_answer_writable) refuses with 42501 for a lost session, a closed attempt, time
+    // over AND a question outside the student's paper. Only a fresh read that shows the attempt closed or past its save
+    // window may answer "closed" (→ 409 → the player's "Time is over — saving stopped").
+    DB = makeDb();
+    const m = seedMock();
+    const recent = new Date(Date.now() - 5 * 60e3).toISOString();
+    const reads = (...rows) => {
+      let n = 0;
+      return {
+        auth: { getUser: async () => ({ data: { user: { id: 'u1' } }, error: null }) },
+        from: (table) => {
+          const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: rows[Math.min(n++, rows.length - 1)], error: null }), upsert: async () => ({ data: null, error: table === 'attempt_answers' ? { code: '42501', message: 'new row violates row-level security policy' } : null }) };
+          return q;
+        },
+      };
+    };
+    const row = (o = {}) => ({ status: 'in_progress', started_at: recent, mock_test_id: m.mockId, ...o });
+    const save = (Svc = AssessmentService) => Svc.saveAnswer('att', m.qs[0], 'A', false, 5);
+    userClient = reads(row(), row());
+    const inTime = await save();
+    assert(inTime === 'error', `refused while in time (question outside the paper) → error (503, never "closed"), got ${inTime}`);
+    userClient = reads(row(), row({ status: 'submitted' }));
+    const submitted = await save();
+    assert(submitted === 'closed', `refused and the attempt is submitted → closed, got ${submitted}`);
+    userClient = reads(row(), row({ started_at: hoursAgo(2) }));
+    const late = await save();
+    assert(late === 'closed', `refused and past the save window (server clock) → closed, got ${late}`);
+    const gone = reads(row(), null);
+    gone.auth = { getUser: async () => ({ data: { user: null }, error: { name: 'AuthSessionMissingError', message: 'Auth session missing!', status: 400 } }) };
+    userClient = gone;
+    const signedOut = await save();
+    assert(signedOut === 'auth', `refused and the session is gone → auth (401), got ${signedOut}`);
+    // the player: "Time is over" comes only from 409 ("closed") or the server-synced countdown's auto submit
+    const S = code(read('lib/assessment/answer-sync.ts'));
+    assert((S.match(/return "closed"/g) || []).length === 2 && /if \(res\.status === 409\) return "closed";/.test(S), 'answer-sync: only HTTP 409 becomes "closed"');
+    const R = code(read('app/api/assessment/save-answer/route.ts'));
+    assert((R.match(/status: 409/g) || []).length === 1 && /result === "closed"\) return NextResponse\.json\(\{ success: false, code: "ATTEMPT_CLOSED" \}, \{ status: 409 \}\)/.test(R), 'save route: 409 only for "closed"');
+    const P = code(read('app/(exam)/mock-tests/[id]/take/player-client.tsx'));
+    assert((P.match(/"time_expired"/g) || []).length >= 1 && /setSubmissionState\(isAutoSubmit \? "time_expired" : "submitting"\)/.test(P), 'player: "time_expired" only on the auto submit');
+    // negative control: the old mapping (every 42501 = "closed") shows time over while time remains
+    userClient = null;
+    const svcSrc = read('services/assessment.service.ts');
+    const oldSrc = mutate(svcSrc, /    if \(\(error as \{ code\?: string \}\)\.code !== "42501"\) return "error";\n[\s\S]*?\? "closed" : "error";\n/, '    return (error as { code?: string }).code === "42501" ? "closed" : "error";\n');
+    const { AssessmentService: Old } = loadFrom('services/assessment.service.ts', oldSrc);
+    userClient = reads(row(), row());
+    const oldInTime = await save(Old);
+    userClient = null;
+    assert(oldInTime === 'closed', `control must reproduce the gap (closed while in time), got ${oldInTime}`);
+    return 'in time → error · submitted → closed · past window → closed · signed out → auth · only 409 / auto submit show time over · control: closed';
   });
 
   await test('RM-4 R3 half-failed submit finished by the retry; side effects once; the sweep cannot be starved', async () => {
