@@ -16,5 +16,6 @@ tested the Current Affairs machine sync (October 2026). They were moved here, no
   28 Dec 2026 (a read-only count).
 - **Rule:** test data never goes into the live content tables. The CA sync is tested offline against in-memory fakes
   (CA75-RESILIENCE). Its live gate comes with 7.5b and uses QA-marked fixture rows only.
-- **Still in `scripts/`:** `test_ca73_real_github_feed_staging.cjs` also disables TLS verification and writes and deletes one
-  live article. It was not part of D5 and is left as it is. Backlog CA73-SUITE-LIVE-WRITE asks whether to archive it too.
+- **Still in `scripts/`:** `test_ca73_real_github_feed_staging.cjs` and 6 other legacy CA suites (ca1, ca2, ca3, ca5, ca6, ca72)
+  also disable TLS verification and write live CA rows. Since CA-PREPUBLISH (31 Dec 2026) each starts with a local-only guard
+  (it refuses anything but 127.0.0.1 / localhost / ::1), proven by the offline gate CA-PREPUBLISH.

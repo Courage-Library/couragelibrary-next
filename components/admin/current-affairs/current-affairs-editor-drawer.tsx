@@ -14,6 +14,7 @@ import {
 import {
   CurrentAffairsCategory,
   CurrentAffairsImportPayload,
+  CurrentAffairsSavePayload,
   CurrentAffairsImportanceTier,
   CurrentAffairsSourceTier,
   ALL_CURRENT_AFFAIRS_CATEGORIES,
@@ -166,7 +167,9 @@ export function CurrentAffairsEditorDrawer({
     setErrors([]);
     setSuccessMessage(null);
 
-    const payload: CurrentAffairsImportPayload = {
+    // CA-PREPUBLISH (CA-STUDIO-B2): this drawer has no mapping controls, so an edit save leaves all four mapping lists
+    // out and the server keeps the stored ones (it used to send empty lists, which wiped them).
+    const payload: CurrentAffairsSavePayload = {
       headline: headline.trim(),
       slug: slug.trim() || undefined,
       newsDate,
@@ -184,8 +187,6 @@ export function CurrentAffairsEditorDrawer({
           citationContext: s.citationContext?.trim() || undefined,
         }))
         .filter((s) => s.url && s.title),
-      taxonomyMappings: [],
-      examMappings: [],
     };
 
     try {
@@ -211,7 +212,9 @@ export function CurrentAffairsEditorDrawer({
         const res = await fetch('/api/admin/current-affairs/articles', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
+          // a new manual draft has no stored mappings yet; the Studio has no taxonomy picker, so gate 1 refuses it
+          // (backlog CA-STUDIO-CREATE-TAXONOMY) — nothing is written
+          body: JSON.stringify({ ...payload, taxonomyMappings: [], examMappings: [] } satisfies CurrentAffairsImportPayload),
         });
         const json = await res.json();
         if (!res.ok || !json.success) {

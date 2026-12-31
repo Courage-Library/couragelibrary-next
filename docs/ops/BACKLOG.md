@@ -48,14 +48,46 @@ Each item has an owner condition. It is not started until the architect schedule
 - **Owner 31 Dec — screenshots approved with 2 fixes (done, E2E asserts both at 3 sizes):** "Your checks" label on top with the 3 checks left-aligned under it; on a phone (480 px or narrower) Approve & next is full width on its own bottom row, ‹ › Edit Reject on the row above.
 - **Gate pins — owner named OK 31 Dec (each diff is only the new route on `current_affairs.edit` and its nav tab), applied:** SEC1C S-01 admin pages 65 → 66 (+current-affairs/review); ADMIN-UX1B AB-02 `AFTER_RA` = { /admin/current-affairs/review: current_affairs.edit } (the pre-R-A baseline file untouched; the page counts as staff only while its guard names that key); ADMIN-UX-13 U-09 nav.ts e3bbd77920e86759 → 9425aa0455ce6f51 (tabs Studio + Review, both current_affairs.edit, + the ROUTE_PERMISSIONS line); ADMIN-UX-16 U16-05 both staff lists + /admin/current-affairs/review. CI list: `q CA-8-2 node scripts/test_ca8_2.cjs || fail=1` right after CA-8-3's line, `offline_added` + "CA-8-2" after "CA-8-3".
 
-## CA-STUDIO-B2 (owner, 2026-12-31 — found in CA-8.2 Step 0): the Studio editor drawer sends empty taxonomy mappings — MUST FIX BEFORE THE FIRST PUBLISH
+## CA-PREPUBLISH (owner brief, 2026-12-31): CA-STUDIO-B2 + CA2-SUITE-QUARANTINE in one lane (BUILT, local on feat/ca-prepublish in C:/cl-ca-prepublish; code only, no migration, no DB action; push on "release" after RESIL-ACCESS part 1 and UI-0, then ONE live dispatch)
+
+- **Step 0 findings (31 Dec, read-only):**
+  - B2 was wider than its entry below: the drawer sent taxonomy `[]` AND exam `[]` and left learning / question out, and `saveDraft` deleted all four mapping tables and re-inserted from the request without checking a single write. So any Studio save would wipe the exam, learning and question mappings.
+  - `saveDraft` refused only PUBLISHED versions (APPROVED / COMPILED / ARCHIVED were editable in place).
+  - The CA-7.4 archive guard is unconditional (no ref check), and the only project in `.env.local` is production.
+  - The same scan found 5 more legacy CA suites writing live CA rows with TLS verification off: `test_ca3_forensic_suite.cjs` (also `DELETE FROM public.current_affairs_articles` with no filter), `test_ca5`, `test_ca6`, `test_ca72_feed_adapter.cjs` (own rows) and `test_ca1` (rolled back).
+- **Owner decisions (31 Dec):**
+  - **D1:** a mapping list left out of a save keeps the stored mappings; a list that is sent is the complete list (only gone rows removed, only new rows added, every write checked). The Studio drawer leaves all four out (it has no mapping controls).
+  - **D2:** only DRAFT / IN_REVIEW versions are saved (`NOT_EDITABLE`).
+  - **D3:** while a story has a published version, a draft save cannot change its mappings (`MAPPINGS_LOCKED_PUBLISHED`) → backlog CA-VERSION-MAPPINGS.
+  - **D4:** Studio "Create" stays as it is (gate 1 refuses, nothing written) → backlog CA-STUDIO-CREATE-TAXONOMY.
+  - **D5:** local-only guard: refuse unless every database / Supabase URL (process env and `../.env.local`) is 127.0.0.1 / localhost / ::1; a missing or broken value refuses. Owner scope added 31 Dec: all 7 suites (ca1, ca2, ca3, ca5, ca6, ca72, ca73). Confirmed first: none of the 7 is run by any workflow, CI runner or package script.
+  - **D6:** one gate, CA-PREPUBLISH.
+- **Built:**
+  - `lib/current-affairs/mapping-save.ts` (the plan: keep / remove / add / update per list), `saveDraft`: fail-closed read of the stored mappings, the plan before any write, D2 + D3, checked writes. Not one transaction (no RPC without a migration): a failed write stops the save and names the list, and no step deletes a row the save still wants.
+  - The Studio drawer sends no mapping list on an edit (create unchanged). The CA-8.2 review save is unchanged (sends all four; an unchanged list now writes nothing, and exam display priority is no longer reset to 100).
+  - The 7 suites start with one identical guard (fs / path built-ins only before it; nothing connects).
+- **Gate:** CA-PREPUBLISH (`scripts/test_ca_prepublish.cjs`, 13 checks, each with negative controls incl. the old behaviour and an unguarded copy): P-01..P-09 run the real service on an in-memory database; S-01..S-04 run each suite copy in a temp folder under a preload that blocks every module load and fetch (42 refusals, 14 local passes stopped at the first module load).
+- **Pins (owner named OK in advance, applied):** `q CA-PREPUBLISH node scripts/test_ca_prepublish.cjs || fail=1` right after CA-8-2's line in `ci-gates.yml`; `"CA-PREPUBLISH"` after `"CA-8-2"` in `offline_added` of `scripts/ci/ci-speed1-gate-pin.json`. No other gate changed (CA-8-2 13/13, SEC-1B 28/28, ADMIN-BUTTONS-1 10/10, TYPES-1 9/9 unchanged).
+- **CA73-SUITE-LIVE-WRITE** is closed by this lane (the suite refuses anything but a local database).
+
+## CA-VERSION-MAPPINGS (owner, 2026-12-31 — from CA-PREPUBLISH D3): mappings per version, not per article (OPEN; migration, own lane)
+
+- Taxonomy / exam / learning / question mappings belong to the article, and the student page reads them next to the published version. A draft revision cannot carry its own mappings, so CA-PREPUBLISH refuses any mapping change in a draft save while the story has a published version (`MAPPINGS_LOCKED_PUBLISHED`).
+- Fix: version-scoped mappings (migration), copied into a revision and switched with the published pointer.
+- **Condition (owner):** must land before CA-8.4 if CA-8.4 adds or changes mappings on published stories.
+
+## CA-STUDIO-CREATE-TAXONOMY (owner, 2026-12-31 — from CA-PREPUBLISH D4): Studio "Create" cannot pass gate 1 (OPEN)
+
+- The Studio drawer has no taxonomy picker, so a new manual draft is sent with `taxonomyMappings: []` and gate 1 always refuses it. Nothing is written (fails closed). Fix: a taxonomy picker (UI) in the create path, with a gate.
+
+## CA-STUDIO-B2 (owner, 2026-12-31 — found in CA-8.2 Step 0): the Studio editor drawer sends empty taxonomy mappings — MUST FIX BEFORE THE FIRST PUBLISH (BUILT in CA-PREPUBLISH, local)
 
 - The Studio's own editor drawer (Current affairs › Studio) sends `taxonomyMappings: []` on save. Gate 1 refuses that save, so editing a story from the Studio fails; with gate 1 off, the save would wipe the story's mappings.
 - The CA-8.2 review screen does not use that drawer (it sends the stored mappings back unchanged), so review + approve work; the Studio editor is the broken path.
 - Fix: the drawer loads and sends the story's existing mappings (or omits the field so the service keeps them); gate with negative controls (a Studio save keeps the mappings; an empty list is refused, never written).
 - Condition: must be fixed before the first story is published (CA_SYNC_ENABLED is OFF today). Own lane, code only.
 
-## CA2-SUITE-QUARANTINE (owner, 2026-12-31 — found in CA-8.2): two legacy CA suites write / delete live Current Affairs data — MUST FIX BEFORE THE FIRST PUBLISH
+## CA2-SUITE-QUARANTINE (owner, 2026-12-31 — found in CA-8.2): two legacy CA suites write / delete live Current Affairs data — MUST FIX BEFORE THE FIRST PUBLISH (BUILT in CA-PREPUBLISH, local; widened to 7 suites)
 
 - `scripts/test_ca2_forensic_suite.cjs` starts with `DELETE FROM public.current_affairs_articles` (every article), reads the DB URL from .env.local without SAFE-NET and turns TLS verification off. `scripts/test_ca73_real_github_feed_staging.cjs` turns TLS verification off and inserts + deletes one live article (backlog CA73-SUITE-LIVE-WRITE). Neither is in any gate.
 - Owner 31 Dec: both must refuse to start against the production project — the same exit guard at the top of the file as the archived CA-7.4 suite (scripts/archive/ca7) — with a gate that proves the refusal (runs each file with a fake env, expects a non-zero exit and the REFUSED line before any connection; negative control: a copy without the guard is caught).
@@ -401,7 +433,7 @@ and the 7.5b sync runs inside the app on `CRON_SECRET`. **Owner decision (28 Dec
 from the health check, CA-INGEST-KEY-STATUS follows) in its own small lane. Auth change → one live dispatch. Until then it
 stays closed (401).
 
-## CA73-SUITE-LIVE-WRITE (owner, 2026-12-28 — from CA-7.5a): `scripts/test_ca73_real_github_feed_staging.cjs` writes live with TLS off (OPEN; owner decides)
+## CA73-SUITE-LIVE-WRITE (owner, 2026-12-28 — from CA-7.5a): `scripts/test_ca73_real_github_feed_staging.cjs` writes live with TLS off (CLOSED by CA-PREPUBLISH, local: the suite refuses anything but a local database)
 
 Like the archived CA-7.4/7.5/7.6 suites, it connects with TLS verification disabled and writes and deletes one live article.
 It is in no gate. Not part of D5, so it was left in `scripts/`. Recommendation: archive it the same way.

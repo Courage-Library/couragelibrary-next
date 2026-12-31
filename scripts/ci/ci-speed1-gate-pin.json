@@ -207,7 +207,8 @@
   "CA-8-3",
   "RESIL-MOCK",
   "CA-8-2",
-  "RESIL-ACCESS"
+  "RESIL-ACCESS",
+  "CA-PREPUBLISH"
  ],
  "offline_before": [
   "CI-SUPPORT",

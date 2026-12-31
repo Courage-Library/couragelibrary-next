@@ -1,3 +1,54 @@
+// CA-PREPUBLISH LOCAL-ONLY GUARD (owner D5, 2026-12-31). This legacy suite writes / deletes Current Affairs rows with
+// TLS verification off. It runs ONLY when every database and Supabase URL it can see (process env and ../.env.local)
+// points at 127.0.0.1, localhost or ::1; a missing, unreadable or broken value refuses. Only the node fs / path
+// built-ins load before this check; nothing connects. Gate: scripts/test_ca_prepublish.cjs (CA-PREPUBLISH).
+(() => {
+  const LOCAL = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+  const DB_KEYS = ['POSTGRES_URL_NON_POOLING', 'POSTGRES_URL', 'DATABASE_URL', 'SUPABASE_DB_URL'];
+  const API_KEYS = ['NEXT_PUBLIC_SUPABASE_URL', 'SUPABASE_URL'];
+  const KEYS = [...DB_KEYS, ...API_KEYS];
+  const refuse = (why) => {
+    console.error(`REFUSED: ${require('path').basename(__filename)} runs only against a local database (127.0.0.1 / localhost / ::1): ${why}.`);
+    process.exit(1);
+  };
+  const seen = {};
+  const add = (k, v) => {
+    if (typeof v !== 'string' || !v.trim()) return;
+    (seen[k] = seen[k] || []).push(v.trim().replace(/^(['"])(.*)\1$/, '$2'));
+  };
+  for (const k of KEYS) add(k, process.env[k]);
+  let file = null;
+  try {
+    const fs = require('fs');
+    const p = require('path').join(__dirname, '..', '.env.local');
+    if (fs.existsSync(p)) file = fs.readFileSync(p, 'utf8');
+  } catch {
+    refuse('.env.local cannot be read');
+  }
+  if (file !== null) {
+    for (const line of file.split(/\r?\n/)) {
+      const t = line.trim();
+      const i = t.indexOf('=');
+      if (!t || t.startsWith('#') || i <= 0) continue;
+      const k = t.slice(0, i).replace(/^export\s+/, '').trim();
+      if (KEYS.includes(k)) add(k, t.slice(i + 1));
+    }
+  }
+  if (!DB_KEYS.some((k) => seen[k])) refuse('no database URL is set');
+  if (!seen.NEXT_PUBLIC_SUPABASE_URL) refuse('NEXT_PUBLIC_SUPABASE_URL is not set');
+  for (const vals of Object.values(seen)) {
+    for (const v of vals) {
+      let host = '';
+      try {
+        host = new URL(v).hostname;
+      } catch {
+        refuse('a URL cannot be read');
+      }
+      if (!LOCAL.has(host)) refuse('a URL is not local');
+    }
+  }
+})();
+// END CA-PREPUBLISH LOCAL-ONLY GUARD
 /**
  * COURAGE LIBRARY — PHASE CA-3 FORENSIC TEST SUITE
  * Admin Current Affairs Studio: Authoring, Review, Revision & Publication Workflow

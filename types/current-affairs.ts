@@ -104,6 +104,14 @@ export interface CurrentAffairsImportPayload {
   learningMappings?: LearningMappingInput[];
 }
 
+/**
+ * CA-PREPUBLISH (CA-STUDIO-B2): a draft save. Same fields as the import payload, but every mapping list may be left
+ * out — a list that is left out keeps the stored mappings (lib/current-affairs/mapping-save.ts).
+ */
+export type CurrentAffairsSavePayload = Omit<CurrentAffairsImportPayload, 'taxonomyMappings'> & {
+  taxonomyMappings?: TaxonomyMappingInput[];
+};
+
 export interface GateValidationReport {
   gateId: 'GATE_1_SCHEMA' | 'GATE_2_SECURITY' | 'GATE_3_PROVENANCE' | 'GATE_4_TAXONOMY' | 'GATE_5_ANTI_DUPLICATE';
   gateName: string;

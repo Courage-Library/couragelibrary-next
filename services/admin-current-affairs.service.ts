@@ -32,6 +32,14 @@ import {
   type SimilarStory,
 } from '@/lib/current-affairs/review-rules';
 import type { CaReviewQueueItem } from '@/types/current-affairs-review';
+import type { CurrentAffairsSavePayload } from '@/types/current-affairs';
+import {
+  MAPPING_TABLES,
+  isEditableVersionStatus,
+  planMappingSave,
+  storedTaxonomyAsInput,
+  type StoredMappings,
+} from '@/lib/current-affairs/mapping-save';
 
 /** CA-8.2: the review list shows at most this many waiting stories (newest first) */
 export const CA_REVIEW_QUEUE_MAX = 300;
@@ -548,12 +556,40 @@ export class AdminCurrentAffairsService {
   }
 
   /**
-   * Updates an existing DRAFT version with manual edits and runs full validation
+   * CA-PREPUBLISH: the article's published pointer and its four stored mapping lists. Fail-closed: any read error, or
+   * an answer that is not a list, gives ok: false (a save never decides on rows it could not read).
+   */
+  private static async readStoredMappings(
+    supabase: ReturnType<typeof createAdminServerSupabaseClient>,
+    articleId: string
+  ): Promise<{ ok: true; stored: StoredMappings; publishedVersionId: string | null } | { ok: false }> {
+    const [art, tax, exam, learn, qn] = await Promise.all([
+      supabase.from('current_affairs_articles').select('published_version_id').eq('id', articleId),
+      supabase.from('current_affairs_taxonomy_mappings').select('taxonomy_node_id, is_primary, relevance_score').eq('article_id', articleId),
+      supabase.from('current_affairs_exam_mappings').select('exam_id, relevance_weight, is_high_yield, display_priority').eq('article_id', articleId),
+      supabase.from('current_affairs_learning_mappings').select('learning_document_id, display_order').eq('article_id', articleId),
+      supabase.from('current_affairs_question_mappings').select('question_id, display_order').eq('article_id', articleId),
+    ]);
+    const lists = [art, tax, exam, learn, qn];
+    if (lists.some((r) => r.error || !Array.isArray(r.data))) return { ok: false };
+    if (!art.data || art.data.length !== 1) return { ok: false };
+    return {
+      ok: true,
+      publishedVersionId: art.data[0].published_version_id ?? null,
+      stored: { taxonomy: tax.data ?? [], exam: exam.data ?? [], learning: learn.data ?? [], question: qn.data ?? [] },
+    };
+  }
+
+  /**
+   * Updates an existing DRAFT / IN_REVIEW version with manual edits and runs full validation.
+   * CA-PREPUBLISH (CA-STUDIO-B2, owner D1–D3): a mapping list that is left out keeps the stored mappings; a list that is
+   * present removes only the rows gone from it; nothing is written while the article has a published version and the
+   * mappings would change; every mapping write is checked.
    */
   static async saveDraft(
     articleId: string,
     versionId: string,
-    payload: CurrentAffairsImportPayload
+    payload: CurrentAffairsSavePayload
   ): Promise<{ success: boolean; error?: string; errors?: string[] }> {
     const auth = await guardAdminAction({ permission: "current_affairs.edit" });
     if (!auth.ok) {
@@ -581,15 +617,44 @@ export class AdminCurrentAffairsService {
         error: 'IMMUTABLE_VERSION: Published versions cannot be modified directly. Create a revision first.',
       };
     }
+    // CA-PREPUBLISH (owner D2): only DRAFT and IN_REVIEW versions are edited in place
+    if (!isEditableVersionStatus(version.status)) {
+      return { success: false, error: 'NOT_EDITABLE: Only draft or in-review versions can be saved.' };
+    }
+
+    // CA-PREPUBLISH (D1): a save that leaves the taxonomy list out keeps the stored one, so the gates check that one
+    let storedRead: Awaited<ReturnType<typeof AdminCurrentAffairsService.readStoredMappings>> | null = null;
+    const effective: CurrentAffairsImportPayload = { ...payload, taxonomyMappings: payload.taxonomyMappings ?? [] };
+    if (payload.taxonomyMappings === undefined) {
+      storedRead = await this.readStoredMappings(supabase, articleId);
+      if (!storedRead.ok) {
+        return { success: false, error: 'MAPPINGS_READ_FAILED: The stored mappings could not be read; nothing was saved.' };
+      }
+      effective.taxonomyMappings = storedTaxonomyAsInput(storedRead.stored.taxonomy);
+    }
 
     // 2. Validate payload across all 5 gates. CA-8.2 (B1): the duplicate gate leaves THIS article out — without it, a
     // save that keeps the date, category and headline matched its own row and always failed as a duplicate.
-    const gateReport = await CurrentAffairsValidationService.runAllGates(payload, undefined, articleId);
+    const gateReport = await CurrentAffairsValidationService.runAllGates(effective, undefined, articleId);
     if (!gateReport.passed) {
       return {
         success: false,
         error: 'VALIDATION_FAILED: Draft edits failed one or more validation gates.',
         errors: gateReport.errors,
+      };
+    }
+
+    // CA-PREPUBLISH (D1 + D3): plan the mapping changes BEFORE any write. Fail-closed read; while the article has a
+    // published version its mappings (article-level, shown on the live page) are never changed by a draft save.
+    if (!storedRead) storedRead = await this.readStoredMappings(supabase, articleId);
+    if (!storedRead.ok) {
+      return { success: false, error: 'MAPPINGS_READ_FAILED: The stored mappings could not be read; nothing was saved.' };
+    }
+    const mappingPlan = planMappingSave(payload, storedRead.stored);
+    if (mappingPlan.changed && storedRead.publishedVersionId) {
+      return {
+        success: false,
+        error: 'MAPPINGS_LOCKED_PUBLISHED: This story has a published version, so its mappings cannot change in a draft save.',
       };
     }
 
@@ -649,61 +714,40 @@ export class AdminCurrentAffairsService {
       await (supabase as any).from('current_affairs_sources').insert(sourcesToInsert);
     }
 
-    // 6. Replace relational mappings
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await (supabase as any).from('current_affairs_taxonomy_mappings').delete().eq('article_id', articleId);
-    if (payload.taxonomyMappings && payload.taxonomyMappings.length > 0) {
-      const taxToInsert = payload.taxonomyMappings.map((tm) => ({
-        article_id: articleId,
-        taxonomy_node_id: tm.taxonomyNodeId,
-        is_primary: Boolean(tm.isPrimary),
-        relevance_score: tm.relevanceScore || 1.0,
-      }));
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      await (supabase as any).from('current_affairs_taxonomy_mappings').insert(taxToInsert);
-    }
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await (supabase as any).from('current_affairs_exam_mappings').delete().eq('article_id', articleId);
-    if (payload.examMappings && payload.examMappings.length > 0) {
-      const examToInsert = payload.examMappings.map((em) => ({
-        article_id: articleId,
-        exam_id: em.examId,
-        relevance_weight: em.relevanceWeight || 'MEDIUM',
-        is_high_yield: Boolean(em.isHighYield),
-        display_priority: em.displayPriority || 100,
-      }));
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      await (supabase as any).from('current_affairs_exam_mappings').insert(examToInsert);
-    }
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await (supabase as any).from('current_affairs_learning_mappings').delete().eq('article_id', articleId);
-    if (payload.learningMappings && payload.learningMappings.length > 0) {
-      const learnToInsert = payload.learningMappings.map((lm) => ({
-        article_id: articleId,
-        learning_document_id: lm.learningDocumentId,
-        display_order: lm.displayOrder || 1,
-      }));
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      await (supabase as any).from('current_affairs_learning_mappings').insert(learnToInsert);
-    }
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await (supabase as any).from('current_affairs_question_mappings').delete().eq('article_id', articleId);
-    if (payload.questionMappings && payload.questionMappings.length > 0) {
-      const qToInsert = payload.questionMappings.map((qm) => ({
-        article_id: articleId,
-        question_id: qm.questionId,
-        display_order: qm.displayOrder || 1,
-      }));
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      await (supabase as any).from('current_affairs_question_mappings').insert(qToInsert);
+    // 6. CA-PREPUBLISH (D1): apply the mapping plan — only the rows gone from a sent list are removed, only new rows are
+    // added, a kept row changes only the values the list carries; a list that was left out is not touched. Every write
+    // is checked (no silent loss). Not one transaction (no RPC without a migration): a failure stops at that step and
+    // says which list, and it can never wipe a list, because no step deletes rows the save still wants.
+    for (const plan of mappingPlan.plans) {
+      const { table, key } = MAPPING_TABLES[plan.kind];
+      const fail = (step: string) => ({
+        success: false,
+        error: `MAPPINGS_WRITE_FAILED: ${plan.kind} ${step} failed; the save stopped at this step.`,
+      });
+      if (plan.remove.length > 0) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { error } = await (supabase as any).from(table).delete().eq('article_id', articleId).in(key, plan.remove);
+        if (error) return fail('remove');
+      }
+      for (const u of plan.update) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { error } = await (supabase as any).from(table).update(u.patch).eq('article_id', articleId).eq(key, u.key);
+        if (error) return fail('update');
+      }
+      if (plan.insert.length > 0) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { error } = await (supabase as any).from(table).insert(plan.insert.map((r) => ({ article_id: articleId, ...r })));
+        if (error) return fail('add');
+      }
     }
 
     await this.recordAuditLog(auth.userId, 'SAVE_DRAFT', articleId, {
       versionId,
       versionNumber: version.version_number,
+      // CA-PREPUBLISH: what the save did to each mapping list it carried (counts only)
+      mappings: Object.fromEntries(
+        mappingPlan.plans.map((p) => [p.kind, { removed: p.remove.length, added: p.insert.length, updated: p.update.length }])
+      ),
     });
 
     return { success: true };
