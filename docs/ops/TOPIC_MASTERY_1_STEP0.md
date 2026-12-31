@@ -187,8 +187,8 @@ else: no table, no index, no change on the submit or result paths.
   accepted wrong key (D7) = INCORRECT_ANSWER report in VERIFIED or RESOLVED; published mock (D5) = status published, not
   dynamic; published lesson = NODE_LESSON, PUBLISHED, with a current published version; Memory Lock overdue = due before
   today's India-time midnight, never a time-sensitive question.
-- **Interpretation to confirm:** a rail step that is not drawn (`null`: no published lesson, no covering mock) does not
-  block Mastered. With few lessons today, Mastered would otherwise be unreachable for most topics.
+- **Owner confirmed (1 Jan 2027):** a rail step that is not drawn (`null`: no published lesson, no covering mock) does not
+  block Mastered.
 
 **Plan stability (found while measuring).** On the local copy, after rolled-back fixture rows and autovacuum, the planner
 saw empty tables (relpages > 0, reltuples 0 → 1 row everywhere) and picked quadratic plans: 190 s, 1.2 s, 0.4 s per call.
@@ -210,7 +210,7 @@ materialises every per-topic piece. In that forced state it stays fast (below).
 | Heavy, 32 concurrent sessions | 75.8 ms | 128.3 ms | 185.2 ms |
 
 Target (realistic, p95 < 50 ms, also under load) is met, so no nightly-table fallback is proposed. The load test ran
-only on the local copy; running it against the project database would load production and needs the owner's OK.
+only on the local copy; owner 1 Jan 2027: no load test against the project database.
 
 **Gate TOPIC-MASTERY-197-LIVE** (`scripts/live/test_topic_mastery_197.cjs`, class security; CI shard db before
 EXAM-CATEGORIES-LIVE, estimate 90 s / cap 240, `passed` 28 in the default mode): one rolled-back transaction, 20 QA
@@ -220,12 +220,13 @@ isolation between students, rules row valid / invalid, cost, rollback round trip
 filter dropped, D3 off, D7 off, anon grant, no minimum, in-progress attempts counted), each caught. `--load=<n>` adds n
 concurrent sessions and enforces 50 ms.
 
-**Pins awaiting the owner's named OK (security gates, separate commit):** SECDEF allow-list +1 (`fn_topic_status`,
+**Pins — owner's named OK given 1 Jan 2027 for cd077978 (security gates, separate commit):** SECDEF allow-list +1 (`fn_topic_status`,
 class A, authenticated, `search_path ""`, pending 197; max total 162 → 163, client_executable_callable / A 79 → 80) with
 its rule line; mirror gates ADMIN-QA-EXCLUDE, CA5-COURSES, MOCK-MEDIUM, MOCK-SAFETY, ONBOARD-1, ONBOARD-1-C,
 QUESTION-SUBTOPIC-MAP, RBAC-179, RBAC-180, SECTION-CHOICE-GROUP, SEC-HARDEN-167. Also changed (lane commit): CI-LEAN-2
-order / groups / budget, CI support CANON, live-gate caps, CI-SPEED-1 pin, gate classes, EXAM-INTAKE-E2 L-0a (+197),
-CA75-RESILIENCE (its L-0a anchor accepts a following line), LIVE-ISOLATION evidence line (`_qa-mock.cjs:103 → 106`).
+order / groups / budget, CI support CANON, live-gate caps, CI-SPEED-1 pin, gate classes, EXAM-INTAKE-E2 L-0a (+197, placed ABOVE the 195 line as CA-8.4's 196, owner
+1 Jan 2027, so CA75-RESILIENCE stays unchanged — the first CA75-RESILIENCE edit was refused and reverted),
+LIVE-ISOLATION evidence line (`_qa-mock.cjs:103 → 106`, owner OK 1 Jan 2027).
 
 **Next (in order):** CA-8.4's DB window closed → CI-DB-WAIT → backup → TLS check → `--pre` → dry run → STOP for
 "go DB" → apply → verify → remove the pending marker → "release" → one live dispatch. TM-1b (UI feed + admin editor)

@@ -2,10 +2,25 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## DB-SCRIPT-QUARANTINE (owner, 2027-01-01 — from TOPIC-MASTERY-1): old apply / migration-runner scripts must refuse by design (OPEN)
+
+- **Why:** on 31 Dec 2026 the TOPIC-MASTERY-1 lane started `scripts/apply_learning_migrations_53_56.cjs` by mistake (a wrong
+  file lookup). It stopped only because the worktree had no `.env.local` ("No PostgreSQL connection string found"); it
+  must refuse by design, not by luck.
+- **Scope (11 scripts):** `scripts/apply_learning_migrations_53_56.cjs`, `scripts/apply_migration48.cjs` … `51`,
+  `scripts/apply_migration57.cjs` … `61`, `scripts/run_migration_62.cjs`, plus any other script that runs migration SQL
+  outside `scripts/db/apply-migration.cjs` (find them with a sweep for DDL in scripts/).
+- **Fix:** the CA-PREPUBLISH pattern (owner D5, 31 Dec; `scripts/test_ca1_forensic_suite.cjs` lines 1–51): a guard at the very
+  top that runs only when every database / Supabase URL it can see points at 127.0.0.1 / localhost / ::1, and also
+  requires an explicit `--apply`; a missing or broken value refuses; nothing connects before the check. Or retire the
+  scripts (applied migrations go through `scripts/db/apply-migration.cjs` only).
+- **Gate:** an offline check (like CA-PREPUBLISH) that every such script carries the guard, with negative controls.
+
 ## TOPIC-MASTERY-1 (owner Step 0 approval, D1–D7, 2026-12-31): real per-topic status for the topic rail (TM-1a BUILT, local on feat/topic-mastery-1a)
 
 - **TM-1a**: migration 197 `fn_topic_status(p_topic_ids uuid[])` — read-only, signed-in student only, nothing on the submit or result paths; gate TOPIC-MASTERY-197-LIVE (35 checks, 6 negative controls). Realistic p95 7–22 ms (31.9 ms at 32 concurrent sessions), heavy 37–48 ms alone. Report: `docs/ops/TOPIC_MASTERY_1_STEP0.md` §11.
-- **Waits for:** the owner's named OK on the SECDEF allow-list +1 and its 11 mirror gates; CA-8.4's DB window closed → CI-DB-WAIT → backup → TLS → `--pre` → dry run → "go DB" → apply → "release" → ONE live dispatch.
+- **Owner 1 Jan 2027:** named OK on cd077978 (allow-list +1, 11 mirror gates, "not team" audit row) and the LIVE-ISOLATION line; CA75-RESILIENCE edit refused → reverted, 197 above 195 in L-0a; undrawn steps don't block Mastered (confirmed); no load test on the project DB.
+- **Waits for:** CA-8.4's DB window closed → CI-DB-WAIT → backup → TLS → `--pre` → dry run → "go DB" → apply → "release" → ONE live dispatch.
 - **TM-1b** (UI feed + TOPIC_MASTERY_RULES admin editor with audit) waits for UI-0 on main; separate owner prompt. The rules row is written only after the code that reads it is live.
 - **USER-TOPIC-MASTERY-RETIRE** (D2): `user_topic_mastery` stays untouched (0 rows, no writer); retire it in a later migration.
 

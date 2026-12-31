@@ -1349,7 +1349,7 @@ function checkStatic81(s) {
   if (/^\s*(BEGIN|COMMIT|ROLLBACK)\s*;/im.test(code)) bad.push('195: transaction control');
   if (/headline|summary|link|title/i.test(code.replace(/COMMENT ON TABLE[^;]*;/g, ''))) bad.push('195: a text column');
   if (!/DROP TABLE IF EXISTS public\.ca_sync_items;\nDROP TABLE IF EXISTS public\.ca_sync_runs;/.test(s.rollback)) bad.push('195 rollback');
-  if (!/\/000195_ca_sync_run_log\\\.sql\$\/(?:\];|,) \/\/ 195 → CA75-LIVE/.test(s.l0a)) bad.push('195 not in EXAM-INTAKE-E2-LIVE L-0a');
+  if (!/\/000195_ca_sync_run_log\\\.sql\$\/\]; \/\/ 195 → CA75-LIVE/.test(s.l0a)) bad.push('195 not in EXAM-INTAKE-E2-LIVE L-0a');
   assert(bad.length === 0, bad.join('\n        '));
   return 'no publish path in 5 new files · store writes ca_sync_* only · route order · workflow 12 pins · 195 RLS / grants / indexes / no DEFINER · rollback · L-0a';
 }
