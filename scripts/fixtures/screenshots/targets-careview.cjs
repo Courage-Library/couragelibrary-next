@@ -111,7 +111,7 @@ const ready = {
   path: PATH,
   signedIn: true,
   setup,
-  steps: async (page) => {
+  steps: async (page, vp) => {
     await open(page, 'RBI keeps repo rate at 5.25% in December policy');
     await page.fill('[data-ca-event-date]', '2026-12-30');
     await page.check('[data-ca-check="facts_match_official"]');
@@ -120,8 +120,40 @@ const ready = {
     await page.check('[data-ca-check="own_words"]');
     expect(!(await approveDisabled(page)), 'Approve still disabled with the date and 3 checks');
     expect(sent.length === 0, 'a call was sent before Approve');
+    await layout(page, vp);
   },
 };
+
+/** owner 31 Dec: "Your checks" label on top with the 3 checks left-aligned under it; on a phone (480 px or narrower)
+ *  Approve & next is full width on its own bottom row, previous / next / Edit / Reject on the row above */
+async function layout(page, vp) {
+  const box = async (sel) => {
+    const b = await page.locator(sel).first().boundingBox();
+    expect(b, `no box for ${sel}`);
+    return b;
+  };
+  const set = await box('[data-ca-review-checklist]');
+  const title = await box('[data-ca-review-checklist] .cl-rq-checks-title');
+  for (const id of ['facts_match_official', 'date_category_right', 'own_words']) {
+    const c = await box(`[data-ca-check="${id}"]`);
+    expect(c.y >= title.y + title.height - 1, `check ${id} is not under the "Your checks" label`);
+    expect(c.x - set.x <= 32, `check ${id} is not left-aligned (${Math.round(c.x - set.x)} px from the box edge)`);
+  }
+  const ap = await box('[data-ca-review-approve]');
+  const rj = await box('[data-ca-review-reject]');
+  const prev = await box('[data-ca-review-prev]');
+  const edit = await box('[data-ca-review-edit]');
+  const row = await box('[data-ca-review-footer]');
+  const mid = (b) => b.y + b.height / 2;
+  for (const [n, b] of [['next', await box('[data-ca-review-next]')], ['Edit', edit], ['Reject', rj]]) expect(Math.abs(mid(b) - mid(prev)) < 6, `${n} is not on the row of ‹ (${vp})`);
+  const width = (page.viewportSize() || {}).width || 0;
+  if (width <= 480) {
+    expect(ap.y >= rj.y + rj.height - 1, `phone: Approve is not on its own row below Reject (${vp})`);
+    expect(ap.width >= row.width - 2, `phone: Approve is ${Math.round(ap.width)} px of the ${Math.round(row.width)} px row, not full width`);
+  } else {
+    expect(Math.abs(mid(ap) - mid(rj)) < 6, `${vp}: Approve left the one-row footer`);
+  }
+}
 
 const approved = {
   viewportOnly: true,

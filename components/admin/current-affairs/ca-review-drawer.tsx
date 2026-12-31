@@ -35,6 +35,8 @@ import {
  * CA-8.2 — the review drawer of Current Affairs › Review (owner-approved mockup, tab "Admin review"; the same pattern as
  * Questions › Review: StudioDrawer, one header row, chips for the automatic checks, the checks ticked by hand, a one-row
  * footer, Approve & next with its spinner and "Approved" only after the server confirmed, J / K read-ahead).
+ * Owner 31 Dec: "Your checks" = the label on top, the 3 checks left-aligned under it; on a phone (480 px or narrower)
+ * Approve & next is full width on its own bottom row, with previous / next / Edit / Reject on the row above.
  *   · left: the FEED ITEM as stored, untrusted — every value is a plain text node (never HTML, never markdown);
  *   · right: the DRAFT FOR STUDENTS — event date (must be confirmed: a machine draft starts empty, never the feed date)
  *     and category always editable; Edit opens the rest (headline, summary, key points, key facts, importance, exam
@@ -458,7 +460,7 @@ export function CaReviewDrawer({
                   <button type="button" onClick={() => setDialog("reject")} title="Reject (R)" className={dangerAction} data-ca-review-reject="">
                     Reject
                   </button>
-                  <button type="button" onClick={approve} disabled={!ready} aria-disabled={approveState !== "idle" || undefined} aria-busy={approveState === "busy"} title="Approve and open the next story (A)" data-approve-state={approveState} className={studioPrimaryAction} data-ca-review-approve="">
+                  <button type="button" onClick={approve} disabled={!ready} aria-disabled={approveState !== "idle" || undefined} aria-busy={approveState === "busy"} title="Approve and open the next story (A)" data-approve-state={approveState} className={`${studioPrimaryAction} justify-center max-[481px]:basis-full`} data-ca-review-approve="">
                     <ApproveLabel state={approveState} />
                   </button>
                 </>
@@ -523,7 +525,7 @@ export function CaReviewDrawer({
                 <fieldset className="cl-rq-checks rounded-card" data-ca-review-checklist="">
                   <legend className="sr-only">Your checks</legend>
                   <p className="cl-rq-checks-title text-body-sm font-semibold text-fg" aria-hidden="true">Your checks</p>
-                  <div className="grid grid-cols-1 gap-x-4">
+                  <div className="cl-rq-checks-grid grid grid-cols-1 gap-x-4">
                     {CA_REVIEW_CHECKS.map((c) => (
                       <label key={c.id} className="flex min-h-11 cursor-pointer items-center gap-2 text-body-sm text-fg">
                         <input type="checkbox" checked={checks[c.id] === true} onChange={(e) => setChecks((p) => ({ ...p, [c.id]: e.target.checked }))} className="size-5 shrink-0" data-ca-check={c.id} />
