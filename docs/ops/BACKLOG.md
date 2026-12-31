@@ -76,6 +76,12 @@ Each item has an owner condition. It is not started until the architect schedule
 - Fix: version-scoped mappings (migration), copied into a revision and switched with the published pointer.
 - **Condition (owner):** must land before CA-8.4 if CA-8.4 adds or changes mappings on published stories.
 
+## CA-SAVE-ATOMIC (owner, 2026-12-31 — from CA-PREPUBLISH): the draft save as one transaction (OPEN; migration, same DB window as CA-VERSION-MAPPINGS)
+
+- `saveDraft` writes the article, the version, its sources and up to four mapping lists as separate calls. Since CA-PREPUBLISH a failed mapping write stops the save, names the list and never wipes a list, but the earlier steps stay written (the sources step still deletes and re-inserts without checking).
+- Fix: one SQL function (RPC) that runs the whole save in one transaction, with the same rules (DRAFT / IN_REVIEW only, mapping diff, published lock); gate with negative controls.
+- **Condition (owner):** in the same DB window as CA-VERSION-MAPPINGS.
+
 ## CA-STUDIO-CREATE-TAXONOMY (owner, 2026-12-31 — from CA-PREPUBLISH D4): Studio "Create" cannot pass gate 1 (OPEN)
 
 - The Studio drawer has no taxonomy picker, so a new manual draft is sent with `taxonomyMappings: []` and gate 1 always refuses it. Nothing is written (fails closed). Fix: a taxonomy picker (UI) in the create path, with a gate.
