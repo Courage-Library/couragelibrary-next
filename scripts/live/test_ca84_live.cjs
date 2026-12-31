@@ -105,7 +105,7 @@ const { isQuestionFresh } = loadTs('lib/current-affairs/ca-question-freshness.ts
         process.exitCode = 2;
         return;
       }
-      before = { secdef: await secdefCount(), add: await fnMd5('public.fn_memory_lock_add(uuid)'), answer: await fnMd5('public.fn_memory_lock_answer(uuid, text, integer, uuid)').catch(() => null) };
+      before = { servable: await fnMd5('public.fn_qf_version_is_servable(uuid)'), secdef: await secdefCount(), add: await fnMd5('public.fn_memory_lock_add(uuid)'), answer: await fnMd5('public.fn_memory_lock_answer(uuid, text, integer, uuid)').catch(() => null) };
       const r = await inSp(() => c.query(SQL196));
       if (!check('L-0 196 applies inside the transaction (preflight + proof block)', r.ok, `${r.code} ${r.msg}`)) throw Object.assign(new Error('stop'), { stop: true });
     } else {
@@ -123,6 +123,8 @@ const { isQuestionFresh } = loadTs('lib/current-affairs/ca-question-freshness.ts
     // ---------------------------------------------------------------- L-1
     const fnRow = await one(`select p.prosecdef sd, has_function_privilege('anon', p.oid, 'EXECUTE') a, has_function_privilege('authenticated', p.oid, 'EXECUTE') u, has_function_privilege('service_role', p.oid, 'EXECUTE') s from pg_proc p where p.oid = 'public.fn_qf_version_is_servable(uuid)'::regprocedure`);
     check('L-1 fn_qf_version_is_servable: INVOKER, EXECUTE for service_role only', fnRow && !fnRow.sd && !fnRow.a && !fnRow.u && fnRow.s, JSON.stringify(fnRow));
+    // PINNED-GATES-1: the md5 of the 196 body (PASSAGE-GROUPS-P2A-LIVE B-0 / P2B-LIVE C-0 pin the servable md5)
+    console.log(`INFO  fn_qf_version_is_servable md5(pg_get_functiondef) ${await fnMd5('public.fn_qf_version_is_servable(uuid)')}${before ? ` (before 196: ${before.servable})` : ''}`);
     if (before) {
       const after = { secdef: await secdefCount(), add: await fnMd5('public.fn_memory_lock_add(uuid)'), answer: await fnMd5('public.fn_memory_lock_answer(uuid, text, integer, uuid)').catch(() => null) };
       check('L-1 196 leaves the SECURITY DEFINER count and the Memory Lock bodies unchanged', after.secdef === before.secdef && after.add === before.add && after.answer === before.answer, `secdef ${before.secdef}→${after.secdef}, add ${after.add === before.add}, answer ${after.answer === before.answer}`);
