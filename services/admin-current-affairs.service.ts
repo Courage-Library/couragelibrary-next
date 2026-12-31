@@ -432,8 +432,13 @@ export class AdminCurrentAffairsService {
           display_order,
           questions (
             id,
+            status,
             question_versions (
-              content_body
+              id,
+              question_text,
+              is_current,
+              lifecycle_status,
+              created_at
             )
           )
         `)
@@ -441,6 +446,12 @@ export class AdminCurrentAffairsService {
         .order('display_order', { ascending: true }),
     ]);
 
+    // CA-8.4: the four mapping reads fail CLOSED. The review drawer sends these lists back as complete lists
+    // (CA-PREPUBLISH D1), so a failed read shown as [] would make the next save remove every stored mapping.
+    // (Before CA-8.4 the question read always failed: it selected question_versions.content_body, which does not exist.)
+    for (const [label, res] of [['versions', versionsRes], ['taxonomy', taxRes], ['exam', examRes], ['learning', learnRes], ['question', qRes]] as const) {
+      if (res.error) throw new Error(`MAPPINGS_READ_FAILED: the ${label} read failed; nothing is shown so nothing can be overwritten.`);
+    }
     const versionsList = versionsRes.data || [];
     if (versionsList.length === 0) return null;
 
@@ -525,11 +536,18 @@ export class AdminCurrentAffairsService {
         slug: lm.learning_documents?.canonical_slug || '',
       })),
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      questionMappings: (qRes.data || []).map((qm: any) => ({
-        questionId: qm.question_id,
-        questionText: qm.questions?.question_versions?.[0]?.content_body || '',
-        displayOrder: qm.display_order,
-      })),
+      questionMappings: (qRes.data || []).map((qm: any) => {
+        // CA-8.4: the current version's text, else the newest version (a DRAFT question has no current version)
+        const vs: Array<{ question_text: string | null; is_current: boolean; lifecycle_status: string | null; created_at: string | null }> = qm.questions?.question_versions || [];
+        const v = vs.find((x) => x.is_current) || [...vs].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+        return {
+          questionId: qm.question_id,
+          questionText: v?.question_text || '',
+          displayOrder: qm.display_order,
+          questionStatus: qm.questions?.status ?? null,
+          lifecycleStatus: v?.lifecycle_status ?? null,
+        };
+      }),
     };
   }
 

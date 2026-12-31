@@ -782,12 +782,13 @@ export class CurrentAffairsService {
     }
 
     // 3. Calculate Daily Quiz state
+    // CA-8.4 (D7): a failed read is READ_FAILED (the hub then shows no card), never a shortage
     let dailyQuizReport;
     try {
-      dailyQuizReport = await CurrentAffairsDailyQuizService.calculateEligibility(todayDate, db);
+      dailyQuizReport = await CurrentAffairsDailyQuizService.calculateEligibility(todayDate);
     } catch {
       dailyQuizReport = {
-        status: 'SHORTAGE_BLOCKED' as const,
+        status: 'READ_FAILED' as const,
         totalEligibleCount: 0,
         requiredCount: 10,
         shortageCount: 10,

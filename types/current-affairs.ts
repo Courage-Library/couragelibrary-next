@@ -348,6 +348,9 @@ export interface AdminCurrentAffairsFullArticle {
     questionId: string;
     questionText: string;
     displayOrder: number;
+    /** CA-8.4: the question's bank status (draft / review / published / archived) and its version's lifecycle */
+    questionStatus?: string | null;
+    lifecycleStatus?: string | null;
   }>;
 }
 
@@ -374,7 +377,9 @@ export type DailyQuizEligibilityStatus =
   | 'READY'
   | 'SHORTAGE_BLOCKED'
   | 'ALREADY_PUBLISHED'
-  | 'DRAFT_EXISTS';
+  | 'DRAFT_EXISTS'
+  /** CA-8.4 (D7): a read failed or was cut short — never shown as a shortage */
+  | 'READ_FAILED';
 
 export interface DailyQuizQuestionPreview {
   questionId: string;
@@ -406,6 +411,8 @@ export interface DailyQuizEligibilityReport {
   questions: DailyQuizQuestionPreview[];
   existingMockTestId?: string | null;
   existingMockStatus?: string | null;
+  /** CA-8.4 (D7): set with status READ_FAILED — the stage and DB code only, never DB text */
+  readError?: string;
 }
 
 export interface DailyQuizGenerationResult {

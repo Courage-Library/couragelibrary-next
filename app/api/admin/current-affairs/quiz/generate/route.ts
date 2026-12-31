@@ -1,6 +1,7 @@
 import { guardAdminRoute, toRouteErrorResponse } from "@/lib/auth/require-admin";
 import { NextRequest, NextResponse } from 'next/server';
 import { CurrentAffairsDailyQuizService } from '@/services/current-affairs-daily-quiz.service';
+import { istToday } from '@/lib/current-affairs/ca-question-freshness';
 
 export async function POST(request: NextRequest) {
   try {
@@ -8,9 +9,10 @@ export async function POST(request: NextRequest) {
     if (!auth.ok) return auth.response;
 
     const body = await request.json();
-    const date = body?.date || new Date().toISOString().slice(0, 10);
+    // CA-8.4: the default day is today in IST (the quiz's own day), not the UTC date
+    const date = body?.date || istToday();
 
-    const result = await CurrentAffairsDailyQuizService.generateDailyQuiz(date, auth.userId);
+    const result = await CurrentAffairsDailyQuizService.generateDailyQuiz(date, { userId: auth.userId, userEmail: auth.userEmail });
     if (!result.success) {
       return NextResponse.json(result, { status: 400 });
     }
