@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, BookOpen, Clock, Lock } from "lucide-react";
 import { ContentService } from "@/services/content.service";
 import { Container } from "@/components/ui/layout";
 import { ButtonLink } from "@/components/ui/button";
+import { AccessUnknownPanel } from "@/components/access/access-unknown";
 import { constructMetadata } from "@/lib/seo/metadata";
 import { generateArticleSchema, generateBreadcrumbSchema } from "@/lib/seo/jsonld";
 import { LessonBlocksRenderer } from "@/components/learning/lesson-blocks-renderer";
@@ -127,7 +128,10 @@ export default async function ArticleReaderPage({ params }: Props) {
           </header>
 
           <div className="text-body text-fg">
-            {article.isLocked ? (
+            {article.isLocked && article.accessUnknown ? (
+              // RESIL-ACCESS R16: the access check did not answer — a retry, never the Pro panel or a /billing link
+              <AccessUnknownPanel />
+            ) : article.isLocked ? (
               <div className="flex flex-col items-center gap-3 rounded-card border border-line bg-surface-sunken p-6 text-center" data-testid="learning-locked-panel">
                 <Lock aria-hidden="true" className="size-6 text-fg-secondary" />
                 <h2 className="text-h3 font-semibold text-fg">This lesson is part of Courage Library PRO</h2>

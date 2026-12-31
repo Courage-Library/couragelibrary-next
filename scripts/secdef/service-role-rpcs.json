@@ -211,6 +211,7 @@
     "service_role\tservices/exam-knowledge/knowledge-approval.server.ts\tfn_exam_doc_review_check_set",
     "service_role\tservices/exam-onboarding/exam-onboarding.service.ts\tfn_delete_exam_controlled",
     "service_role\tservices/gamification.service.ts\tfn_award_gamification_reward",
+    "service_role\tservices/gamification.service.ts\tfn_claim_reward_item",
     "service_role\tservices/gamification.service.ts\tfn_record_qualifying_streak_activity",
     "service_role\tservices/learning/coverage-sections.service.ts\tfn_servable_node_lessons",
     "service_role\tservices/learning/coverage.service.ts\tfn_exam_course_launch_set",

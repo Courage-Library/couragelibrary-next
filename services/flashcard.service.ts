@@ -1,6 +1,6 @@
 ﻿import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { rpcJsonObject } from "@/lib/supabase/rpc";
-import { canAccess } from "@/lib/access/policy";
+import { accessState, canAccess } from "@/lib/access/policy";
 
 export interface FlashcardDeckItem {
   id: string;
@@ -37,6 +37,8 @@ export interface FlashcardDeckDetail {
   newCount: number;
   dueCount: number;
   hasProAccess: boolean;
+  /** RESIL-ACCESS R16: the FLASHCARDS check did not answer (preview only for now; never shown as a Pro upsell) */
+  accessUnknown: boolean;
 }
 
 export interface ReviewFlashcard {
@@ -144,18 +146,20 @@ export class FlashcardService {
     const d = deckData as any;
 
     let hasProAccess = false;
+    let accessUnknown = false;
     let progData: any = null;
     let dueCount = 0;
 
     if (user) {
       // PAY-1 B3: the central check (the admin's FLASHCARDS tier + the paywall switch + the viewer's own Pro)
       const [flashcardsAllowed, progRes, dueRes] = await Promise.all([
-        canAccess("FEATURE", "FLASHCARDS"),
+        accessState("FEATURE", "FLASHCARDS"),
         supabase.from("user_deck_progress").select("*").eq("deck_id", d.id).eq("user_id", user.id).maybeSingle(),
         supabase.from("user_flashcard_reviews").select("id", { count: "exact", head: true }).eq("deck_id", d.id).eq("user_id", user.id).lte("next_review_due_at", new Date().toISOString()),
       ]);
 
-      hasProAccess = flashcardsAllowed;
+      hasProAccess = flashcardsAllowed === "allowed";
+      accessUnknown = flashcardsAllowed === "unknown";
       progData = progRes.data;
       dueCount = dueRes.count || 0;
     }
@@ -178,6 +182,7 @@ export class FlashcardService {
       newCount: progData?.total_cards_new || d.card_count,
       dueCount,
       hasProAccess,
+      accessUnknown,
     };
   }
 

@@ -91,7 +91,7 @@
    "class": "B-service",
    "client": [],
    "search_path": "\"\"",
-   "reason": "service-role / owner only, no caller — client EXECUTE absence asserted by SECDEF-S2-2 (090)"
+   "reason": "service-role / owner only; one caller: services/gamification.service.ts (store redemption, RESIL-ACCESS R15) — client EXECUTE absence asserted by SECDEF-S2-2 (090)"
   },
   "fn_clear_user_search_history()": {
    "class": "C",

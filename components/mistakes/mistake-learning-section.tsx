@@ -91,7 +91,8 @@ export function MistakeLearningSection({
                   </span>
                 )}
 
-                {primary.accessLevel !== "FREE" && (
+                {/* RESIL-ACCESS R16: no Pro badge when the access check did not answer */}
+                {primary.accessLevel !== "FREE" && !primary.accessUnknown && (
                   <Badge variant="warning" className="text-[10px] font-bold">
                     {primary.isLocked ? (
                       <span className="flex items-center gap-1 text-accent-900">
@@ -111,14 +112,14 @@ export function MistakeLearningSection({
               </h4>
               {primary.isLocked && (
                 <p className="text-xs text-slate-600 leading-relaxed font-normal">
-                  This lesson is part of Courage Library PRO.
+                  {primary.accessUnknown ? "We couldn't check your access to this lesson right now." : "This lesson is part of Courage Library PRO."}
                 </p>
               )}
             </div>
 
             {/* Action CTA */}
             <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
-              {primary.isLocked ? (
+              {primary.isLocked && !primary.accessUnknown ? (
                 <Link href="/billing" className="w-full sm:w-auto">
                   <Button
                     size="sm"

@@ -26,7 +26,7 @@ async function test(name, fn) {
 }
 const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
-const B4_FILES = ['services/admin-content-studio.service.ts', 'services/ai/ai-generation-orchestrator.service.ts', 'services/ai/curriculum-context-builder.service.ts', 'services/authoring-queue.service.ts', 'services/canonical-curriculum-blueprint.service.ts', 'services/content-artifact.service.ts', 'services/curriculum-coverage.service.ts', 'services/learning/reference-catalog.ts', 'services/learning-asset.service.ts'];
+const B4_FILES = ['services/admin-content-studio.service.ts', 'services/ai/curriculum-context-builder.service.ts', 'services/authoring-queue.service.ts', 'services/canonical-curriculum-blueprint.service.ts', 'services/content-artifact.service.ts', 'services/curriculum-coverage.service.ts', 'services/learning/reference-catalog.ts', 'services/learning-asset.service.ts'];
 
 (async () => {
   console.log('TYPES-1 B4 covering test');

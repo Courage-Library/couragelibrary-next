@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { StoreCatalogItem } from "@/services/gamification.service";
 
@@ -30,6 +30,13 @@ export function RedeemModal({
   const [stateName, setStateName] = useState("");
   const [pincode, setPincode] = useState("");
 
+  // RESIL-ACCESS R15: ONE idempotency key per confirm of this reward, reused on every retry — the server answers a repeat
+  // with the claim it already made, so a lost answer or a double tap never charges twice. A new reward / reopen = new key.
+  const redeemKey = useRef<string | null>(null);
+  useEffect(() => {
+    redeemKey.current = null;
+  }, [reward?.id, isOpen]);
+
   if (!isOpen || !reward) return null;
 
   const cost = reward.coinCost;
@@ -55,6 +62,7 @@ export function RedeemModal({
 
     setIsSubmitting(true);
     setErrorMsg(null);
+    redeemKey.current ??= crypto.randomUUID();
 
     try {
       const res = await fetch("/api/store/redeem", {
@@ -62,6 +70,7 @@ export function RedeemModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           rewardId: reward.id,
+          idempotencyKey: redeemKey.current,
           shippingDetails: isPhysical
             ? {
                 fullName: fullName.trim(),
@@ -75,7 +84,15 @@ export function RedeemModal({
         }),
       });
 
-      const data = await res.json();
+      // RESIL-ACCESS R15 (R20 pattern): a proxy / gateway page (502 / 504 HTML) is not our answer — the redemption may
+      // have gone through, and a retry with the same key is safe (it never charges twice)
+      const isJson = (res.headers.get("content-type") || "").includes("application/json");
+      const data = isJson ? await res.json().catch(() => null) : null;
+      if (!data) {
+        setErrorMsg("We couldn't confirm this redemption. Check your wallet, or try again: you will never be charged twice.");
+        setIsSubmitting(false);
+        return;
+      }
       if (!res.ok || !data.success) {
         setErrorMsg(data.error || "Redemption failed. Please try again.");
         setIsSubmitting(false);
@@ -84,7 +101,7 @@ export function RedeemModal({
 
       onSuccess(data.remainingBalance ?? balanceAfter, data.claimId || "", reward.title);
     } catch {
-      setErrorMsg("Network error occurred. Please check your connection and try again.");
+      setErrorMsg("Network error. Check your connection and try again: you will never be charged twice.");
       setIsSubmitting(false);
     }
   };

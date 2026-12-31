@@ -14,6 +14,8 @@ export interface ArticleItem {
   accessLevel: string;
   /** GAP2-2a: true for PRO documents viewed without PRO. */
   isLocked?: boolean;
+  /** RESIL-ACCESS R16: locked because the access check did not answer (never shown as Pro) */
+  accessUnknown?: boolean;
   publishedAt: string | null;
   topicName?: string | null;
   topicId?: string | null;
@@ -51,6 +53,7 @@ export interface TopicLearningResolution {
   isCanonical: boolean;
   readingTimeMinutes?: number;
   isLocked?: boolean;
+  accessUnknown?: boolean;
   accessLevel?: string;
 }
 
@@ -93,7 +96,7 @@ export interface CourseLessonItem {
   /** GAP2-2b: the lesson's learning document (learning_documents only). */
   learningDocumentId?: string | null;
   /** Resolved via LearningResolverService — servable documents only; no body (the /articles page loads it). */
-  learningDocument?: { title: string; href: string; isLocked: boolean; accessLevel: string } | null;
+  learningDocument?: { title: string; href: string; isLocked: boolean; accessUnknown?: boolean; accessLevel: string } | null;
 }
 
 export interface CourseModuleItem {
@@ -129,6 +132,7 @@ export class ContentService {
       readingTimeMinutes: d.estimated_minutes,
       accessLevel: d.access_level,
       isLocked: d.is_locked,
+      accessUnknown: d.access_unknown,
       publishedAt: null,
       topicName: d.topic_name,
       topicId: d.topic_id,
@@ -151,6 +155,7 @@ export class ContentService {
       readingTimeMinutes: a.estimated_minutes,
       accessLevel: a.access_level,
       isLocked: a.is_locked,
+      accessUnknown: a.access_unknown,
       publishedAt: a.published_at,
       lesson: a.is_locked ? null : a.lesson,
       lessonLanguage: a.lesson_language,
@@ -193,6 +198,7 @@ export class ContentService {
         isCanonical: true,
         readingTimeMinutes: top.estimated_minutes,
         isLocked: top.is_locked,
+        accessUnknown: top.access_unknown,
         accessLevel: top.access_level,
       });
     });
@@ -384,7 +390,7 @@ export class ContentService {
       modules.forEach((m) =>
         m.lessons.forEach((l) => {
           const d = l.learningDocumentId ? docs.get(l.learningDocumentId) : undefined;
-          l.learningDocument = d ? { title: d.title, href: d.href, isLocked: d.is_locked, accessLevel: d.access_level } : null;
+          l.learningDocument = d ? { title: d.title, href: d.href, isLocked: d.is_locked, accessUnknown: d.access_unknown, accessLevel: d.access_level } : null;
         })
       );
     }

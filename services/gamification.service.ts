@@ -1,6 +1,8 @@
 import { createServerSupabaseClient, createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import { COINS_PAUSED_REASON, isCoinsEnabled } from "@/lib/coins/flag";
 import { rpcJsonObject } from "@/lib/supabase/rpc";
+import { redeemLedgerKey, redeemRefusal } from "@/lib/coins/redeem";
+import { errorCode, reportWriteFailure } from "@/lib/ops/write-failure";
 
 export interface MockRewardCalculationInput {
   userId: string;
@@ -914,12 +916,18 @@ export class GamificationService {
   }
 
   /**
-   * Server-Authoritative Reward Redemption
-   * Atomically verifies balance, deducts coins, inserts ledger debit, updates wallet, and creates claim.
+   * Server-authoritative reward redemption.
+   * RESIL-ACCESS R15 (owner 31 Dec 2026, D1): the debit, the stock and the claim are written by ONE database transaction,
+   * fn_claim_reward_item (migration 006; service_role only), which locks the catalogue row and the wallet FOR UPDATE —
+   * two parallel requests can never both spend the same coins or the last item. The ledger key comes from the CLIENT's
+   * idempotency key (one per confirm, reused on every retry) and coin_ledger.idempotency_key is UNIQUE, so a retried or
+   * double-sent request returns the claim that already exists instead of charging again. The checks before the call only
+   * give friendly messages; the database decides. The caller (the route) refuses while coins are paused.
    */
   static async redeemStoreReward(input: {
     userId: string;
     rewardId: string;
+    idempotencyKey: string;
     shippingDetails?: {
       fullName?: string;
       phone?: string;
@@ -934,14 +942,20 @@ export class GamificationService {
     remainingBalance?: number;
     claimId?: string;
     rewardTitle?: string;
+    replayed?: boolean;
   }> {
     const adminSb = createAdminServerSupabaseClient();
     const { userId, rewardId, shippingDetails } = input;
+    const ledgerKey = redeemLedgerKey(userId, input.idempotencyKey);
 
-    // 1. Fetch Authoritative Reward Item
+    // 0. The same request again (a retry after a lost answer): return the claim it already made — never a second debit
+    const replay = await findRedeemReplay(adminSb, ledgerKey);
+    if (replay) return replay;
+
+    // 1. Reward item (friendly messages only — the transaction re-checks under lock)
     const { data: reward, error: rewardErr } = await adminSb
       .from("reward_catalog")
-      .select("*")
+      .select("id, title, slug, reward_type, coin_cost, stock_quantity, is_active")
       .eq("id", rewardId)
       .maybeSingle();
 
@@ -959,15 +973,19 @@ export class GamificationService {
 
     const coinCost = Number(reward.coin_cost || 0);
 
-    // 2. Fetch Authoritative User Wallet
+    // 2. Wallet (friendly messages; a locked wallet never spends)
     const { data: wallet, error: walletErr } = await adminSb
       .from("coin_wallets")
-      .select("*")
+      .select("current_balance, freezes_held, is_locked")
       .eq("user_id", userId)
       .maybeSingle();
 
     if (walletErr || !wallet) {
       return { success: false, error: "Wallet not found. Please earn CL Coins first." };
+    }
+
+    if (wallet.is_locked) {
+      return { success: false, error: "Your coin wallet is locked. Please contact support." };
     }
 
     const currentBalance = Number(wallet.current_balance || 0);
@@ -989,98 +1007,55 @@ export class GamificationService {
       }
     }
 
-    // 5. Execute Atomic Redemption
-    const newBalance = currentBalance - coinCost;
-    const newLifetimeSpent = Number(wallet.lifetime_spent || 0) + coinCost;
-    const claimKey = `claim_${reward.id}_${userId}_${Date.now()}`;
-
-    // A. Insert Immutable Ledger Debit
-    const { data: ledgerRow, error: ledgerErr } = await adminSb
-      .from("coin_ledger")
-      .insert({
-        user_id: userId,
-        transaction_type: "DEBIT",
-        amount: coinCost,
-        direction: "DEBIT",
-        balance_after: newBalance,
-        source_type: "REWARD_STORE",
-        source_id: reward.id,
-        reason_code: "STORE_REDEMPTION",
-        idempotency_key: `ledger_${claimKey}`,
-        metadata: {
-          reward_id: reward.id,
-          reward_title: reward.title,
-          reward_type: reward.reward_type,
-          slug: reward.slug,
-        },
-      } as any)
-      .select("id")
-      .single();
-
-    if (ledgerErr || !ledgerRow) {
-      console.error("[redeemStoreReward] Ledger insert error:", ledgerErr);
-      return { success: false, error: "Redemption transaction failed. Your balance is untouched." };
-    }
-
-    // B. Update Coin Wallet Balance
-    const walletUpdates: any = {
-      current_balance: newBalance,
-      lifetime_spent: newLifetimeSpent,
-      last_transaction_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    };
-    if (isStreakFreeze) {
-      walletUpdates.freezes_held = Number(wallet.freezes_held || 0) + 1;
-    }
-
-    const { error: walletUpErr } = await adminSb
-      .from("coin_wallets")
-      .update(walletUpdates)
-      .eq("user_id", userId);
-
-    if (walletUpErr) {
-      console.error("[redeemStoreReward] Wallet update error:", walletUpErr);
-    }
-
-    // C. Insert Reward Claim Record
-    const initialStatus = reward.reward_type === "DIGITAL" || isStreakFreeze ? "FULFILLED" : "REQUESTED";
-    const fulfilledAt = initialStatus === "FULFILLED" ? new Date().toISOString() : null;
-
-    const { data: claimRow, error: claimErr } = await adminSb
-      .from("reward_claims")
-      .insert({
-        user_id: userId,
-        reward_id: reward.id,
-        coins_spent: coinCost,
-        ledger_transaction_id: ledgerRow.id,
-        status: initialStatus,
-        shipping_full_name: shippingDetails?.fullName?.trim() || null,
-        shipping_phone: shippingDetails?.phone?.trim() || null,
-        shipping_address: shippingDetails?.address?.trim() || null,
-        shipping_city: shippingDetails?.city?.trim() || null,
-        shipping_state: shippingDetails?.state?.trim() || null,
-        shipping_pincode: shippingDetails?.pincode?.trim() || null,
-        fulfilled_at: fulfilledAt,
-      } as any)
-      .select("id")
-      .single();
+    // 5. The one transaction: lock catalogue + wallet, debit, stock, ledger, claim — all or nothing
+    const { data: claimed, error: claimErr } = await adminSb.rpc("fn_claim_reward_item", {
+      p_user_id: userId,
+      p_reward_id: reward.id,
+      p_idempotency_key: ledgerKey,
+      p_shipping_name: shippingDetails?.fullName?.trim() || undefined,
+      p_shipping_phone: shippingDetails?.phone?.trim() || undefined,
+      p_shipping_address: shippingDetails?.address?.trim() || undefined,
+      p_shipping_city: shippingDetails?.city?.trim() || undefined,
+      p_shipping_state: shippingDetails?.state?.trim() || undefined,
+      p_shipping_pincode: shippingDetails?.pincode?.trim() || undefined,
+    });
 
     if (claimErr) {
-      console.error("[redeemStoreReward] Claim record creation error:", claimErr);
+      // the same key raced in twice: the first one won — answer with its claim
+      if (claimErr.code === "23505") {
+        const again = await findRedeemReplay(adminSb, ledgerKey);
+        if (again) return again;
+      }
+      reportWriteFailure({ fn: "redeemStoreReward", table: "reward_claims", op: "rpc", code: errorCode(claimErr) ?? "RPC_FAILED", ids: { reward: reward.id } });
+      return { success: false, error: redeemRefusal(claimErr.message) };
     }
 
-    // D. Decrement Physical Stock if applicable
-    if (reward.stock_quantity > 0) {
-      await adminSb
-        .from("reward_catalog")
-        .update({ stock_quantity: reward.stock_quantity - 1 })
-        .eq("id", reward.id);
+    const result = rpcJsonObject<{ claim_id?: unknown; remaining_balance?: unknown }>(claimed) ?? {};
+    const claimId = typeof result.claim_id === "string" ? result.claim_id : undefined;
+    const remainingBalance = typeof result.remaining_balance === "number" ? result.remaining_balance : currentBalance - coinCost;
+
+    // 6. After the transaction (not atomic with it — backlog RESIL-ACCESS-FREEZE-ATOMIC): a digital item or a streak
+    // freeze is delivered at once, and a streak freeze adds its shield. A failure is reported; the coins are already
+    // spent correctly and the claim exists, so support can complete it.
+    if (claimId && (reward.reward_type === "DIGITAL" || isStreakFreeze)) {
+      const { error: fulfilErr } = await adminSb
+        .from("reward_claims")
+        .update({ status: "FULFILLED", fulfilled_at: new Date().toISOString() })
+        .eq("id", claimId);
+      if (fulfilErr) reportWriteFailure({ fn: "redeemStoreReward", table: "reward_claims", op: "update", code: errorCode(fulfilErr), ids: { claim: claimId } });
+    }
+    if (claimId && isStreakFreeze) {
+      const { error: freezeErr } = await adminSb
+        .from("coin_wallets")
+        .update({ freezes_held: Number(wallet.freezes_held || 0) + 1, updated_at: new Date().toISOString() })
+        .eq("user_id", userId);
+      if (freezeErr) reportWriteFailure({ fn: "redeemStoreReward", table: "coin_wallets", op: "update", code: errorCode(freezeErr), ids: { claim: claimId } });
     }
 
     return {
       success: true,
-      remainingBalance: newBalance,
-      claimId: claimRow?.id,
+      remainingBalance,
+      claimId,
       rewardTitle: reward.title,
     };
   }
@@ -1716,4 +1691,29 @@ export class GamificationService {
       remainingShields: newShieldsCount,
     };
   }
+}
+
+/**
+ * RESIL-ACCESS R15: the redemption this ledger key already made, or null. Reads the ledger row by its UNIQUE key and the
+ * claim that points at it, plus the wallet's balance now — so a retry is answered exactly like the first success.
+ */
+async function findRedeemReplay(
+  adminSb: ReturnType<typeof createAdminServerSupabaseClient>,
+  ledgerKey: string,
+): Promise<{ success: true; remainingBalance?: number; claimId?: string; rewardTitle?: string; replayed: true } | null> {
+  const { data: ledger } = await adminSb.from("coin_ledger").select("id, user_id").eq("idempotency_key", ledgerKey).maybeSingle();
+  if (!ledger) return null;
+  const [{ data: claim }, { data: wallet }] = await Promise.all([
+    adminSb.from("reward_claims").select("id, reward_catalog(title)").eq("ledger_transaction_id", ledger.id).maybeSingle(),
+    adminSb.from("coin_wallets").select("current_balance").eq("user_id", ledger.user_id).maybeSingle(),
+  ]);
+  const catalog = claim?.reward_catalog;
+  const title = Array.isArray(catalog) ? catalog[0]?.title : catalog?.title;
+  return {
+    success: true,
+    remainingBalance: wallet ? Number(wallet.current_balance || 0) : undefined,
+    claimId: claim?.id,
+    rewardTitle: title ?? undefined,
+    replayed: true,
+  };
 }

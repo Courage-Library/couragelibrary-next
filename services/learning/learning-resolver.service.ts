@@ -24,6 +24,7 @@
 import { createAdminServerSupabaseClient, createServerSupabaseClient } from '@/lib/supabase/server';
 import { validateLesson, type LessonBlock, type LessonLinkMap, type LessonMeta } from '@/lib/lessons/blocks';
 import { userContentLanguage } from '@/lib/exams/exam-page-server';
+import { answerState } from '@/lib/access/answer-state';
 import { accessMany } from '@/lib/access/policy';
 import { learnHref } from '@/lib/learn/paths';
 import { isServableDocumentRow } from '@/lib/learning/servable-document';
@@ -52,6 +53,8 @@ export interface ResolvedLearningDocument {
   estimated_minutes: number;
   href: string;
   is_locked: boolean;
+  /** RESIL-ACCESS R16: the central check did not answer — still locked, but pages must not call it Pro */
+  access_unknown: boolean;
   topic_id: string;
   topic_name: string | null;
 }
@@ -198,6 +201,7 @@ async function applyLessonAccess<T extends Iterable<ResolvedLearningDocument>>(d
     const a = acc.get(d.id);
     d.access_level = a?.tier === 'FREE' ? 'FREE' : 'PRO';
     d.is_locked = !(a?.allowed === true);
+    d.access_unknown = answerState(a) === "unknown";
   }
   return docs;
 }
@@ -214,6 +218,7 @@ function toResolvedNode(row: NodeLessonRow, topic: NodeRef | undefined): Resolve
     // CA-6: a node lesson's one indexable URL is its master page (/articles/<slug> redirects there)
     href: node?.hierarchy_path ? learnHref(node.hierarchy_path) : `/articles/${row.canonical_slug}`,
     is_locked: true,
+    access_unknown: true, // not checked yet: applyLessonAccess sets the answer
     topic_id: topic?.id || node?.id || row.node_id || '',
     topic_name: topic?.name || null,
   };
@@ -265,6 +270,7 @@ function toResolved(row: any): ResolvedLearningDocument {
     estimated_minutes: unit?.estimated_minutes || 10,
     href: `/articles/${row.canonical_slug}`,
     is_locked: true,
+    access_unknown: true, // not checked yet: applyLessonAccess sets the answer
     topic_id: unit?.topic_id,
     topic_name: topic?.name || null,
   };

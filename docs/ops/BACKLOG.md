@@ -2,6 +2,26 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## RESIL-ACCESS (owner brief + decisions D1–D6, 2026-12-31): store redemption, honest "couldn't check access", blocked captcha, HSTS, Gemini removal, offline page (BUILT part 1, local on feat/resil-access in C:/cl-resil-access; push after RESIL-MOCK and CA-8.2 (rebase), on "release", then ONE live dispatch (payments/auth/security))
+
+- **R15 store redemption** (D1): `/api/store/redeem` runs sign-in → coins switch (409 `{code:"paused"}` while off, before any coin read) → a UUID key from the confirm button (reused on a retry) → `fn_claim_reward_item` as is (one transaction, row locks on the reward and wallet, ledger key UNIQUE). A retry with the same key returns the first claim (`replayed`). No migration. The live definition was checked read-only on 31 Dec after CI-DB-WAIT: one overload, SECURITY DEFINER, `search_path=""`, EXECUTE postgres + service_role only, body = migration 006.
+- **R16 access "unknown"** (D5): an access check that did not answer is "unknown". It stays locked and shows "We couldn't check your access / Try again", never Pro or a price. This covers every Pro surface: lessons, articles, course lists and player, mistakes, Memory Lock, Performance, Flashcards (the review itself stays fail-closed).
+- **R21 blocked captcha**: a Turnstile or Google script that fails to load is reported at once ("couldn't load on this network"). Retry reloads the Turnstile script; a second failure offers "Reload page". There is no "Continue with Google instead" when Google is blocked too.
+- **HSTS** (D2): `Strict-Transport-Security: max-age=31536000` in production, no includeSubDomains, no preload. Security doc corrected: HSTS value, and no CSP claimed (D6).
+- **Gemini removal**: `services/ai/gemini-provider.service.ts` (key in the URL), the orchestrator and the smoke script are deleted. Five phase 3e suites are archived under `scripts/archive/phase3e/` behind a refusal guard.
+- **Offline page** (D4): `public/offline.html` + `public/sw.js`. The worker keeps only /offline.html, answers only failed page loads and stores nothing else. Registration (production over https only) is rendered from the root layout in part 2 — the site layout shape is pinned by ONBOARD-FIX-1 OF-01; until then the worker is inert. Off switch: `docs/ops/OFFLINE_PAGE.md`.
+- Gate **RESIL-ACCESS** (`scripts/test_resil_access.cjs`, offline list): 25 checks with negative controls.
+- **Part 2 (waits for UI-0)**: cause #1 in the shell (a timed-out sign-in check is not "signed out"): app-shell.tsx, student shell, layout; with D3 (keep the page card, hide the shell banner via :has() when a page shows its own card) and the offline-worker registration line in `app/layout.tsx`. Rebase on UI-0 first.
+
+## RESIL-ACCESS-FREEZE-ATOMIC (owner D1, 2026-12-31 — from RESIL-ACCESS): the streak-freeze token is added after the redemption transaction (OPEN)
+
+- `fn_claim_reward_item` debits and records the claim in one transaction. The app then sets the claim FULFILLED and adds 1 to `coin_wallets.freezes_held` in separate writes. If that second write fails, the coins are spent but the shield is missing. It is reported via reportWriteFailure and the claim stays REQUESTED, so staff can see it.
+- Fix later with a migration (a fulfil step inside the function, or a dedicated RPC). The 2-shield cap is also checked only in the app today.
+
+## CSP-1 (owner D6, 2026-12-31 — from RESIL-ACCESS): production sends no Content-Security-Policy (OPEN)
+
+- Checked anonymously on 31 Dec: `/` sends nosniff and X-Frame-Options DENY, no CSP. The security doc now says "Not set" (§4.1).
+- A CSP needs nonces for the inline scripts (theme, lite mode, auth hint, nav prefs, focus mode, offline-page registration) and the Turnstile / Google / Razorpay origins. Start in report-only mode. Own lane.
 ## CA-8.2 (owner brief, 2026-12-30 — mockup tab "Admin review"): Current Affairs fast review screen (BUILT, local on feat/ca-8-2, rebased onto 966f0d07; code only, no migration; screenshots approved 31 Dec with 2 fixes (done), 4 pins + CI listing applied on the owner's named OK; push on "release", then deploy, anonymous check and ONE live dispatch with admin_mfa=true — owner 31 Dec)
 
 - **What it is:** `/admin/current-affairs/review` (key `current_affairs.edit`, the same key as the Studio; Approve needs `current_affairs.publish`). A queue of DRAFT / IN_REVIEW stories, newest first, filters by category, source tier and flags; a drawer with the feed item (plain text, untrusted) on the left and the draft for students (editable) on the right; automatic check chips (schema, links safe, source tier, category mapped, similar story); 3 required checks; Approve & next (A), Reject with reason (R), Edit, J / K. Same pattern and shared parts as Questions › Review.

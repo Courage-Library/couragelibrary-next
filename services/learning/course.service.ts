@@ -16,6 +16,7 @@ import { unstable_cache } from "next/cache";
 import { must } from "@/lib/data/read-error";
 import { createAdminServerSupabaseClient, createServerSupabaseClient, createPublicServerSupabaseClient } from "@/lib/supabase/server";
 import { getAccess } from "@/lib/auth/access";
+import { answerState } from "@/lib/access/answer-state";
 import { accessMany } from "@/lib/access/policy";
 import { userContentLanguage } from "@/lib/exams/exam-page-server";
 import { LearningResolverService } from "@/services/learning/learning-resolver.service";
@@ -152,6 +153,8 @@ const getCourseCached = cache(async (examSlug: string): Promise<CourseView | nul
       href: courseLessonHref(l, data.exam.slug, language),
       access: (acc.get(l.documentId)?.tier === "FREE" ? "FREE" : "PRO") as "FREE" | "PRO",
       locked: !(acc.get(l.documentId)?.allowed === true),
+      // RESIL-ACCESS R16: no answer → still locked, but the row says "couldn't check", never "Pro"
+      accessUnknown: answerState(acc.get(l.documentId)) === "unknown",
     }));
     const structure = buildCourseStructure({ nodes: data.nodes, lessons, paths: data.paths, practice: new Map(data.practice), status });
     const next = session.state === "user" ? continueLesson(structure.order, progress.filter((p) => p.status === "READING").map((p) => ({ documentId: p.document_id, updatedAt: p.updated_at }))) : null;

@@ -12,7 +12,8 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getSessionState } from "@/lib/auth/session-state";
 import { isMemoryLockEnabled } from "@/lib/memory-lock/flag";
 import { loadMemoryLock } from "@/lib/memory-lock/server";
-import { canAccess } from "@/lib/access/policy";
+import { accessState } from "@/lib/access/policy";
+import { AccessUnknownPage } from "@/components/access/access-unknown";
 import { ProRequired } from "@/components/access/pro-required";
 import { formatDateShort } from "@/lib/format";
 
@@ -35,7 +36,10 @@ export default async function MemoryLockPage() {
     );
   }
   // PAY-1 B3: Memory Lock is the MEMORY_LOCK feature of the central check (its RPCs refuse too)
-  if (!(await canAccess("FEATURE", "MEMORY_LOCK"))) return <ProRequired feature={MEMORY_LOCK.name} />;
+  // RESIL-ACCESS R16: "unknown" (the check did not answer) is a retry, never the Pro page
+  const access = await accessState("FEATURE", "MEMORY_LOCK");
+  if (access === "unknown") return <AccessUnknownPage feature={MEMORY_LOCK.name} />;
+  if (access !== "allowed") return <ProRequired feature={MEMORY_LOCK.name} />;
   const ml = await loadMemoryLock(supabase, session.user.id);
   const topics = ml.groups.length;
 

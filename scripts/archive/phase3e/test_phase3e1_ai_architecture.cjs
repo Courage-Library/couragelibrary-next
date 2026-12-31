@@ -1,3 +1,6 @@
+// ARCHIVED (RESIL-ACCESS, 31 Dec 2026): tested the deleted Gemini provider / AI orchestrator. Never run — see README.md here.
+console.error("ARCHIVED: this suite tested deleted code (scripts/archive/phase3e/README.md)");
+process.exit(1);
 /**
  * COURAGE LIBRARY — PHASE 3E.1 AUTOMATED TEST SUITE
  * AI Architecture & Provider Abstraction Foundation

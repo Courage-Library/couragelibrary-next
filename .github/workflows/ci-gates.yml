@@ -258,6 +258,7 @@ jobs:
           q AGE-18 node scripts/test_age18.cjs || fail=1
           q SILENT-FAIL-1 node scripts/test_silent_fail1.cjs || fail=1
           q COINS-FREEZE node scripts/test_coins_freeze.cjs || fail=1
+          q RESIL-ACCESS node scripts/test_resil_access.cjs || fail=1
           q F9B-PAYMENTS node scripts/test_f9b_payments.cjs || fail=1
           q PAY1-B1 node scripts/test_pay1_b1.cjs || fail=1
           q PAY1-B2A node scripts/test_pay1_b2a.cjs || fail=1

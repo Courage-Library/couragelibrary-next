@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BookOpen, CheckCircle2, ChevronLeft, ChevronRight, Clock, Coins, Focus, Lock, X } from "lucide-react";
 import { ButtonLink } from "@/components/ui/button";
+import { AccessUnknownPanel } from "@/components/access/access-unknown";
 import { headingAnchor, LessonBlocksRenderer } from "@/components/learning/lesson-blocks-renderer";
 import { KatexMath } from "@/components/learning/katex-math";
 import { LessonComplete } from "@/components/learning/lesson-complete";
@@ -83,7 +84,7 @@ function CourseOutline({ course, current }: { course: CourseView; current: strin
                           >
                             <LessonStatusIcon status={l.status} locked={l.locked} />
                             <span className="flex-1">{l.name}</span>
-                            <span className="sr-only">{l.locked ? "Pro lesson, locked" : STATUS_TEXT[l.status]}</span>
+                            <span className="sr-only">{l.accessUnknown ? "Couldn't check access" : l.locked ? "Pro lesson, locked" : STATUS_TEXT[l.status]}</span>
                           </Link>
                         </li>
                       ))}
@@ -324,6 +325,10 @@ export async function MasterLessonPageView({ segments, language, courseSlug = nu
                     </ul>
                   </section>
                 )}
+                {page.accessUnknown ? (
+                  // RESIL-ACCESS R16: the check did not answer — never the Pro panel or a /billing link
+                  <AccessUnknownPanel />
+                ) : (
                 <section className={`${PAYWALL_SELECTOR.slice(1)} flex flex-col items-center gap-3 rounded-card border border-line bg-surface-sunken p-6 text-center`} data-testid="learning-locked-panel">
                   <Lock aria-hidden="true" className="size-6 text-fg-secondary" />
                   <h2 className="text-h3 font-semibold text-fg">This lesson is part of Courage Library PRO</h2>
@@ -332,6 +337,7 @@ export async function MasterLessonPageView({ segments, language, courseSlug = nu
                     See PRO
                   </ButtonLink>
                 </section>
+                )}
               </>
             ) : page.body && lessonId ? (
               <>

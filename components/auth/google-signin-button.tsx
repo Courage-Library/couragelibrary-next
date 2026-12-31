@@ -7,6 +7,7 @@ import { leaveForSignedIn } from "@/lib/auth/full-redirect";
 import type { AuthState } from "@/app/(site)/auth/actions";
 import { googleCallbackDecision, googleRetryUrl } from "@/lib/auth/google-signin";
 import { FormError } from "@/components/forms/form-error";
+import { reportScriptBlocked } from "@/components/auth/script-blocks";
 
 /**
  * AUTH-1 2b-1 (decision #66): "Continue with Google" via Google Identity Services, rendered on our own origin
@@ -46,6 +47,12 @@ export function GoogleSignInButton({
   const [result, setResult] = useState<AuthState | null>(null);
   const [pending, startTransition] = useTransition();
   const blocked = surface === "signup" && !!consent && !consent.ticked;
+  /** RESIL-ACCESS R21: Google's script did not load on this network — say so instead of an empty slot */
+  const [unavailable, setUnavailable] = useState(false);
+  const onScriptError = useCallback(() => {
+    setUnavailable(true);
+    reportScriptBlocked("google");
+  }, []);
 
   const setUp = useCallback(() => {
     const gsi = window.google?.accounts?.id;
@@ -99,7 +106,7 @@ export function GoogleSignInButton({
 
   return (
     <div className="flex flex-col gap-3" data-google-signin={surface}>
-      <Script src="https://accounts.google.com/gsi/client" strategy="afterInteractive" onReady={setUp} />
+      <Script src="https://accounts.google.com/gsi/client" strategy="afterInteractive" onReady={setUp} onError={onScriptError} />
       <div role="group" tabIndex={-1} data-google-group="" aria-label={surface === "signup" ? "Sign up with Google" : "Sign in with Google"} aria-busy={pending} className="relative flex min-h-12 w-full items-center justify-center rounded-xl outline-none focus:ring-4 focus:ring-cl-blue-tint">
         <div ref={slot} className="w-full max-w-[400px]" inert={blocked || undefined} data-google-slot="" />
         {blocked && (
@@ -114,6 +121,11 @@ export function GoogleSignInButton({
           </button>
         )}
       </div>
+      {unavailable && (
+        <p role="status" className="text-center text-body-sm text-cl-slate" data-google-unavailable="">
+          Google sign-in couldn&apos;t load on this network. Try mobile data or another network.
+        </p>
+      )}
       {pending && (
         <p role="status" className="text-center text-body-sm text-cl-slate">
           Signing you in…

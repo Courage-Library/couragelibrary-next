@@ -107,6 +107,10 @@ const nextConfig: NextConfig = {
           key: "Permissions-Policy",
           value: "camera=(), microphone=(), geolocation=()",
         },
+        // RESIL-ACCESS (owner D2, 31 Dec 2026): HSTS, production builds only, one year, this host only — NO
+        // includeSubDomains, NO preload (both are hard to undo). Browsers ignore it on http (local / fixture servers).
+        // Reaches every page the Worker renders; Workers static assets do not get next.config headers.
+        ...(process.env.NODE_ENV === "production" ? [{ key: "Strict-Transport-Security", value: "max-age=31536000" }] : []),
       ],
     },
   ],

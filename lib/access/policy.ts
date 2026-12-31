@@ -3,6 +3,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { unstable_cache } from "next/cache";
 import { cookies } from "next/headers";
+import { answerState, type AccessAnswer, type AccessState, type AccessTier } from "@/lib/access/answer-state";
 import { createAdminServerSupabaseClient, createPublicServerSupabaseClient, createServerSupabaseClient } from "@/lib/supabase/server";
 
 /**
@@ -13,9 +14,10 @@ import { createAdminServerSupabaseClient, createPublicServerSupabaseClient, crea
  * the policy still takes effect on the next request after an admin change.
  */
 
+export { answerState, type AccessAnswer, type AccessState, type AccessTier };
+
 export const ACCESS_KINDS = ["FEATURE", "MOCK_SERIES", "MOCK_TEST", "COURSE", "LESSON", "TOPIC"] as const;
 export type AccessKind = (typeof ACCESS_KINDS)[number];
-export type AccessTier = "FREE" | "PRO";
 
 /** Feature codes the admin page lists (an unknown code is PRO — fail-closed — until the admin sets it). */
 export const FEATURE_CODES = [
@@ -44,17 +46,37 @@ export async function canAccess(kind: AccessKind, key: string): Promise<boolean>
   }
 }
 
-export type AccessAnswer = { tier: AccessTier; allowed: boolean };
-const DENIED: AccessAnswer = { tier: "PRO", allowed: false };
+/**
+ * RESIL-ACCESS R16 (owner 31 Dec 2026, D5): `unknown` = the database did not answer (error, timeout, missing key). The item
+ * stays LOCKED exactly as before (allowed false, nothing loaded), but pages must NOT call it Pro: they show "we couldn't
+ * check your access — try again" and no /billing link. A real answer never carries `unknown`.
+ */
+const UNKNOWN: AccessAnswer = { tier: "PRO", allowed: false, unknown: true };
+
+/**
+ * RESIL-ACCESS R16: canAccess with the third state. "denied" only when the database ANSWERED no; any error → "unknown"
+ * (still no access — callers render the retry state, never a Pro upsell). Server actions keep using canAccess.
+ */
+export async function accessState(kind: AccessKind, key: string): Promise<AccessState> {
+  try {
+    const supabase = await createServerSupabaseClient();
+    const { data, error } = await supabase.rpc("fn_access_allowed", { p_kind: kind, p_key: key });
+    if (error || typeof data !== "boolean") return "unknown";
+    return data ? "allowed" : "denied";
+  } catch {
+    return "unknown";
+  }
+}
 
 /**
  * PAY-1 B3 (147): the central check for a LIST of keys in one call (fn_access_allowed_many — the same rule as
  * fn_access_allowed). Every key gets an answer; a key the database did not answer, or any error, is PRO + refused
  * (fail-closed). ≤ 500 keys per call (larger lists are split).
+ * RESIL-ACCESS R16: such a key is marked `unknown` (still refused) so a page can tell "couldn't check" from "Pro".
  */
 export async function accessMany(kind: AccessKind, keys: string[]): Promise<Map<string, AccessAnswer>> {
   const want = [...new Set(keys.filter((k) => typeof k === "string" && k.length > 0))];
-  const out = new Map<string, AccessAnswer>(want.map((k) => [k, DENIED]));
+  const out = new Map<string, AccessAnswer>(want.map((k) => [k, UNKNOWN]));
   if (!want.length) return out;
   // LESSON-PERF-B3: an anonymous lesson reader gets the cached anonymous answer (see anonLessonAccess); null = use the
   // live check below (signed-in, any doubt, or any cache error)
@@ -70,7 +92,7 @@ export async function accessMany(kind: AccessKind, keys: string[]): Promise<Map<
       for (const r of data) if (out.has(r.item_key)) out.set(r.item_key, { tier: r.tier === "FREE" ? "FREE" : "PRO", allowed: r.allowed === true });
     }
   } catch {
-    // fail-closed: every key stays PRO + refused
+    // fail-closed: every key not answered stays refused (and `unknown`, so no page calls it Pro)
   }
   return out;
 }

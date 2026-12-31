@@ -14,6 +14,7 @@ import { must } from "@/lib/data/read-error";
 import { createAdminServerSupabaseClient, createServerSupabaseClient } from "@/lib/supabase/server";
 import { getSessionState } from "@/lib/auth/session-state";
 import { validateLesson, type LessonBlock, type LessonLinkMap, type LessonMeta } from "@/lib/lessons/blocks";
+import { answerState } from "@/lib/access/answer-state";
 import { accessMany } from "@/lib/access/policy";
 import { examTopicHref, learnHref, segmentsToHierarchyPath } from "@/lib/learn/paths";
 import { buildTopicCanon } from "@/lib/learn/topic-canon";
@@ -174,6 +175,8 @@ export interface MasterLessonPage {
   shown: "en" | "hi" | null;
   access: "FREE" | "PRO";
   locked: boolean;
+  /** RESIL-ACCESS R16: the access check did not answer — locked (no body), but the page shows a retry, never the Pro panel */
+  accessUnknown: boolean;
   /** what the page renders: the full lesson, or — when locked — the teaser (no body) */
   body: { meta: LessonMeta; blocks: LessonBlock[]; links: LessonLinkMap } | null;
   teaser: { title: string; intro: string | null; outline: string[] } | null;
@@ -205,7 +208,7 @@ export async function getMasterLessonPage(segments: string[], language: "en" | "
   if (!path) return null;
   const data = preloaded !== undefined ? preloaded : await loadMasterData(path);
   if (!data) return null;
-  if (!data.lesson) return { data, language, shown: null, access: "FREE", locked: false, body: null, teaser: null, progress: null, lastBlockId: null, answered: {}, minutes: null, evidence: null };
+  if (!data.lesson) return { data, language, shown: null, access: "FREE", locked: false, accessUnknown: false, body: null, teaser: null, progress: null, lastBlockId: null, answered: {}, minutes: null, evidence: null };
 
   // PAY-1 B3: the central check only (the admin's LESSON policy + the paywall switch + the viewer's own Pro); fail-closed
   const supabase = await createServerSupabaseClient();
@@ -215,6 +218,7 @@ export async function getMasterLessonPage(segments: string[], language: "en" | "
   const answer = acc.get(data.lesson.documentId);
   const access: "FREE" | "PRO" = answer?.tier === "FREE" ? "FREE" : "PRO";
   const locked = !(answer?.allowed === true);
+  const accessUnknown = answerState(answer) === "unknown";
 
   let progress: MasterLessonPage["progress"] = null;
   let lastBlockId: string | null = null;
@@ -243,5 +247,5 @@ export async function getMasterLessonPage(segments: string[], language: "en" | "
     progress && progress !== "COMPLETED"
       ? { endReached: Boolean(sessionInfo?.end_reached_at), answeredIds: checkIds.filter((id) => answered[id]), checksTotal: checkIds.length, secondsLeft: Math.max(0, requiredReadingSeconds(minutes) - elapsed) }
       : null;
-  return { data, language, shown, access, locked, body: locked ? null : version, teaser: locked ? lessonTeaser(version) : null, progress, lastBlockId, answered, minutes, evidence };
+  return { data, language, shown, access, locked, accessUnknown, body: locked ? null : version, teaser: locked ? lessonTeaser(version) : null, progress, lastBlockId, answered, minutes, evidence };
 }

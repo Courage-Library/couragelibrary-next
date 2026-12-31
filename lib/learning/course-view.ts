@@ -15,6 +15,8 @@ export interface CourseLessonView {
   hiAvailable: boolean;
   access: "FREE" | "PRO";
   locked: boolean;
+  /** RESIL-ACCESS R16: the access check did not answer — still locked, but never shown as a Pro lesson */
+  accessUnknown?: boolean;
   status: LessonStatus;
 }
 

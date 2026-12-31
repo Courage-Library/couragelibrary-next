@@ -177,7 +177,10 @@ export function CoursePlayerClient({ courseDetail, initialLessonId }: CoursePlay
                   {activeLesson.learningDocument ? (
                     <>
                       <p className="font-semibold text-slate-900">{activeLesson.learningDocument.title}</p>
-                      {activeLesson.learningDocument.isLocked ? (
+                      {/* RESIL-ACCESS R16: an unanswered access check is not "part of PRO" */}
+                      {activeLesson.learningDocument.isLocked && activeLesson.learningDocument.accessUnknown ? (
+                        <p className="text-xs text-slate-600">We couldn&apos;t check your access to this lesson. Open it to try again.</p>
+                      ) : activeLesson.learningDocument.isLocked ? (
                         <p className="text-xs text-accent-700">This lesson is part of PRO.</p>
                       ) : null}
                       <Link href={activeLesson.learningDocument.href} className="text-xs font-semibold text-purple-700 hover:text-purple-800">

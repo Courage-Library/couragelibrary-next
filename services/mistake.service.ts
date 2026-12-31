@@ -35,6 +35,8 @@ export interface ResolvedLearningResource {
   slug: string;
   accessLevel: "FREE" | "PRO";
   isLocked: boolean;
+  /** RESIL-ACCESS R16: locked because the access check did not answer (never shown as Pro) */
+  accessUnknown?: boolean;
   readingTimeMinutes: number;
   canonicalUrl: string;
   topicId: string;
@@ -2262,6 +2264,7 @@ function toMistakeLearningResolution(topicId: string, docs: ResolvedLearningDocu
     slug: d.canonical_slug,
     accessLevel: d.access_level,
     isLocked: d.is_locked,
+    accessUnknown: d.access_unknown,
     readingTimeMinutes: d.estimated_minutes,
     canonicalUrl: d.href,
     topicId: d.topic_id,

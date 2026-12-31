@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import Script from "next/script";
 import { CAPTCHA_FIELD, TURNSTILE_SCRIPT_SRC } from "@/lib/auth/captcha";
+import { reportScriptBlocked } from "@/components/auth/script-blocks";
 
 /** AUTH-UX-1: what the form needs to know about the check (never the token itself in the UI) */
 export type CaptchaStatus = "pending" | "ready" | "error" | "expired";
@@ -57,6 +58,8 @@ export function TurnstileWidget({
   const wanted = useRef(false);
   /** the check is running / has run since the last reset */
   const running = useRef(false);
+  /** RESIL-ACCESS R21: Cloudflare's script did not load (ad-blocker, VPN, a school / office filter) — no widget exists */
+  const scriptFailed = useRef(false);
   const [token, setToken] = useState("");
   const [interactive, setInteractive] = useState(false);
   const cb = useRef({ onToken, onStatus, onInteractive, onError });
@@ -113,6 +116,34 @@ export function TurnstileWidget({
     if (wanted.current) execute();
   }, [siteKey, action, update, showBox, execute]);
 
+  /**
+   * RESIL-ACCESS R21: the script failed to load. Before, nothing reported it: a submit waited 8 s for a token that could
+   * never come and Retry reset a widget that did not exist. Now the check is "error" at once (the card shows on the next
+   * submit, no wait) and the card says the check could not load on this network (script-blocks).
+   */
+  const scriptBlocked = useCallback(() => {
+    scriptFailed.current = true;
+    running.current = false;
+    reportScriptBlocked("turnstile");
+    showBox(false);
+    cb.current.onError?.(null);
+    update("", "error");
+  }, [update, showBox]);
+
+  /** RESIL-ACCESS R21: Retry after a failed load fetches the script again (a new element; a failed fetch is not cached) */
+  const reloadScript = useCallback(() => {
+    if (typeof document === "undefined") return;
+    const el = document.createElement("script");
+    el.src = TURNSTILE_SCRIPT_SRC;
+    el.async = true;
+    el.onload = () => {
+      scriptFailed.current = false;
+      setUp();
+    };
+    el.onerror = () => scriptBlocked();
+    document.head.appendChild(el);
+  }, [setUp, scriptBlocked]);
+
   const start = useCallback(() => {
     wanted.current = true;
     execute();
@@ -123,10 +154,15 @@ export function TurnstileWidget({
     showBox(false);
     cb.current.onError?.(null);
     running.current = false;
+    // RESIL-ACCESS R21: no widget because the script never loaded — load it again (setUp runs the check if started)
+    if (scriptFailed.current) {
+      reloadScript();
+      return;
+    }
     if (widgetId.current !== undefined) window.turnstile?.reset(widgetId.current);
     // execution "execute": a reset widget waits for execute() again — re-run it only if the visitor had started
     if (wanted.current) execute();
-  }, [update, showBox, execute]);
+  }, [update, showBox, execute, reloadScript]);
 
   useEffect(() => {
     if (controlsRef) controlsRef.current = { start, reset };
@@ -155,7 +191,7 @@ export function TurnstileWidget({
 
   return (
     <div data-turnstile="" data-turnstile-interactive={interactive ? "" : undefined} className={interactive ? "flex min-h-[65px] w-full justify-center" : "flex w-full justify-center"}>
-      <Script src={TURNSTILE_SCRIPT_SRC} strategy="afterInteractive" onReady={setUp} />
+      <Script src={TURNSTILE_SCRIPT_SRC} strategy="afterInteractive" onReady={setUp} onError={scriptBlocked} />
       <div ref={slot} className="w-full" />
       <input type="hidden" name={CAPTCHA_FIELD} value={token} />
     </div>

@@ -8,6 +8,7 @@
 import type { ReactNode } from "react";
 import { ShieldCheck } from "lucide-react";
 import { Icon } from "@/components/icons/icon";
+import { useScriptBlocks } from "@/components/auth/script-blocks";
 
 /** spec §3.6: the small line under the submit button (only while Turnstile is on) */
 export function CloudflareLine() {
@@ -53,27 +54,40 @@ const SECONDARY_BUTTON_CLASS =
  * support (a number that identifies no one).
  */
 export function SecurityCheckCard({ onRetry, code, errorCode, fallback }: { onRetry: () => void; code?: string; errorCode?: string | null; fallback?: SecurityFallback }) {
+  // RESIL-ACCESS R21: Cloudflare's script could not load on this network → say so; after a failed reload, "Reload page";
+  // and when Google could not load either, no "Continue with Google instead" (it cannot work) but honest next steps
+  const blocks = useScriptBlocks();
+  const scriptBlocked = blocks.turnstile > 0;
+  const way = fallback && !(blocks.google && fallback.onClick) ? fallback : undefined;
   return (
     <div role="alert" className="flex flex-col gap-2 rounded-xl border border-cl-line-2 bg-cl-cloud px-4 py-3.5" data-security-check="" data-auth-error={code || undefined}>
       <p className="text-body-sm font-semibold text-cl-charcoal">Quick security check</p>
-      <p className="text-body-sm text-cl-slate">We couldn&apos;t finish the security check on this device.</p>
+      <p className="text-body-sm text-cl-slate" data-security-blocked={scriptBlocked ? "" : undefined}>
+        {scriptBlocked ? <>The security check couldn&apos;t load on this network.</> : <>We couldn&apos;t finish the security check on this device.</>}
+      </p>
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" onClick={onRetry} className={SECONDARY_BUTTON_CLASS} data-security-retry="">
-          Try again
-        </button>
-        {fallback?.onClick && (
-          <button type="button" onClick={fallback.onClick} className={SECONDARY_BUTTON_CLASS} data-security-fallback="">
-            {fallback.label}
+        {blocks.turnstile > 1 ? (
+          <button type="button" onClick={() => window.location.reload()} className={SECONDARY_BUTTON_CLASS} data-security-retry="" data-security-reload="">
+            Reload page
+          </button>
+        ) : (
+          <button type="button" onClick={onRetry} className={SECONDARY_BUTTON_CLASS} data-security-retry="">
+            Try again
           </button>
         )}
-        {fallback?.href && (
-          <a href={fallback.href} className={SECONDARY_BUTTON_CLASS} data-security-fallback="">
-            {fallback.label}
+        {way?.onClick && (
+          <button type="button" onClick={way.onClick} className={SECONDARY_BUTTON_CLASS} data-security-fallback="">
+            {way.label}
+          </button>
+        )}
+        {way?.href && (
+          <a href={way.href} className={SECONDARY_BUTTON_CLASS} data-security-fallback="">
+            {way.label}
           </a>
         )}
       </div>
       <p className="text-caption text-cl-slate">
-        Try turning off VPN or ad-blocker.
+        {scriptBlocked ? "Turn off VPN or ad-blocker, or switch to mobile data." : "Try turning off VPN or ad-blocker."}
         {errorCode ? (
           <>
             {" "}

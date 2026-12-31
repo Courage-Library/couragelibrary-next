@@ -10,7 +10,7 @@ Courage Library processes high-stakes assessment data, intellectual property (cu
 +-------------------------------------------------------------+
                               |
 +-------------------------------------------------------------+
-| Layer 2: Application Entry (Next.js Middleware & CSP Headers)|
+| Layer 2: Application Entry (Next.js Middleware; no CSP yet) |
 +-------------------------------------------------------------+
                               |
 +-------------------------------------------------------------+
@@ -75,27 +75,21 @@ Courage Library processes high-stakes assessment data, intellectual property (cu
 ## 4. Web Application Security Configuration
 
 ### 4.1 Content Security Policy (CSP)
-The platform enforces a strict Content Security Policy via Next.js response headers:
-
-```http
-Content-Security-Policy: 
-    default-src 'self';
-    script-src 'self' 'nonce-...' 'strict-dynamic';
-    style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
-    font-src 'self' https://fonts.gstatic.com;
-    img-src 'self' data: https://supabase.co https://*.supabase.co https://images.unsplash.com;
-    connect-src 'self' https://*.supabase.co wss://*.supabase.co;
-    frame-ancestors 'none';
-    base-uri 'self';
-    form-action 'self';
-```
+**Not set.** Production sends no `Content-Security-Policy` header today (checked 31 Dec 2026, RESIL-ACCESS). An earlier
+version of this section described a nonce-based policy that was never deployed. Adding one is backlog item **CSP-1**
+(docs/ops/BACKLOG.md); until it ships, do not rely on a CSP for XSS protection.
 
 ### 4.2 HTTP Security Headers
 - `X-Frame-Options: DENY` (prevents clickjacking attacks).
 - `X-Content-Type-Options: nosniff` (prevents MIME type sniffing).
 - `Referrer-Policy: strict-origin-when-cross-origin`.
 - `Permissions-Policy: camera=(), microphone=(), geolocation=()`.
-- `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`.
+- `Strict-Transport-Security: max-age=31536000` — production builds only, this host only: **no** `includeSubDomains`, **no**
+  `preload` (owner decision D2, RESIL-ACCESS, 31 Dec 2026). Set in `next.config.ts`, so it reaches every page the Worker
+  renders; static files served by Workers assets do not get `next.config.ts` headers.
+
+These headers come from `next.config.ts` (`headers()`). They are on rendered pages and API answers, not on files in
+`public/` (Cloudflare Workers assets).
 
 ---
 
@@ -104,7 +98,7 @@ Content-Security-Policy:
 | Vulnerability Type | Risk Level | Courage Library Mitigation Strategy |
 | :--- | :--- | :--- |
 | **SQL Injection** | Critical | 100% Parameterized queries via Supabase JS SDK / PostgREST; no raw string concatenation in queries. |
-| **Cross-Site Scripting (XSS)** | Critical | MDX sanitization pipeline, rehype-sanitize, zero `dangerouslySetInnerHTML`, strict CSP. |
+| **Cross-Site Scripting (XSS)** | Critical | MDX sanitization pipeline, rehype-sanitize, zero `dangerouslySetInnerHTML`. No CSP yet (§4.1, backlog CSP-1). |
 | **Broken Access Control (IDOR)**| Critical | PostgreSQL Row-Level Security policies tied to `auth.uid()` on all user-owned tables. |
 | **Client-Side Test Cheating** | High | Server-authoritative timer, obfuscated question delivery, server-side score calculation. |
 | **CSRF Attacks** | Medium | Next.js Server Actions with automatic built-in origin validation and SameSite cookies. |
