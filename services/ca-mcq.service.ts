@@ -192,7 +192,7 @@ export class CaMcqService {
     const cap = caAiDailyCap(env);
     if (cnt.count > cap) return fail('DAILY_CAP_REACHED', `Today's limit of ${cap} AI drafts is reached. Write the question yourself, or try tomorrow.`);
 
-    const r = await runWorkersAiJson(CA_AI_MODEL, buildMcqMessages({ ...s.version, summary: s.version.summary, eventDate: s.newsDate }), MCQ_JSON_SCHEMA as unknown as Record<string, unknown>, {
+    const r = await runWorkersAiJson(CA_AI_MODEL, buildMcqMessages({ ...s.version, summary: s.version.summary, eventDate: s.newsDate }), MCQ_JSON_SCHEMA, {
       seam: this.seams.ai,
     });
     if (!r.ok) return fail(r.code, 'The AI did not answer. Write the question yourself, or try again.');

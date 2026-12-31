@@ -290,7 +290,7 @@ export class CurrentAffairsDailyQuizService {
     if (!pattern) return { ok: false, error: 'CONFIG_MISSING: the anchor cycle has no active pattern; nothing was written.' };
 
     const { data: created, error } = await db
-      .from('mock_templates')
+      .from("mock_templates")
       .insert({
         exam_id: exam.id,
         exam_cycle_id: cycle.id,
@@ -327,17 +327,15 @@ export class CurrentAffairsDailyQuizService {
     if (error) reportWriteFailure({ fn, table: 'admin_audit_logs', op: 'insert', code: errorCode(error), ids: { mockTestId: mockTestId ?? undefined } });
   }
 
-  private static async authorize(permission: 'current_affairs.edit' | 'current_affairs.publish', actor?: Actor): Promise<Actor | null> {
-    if (actor?.userId) return actor;
-    const auth = await guardAdminAction({ permission });
-    if (!auth.ok || !auth.userId) return null;
-    return { userId: auth.userId, userEmail: auth.userEmail };
-  }
-
   /** Generates (or regenerates, while a draft) the Daily 10Q mock of `dateStr`: exactly 10, else SHORTAGE_BLOCKED. */
   static async generateDailyQuiz(dateStr: string, actor?: Actor, sb?: Sb, now: Date = new Date()): Promise<DailyQuizGenerationResult> {
-    const who = await this.authorize('current_affairs.edit', actor);
-    if (!who) return { success: false, error: 'UNAUTHORIZED: Admin or staff privileges required.' };
+    // the route passes the actor it already guarded; without one the guard runs here (as before CA-8.4)
+    let who: Actor | null = actor?.userId ? actor : null;
+    if (!who) {
+      const auth = await guardAdminAction({ permission: "current_affairs.edit" });
+      if (!auth.ok || !auth.userId) return { success: false, error: 'UNAUTHORIZED: Admin or staff privileges required.' };
+      who = { userId: auth.userId, userEmail: auth.userEmail };
+    }
     const db: Sb = sb ?? createAdminServerSupabaseClient();
     const slug = `ca-daily-${dateStr}`;
     const title = `Current Affairs Daily Quiz — ${this.formatDisplayDate(dateStr)}`;
@@ -416,8 +414,12 @@ export class CurrentAffairsDailyQuizService {
 
   /** Publishes the Daily 10Q of `dateStr` after re-checking 10 questions and eligibility. */
   static async publishDailyQuiz(dateStr: string, actor?: Actor, sb?: Sb, now: Date = new Date()): Promise<{ success: boolean; mockTestId?: string; error?: string }> {
-    const who = await this.authorize('current_affairs.publish', actor);
-    if (!who) return { success: false, error: 'UNAUTHORIZED: Admin or staff privileges required.' };
+    let who: Actor | null = actor?.userId ? actor : null;
+    if (!who) {
+      const auth = await guardAdminAction({ permission: "current_affairs.publish" });
+      if (!auth.ok || !auth.userId) return { success: false, error: 'UNAUTHORIZED: Admin or staff privileges required.' };
+      who = { userId: auth.userId, userEmail: auth.userEmail };
+    }
     const db: Sb = sb ?? createAdminServerSupabaseClient();
     const slug = `ca-daily-${dateStr}`;
     try {

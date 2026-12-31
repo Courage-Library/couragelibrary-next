@@ -5,6 +5,7 @@ import type { AdminCurrentAffairsFullArticle } from "@/types/current-affairs";
 import { StudioField, studioControl, studioPrimaryAction, studioQuietAction } from "@/components/admin/studio/studio-page";
 import { SquareTag } from "@/components/admin/questions/question-ui";
 import { UnderlineText } from "@/components/questions/underline-text";
+import { ExamPicker } from "@/components/admin/exam-picker/exam-picker";
 import { MCQ_LIMITS, parseMcqDraft, type McqDraft, type McqKey } from "@/lib/current-affairs/ca-mcq";
 
 /**
@@ -174,13 +175,12 @@ export function CaMcqPanel({ article, call = realCall, onLinked }: { article: Ad
             <textarea id="ca-mcq-exp" value={draft.explanationMd} onChange={(e) => setDraft({ ...draft, explanationMd: e.target.value })} rows={3} maxLength={MCQ_LIMITS.explanationMax} className={`${studioControl} py-2`} />
           </StudioField>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <StudioField label="Exam" htmlFor="ca-mcq-exam">
-              <select id="ca-mcq-exam" value={examId} onChange={(e) => setExamId(e.target.value)} className={studioControl}>
-                {ctx.exams.map((x) => (
-                  <option key={x.id} value={x.id}>{x.title}</option>
-                ))}
-              </select>
-            </StudioField>
+            <ExamPicker
+              exams={ctx.exams.map((x) => ({ id: x.id, title: x.title, isActive: true, categoryId: null, categoryName: null, categoryOrder: 0 }))}
+              selectedId={examId}
+              onChange={setExamId}
+              hideTag
+            />
             <StudioField label="Topic" htmlFor="ca-mcq-topic">
               <select id="ca-mcq-topic" value={topicId} onChange={(e) => setTopicId(e.target.value)} className={studioControl}>
                 {ctx.topics.map((x) => (

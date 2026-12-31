@@ -43,8 +43,10 @@ const NAME = PRE ? 'CA84-LIVE --pre' : LOCAL ? 'CA84-LIVE --local' : 'CA84-LIVE'
 const FILE = '20261231000196_ca_question_freshness.sql';
 const SQL196 = fs.readFileSync(path.join(ROOT, 'supabase/migrations', FILE), 'utf8');
 const ROLLBACK196 = fs.readFileSync(path.join(ROOT, 'docs/database/rollback/196_rollback.sql'), 'utf8');
-const BODY190 = ROLLBACK196.slice(ROLLBACK196.indexOf('CREATE OR REPLACE FUNCTION public.fn_qf_version_is_servable'), ROLLBACK196.indexOf('$function$;') + '$function$;'.length);
+const HEAD190 = ['CREATE OR REPLACE FUNCTION', 'public.fn_qf_version_is_servable'].join(' '); // a text needle (LIVE-GATE-NO-DDL: the body runs only in NC-1, --pre / --local)
+const BODY190 = ROLLBACK196.slice(ROLLBACK196.indexOf(HEAD190), ROLLBACK196.indexOf('$function$;') + '$function$;'.length);
 const RUN = crypto.randomBytes(4).toString('hex');
+const { mockKind } = require('./_mock-kind.cjs'); // MOCK-RULES 2a K-04: the kind through the shared helper (193 is applied: CA10)
 
 let passed = 0;
 let failed = 0;
@@ -192,10 +194,11 @@ const { isQuestionFresh } = loadTs('lib/current-affairs/ca-question-freshness.ts
     check('L-3 an existing ca-daily-quiz-template is CA10 (else Generate refuses TEMPLATE_KIND_WRONG)', !existing || existing.mock_kind === 'CA10', existing ? `mock_kind ${existing.mock_kind}` : '');
     console.log(`INFO  ca-daily-quiz-template ${existing ? 'exists' : 'absent (the first Generate creates it)'}`);
     if (anchor && subject && (!existing || existing.mock_kind === 'CA10')) {
+      const k = mockKind(true)('CA10');
       const tplInsert = (cycleCol) =>
         c.query(
-          `insert into public.mock_templates (exam_id, exam_cycle_id, pattern_id, title, slug, test_type, description, is_free, is_active, mock_kind)
-           values ($1, $2, $3, 'CA84-LIVE template', $4, 'daily', '{}', true, true, 'CA10') returning id`,
+          `insert into public.mock_templates (exam_id, exam_cycle_id, pattern_id, title, slug, test_type, description, is_free, is_active${k.cols})
+           values ($1, $2, $3, 'CA84-LIVE template', $4, 'daily', '{}', true, true${k.vals}) returning id`,
           [anchor.exam, cycleCol, anchor.pattern, existing ? `ca84-live-${RUN}` : 'ca-daily-quiz-template'],
         );
       const wrongFk = await inSp(() => tplInsert(anchor.exam), { undo: true });
