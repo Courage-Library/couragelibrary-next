@@ -238,6 +238,20 @@ month tomorrow is not on the calendar; deploy skipped, prod stayed 1fc4869a. Fix
 D's month. Scan every gate that compares IST "today" (or UTC "now") with a displayed date — month / year / day and the
 18:30Z IST-vs-UTC day boundary — and add a fixed-clock test mode (e.g. an injectable now / `--today=YYYY-MM-DD`) so
 the boundary cases (1st of month, 1 Jan, 18:29Z / 18:31Z) run on every push, not only on the day they happen.
+Same pattern, found by UI-2 (owner 1 Jan 2027): `scripts/fixtures/screenshots/targets-castudent.cjs:56` guards its
+"a future day is not a link" check on `today`'s month (`fut.slice(0, 7) === today.slice(0, 7)`) — the screenshot target
+breaks on the 1st of every month the same way (not in the offline list).
+
+
+## FOOTER-1-PAGES-PREEXISTING (owner, 2027-01-01 — from UI-2 EXAM CONSOLE): the FOOTER-1 fixture page check fails 26 checks on unmodified main (OPEN; separate small lane)
+
+`scripts/live/test_footer1_pages.cjs` (by hand on an EXAM_UX_FIXTURE=1 build, not in CI) gives 167/193 on unmodified
+main 79cfbfd6 and the same 26 FAIL lines on the UI-2 branch (identical set, diffed): G-3 "switch shown" on `/` and `/hi`
+at every viewport (the language switch the check expects is not found), G-1 / G-3 / G-4 on `/auth/login` (the page now
+has the AUTH-FRAME-1 auth footer, not THE public footer the check expects) and G-4 `/learn 500` (no database in a
+fixture build). The page check is stale against AUTH-FRAME-1 / the current footer, not a product bug as far as seen.
+Fix: bring the page check up to date (auth footer on `/auth/*`, current switch markup, skip DB routes or use the
+fixture), then 193/193 on a fixture build. Offline only, no gate pin changes expected beyond this script.
 
 
 ## CA-8.3 (owner brief, 2026-12-30 — mockup "Current Affairs (review-first)"): student Current Affairs pages + SEO (BUILT + owner changes 30 Dec, local on feat/ca-8-3 in C:/cl-ca-8-3; code only, no migration; push only on "release"; UI + public reads → no dispatch under SPEED-RULES-1 unless the owner says otherwise)
