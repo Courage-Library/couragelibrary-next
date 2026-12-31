@@ -20,6 +20,7 @@ Each item has an owner condition. It is not started until the architect schedule
   27576a5c: login 124,398, signup 125,226, forgot-password 120,380 (+494 / +502 / +367 over). Caps: `/(auth)/auth/login/page`
   123,904 → **124,928**; `/(auth)/auth/signup/page` 124,724 → **125,440**; `/(auth)/auth/forgot-password/page` 120,013 →
   **120,832** (laptop size + 29 B CI drift, rounded up to the next 0.5 KiB). No other cap changed.
+- **Worker size (WORKER-SIZE-RATCHET, owner named OK 31 Dec):** deploy 52953166815 of 635120df failed: `route-entries` 8,584 KiB > pin 8,172 + slack (8,581); main ef08f200 was 8,577 (run 52922287833). Pin 8,172 → **8,584** KiB with one `raises` entry (+7 KiB: unknown-access panels on Pro surfaces + locked coin redeem); server-chunks (4,960, under its limit) unchanged. Fix-forward push on the owner's "release" for that push only. WORKER-SIZE-PREPUSH → URGENT.
 - **Part 2 (waits for UI-0)**: cause #1 in the shell (a timed-out sign-in check is not "signed out"): app-shell.tsx, student shell, layout; with D3 (keep the page card, hide the shell banner via :has() when a page shows its own card) and the offline-worker registration line in `app/layout.tsx`. Rebase on UI-0 first.
 
 ## RESIL-ACCESS-FREEZE-ATOMIC (owner D1, 2026-12-31 — from RESIL-ACCESS): the streak-freeze token is added after the redemption transaction (OPEN)
@@ -240,7 +241,9 @@ must not be a GitHub schedule itself, or it would be dropped with the others: e.
 checks the GitHub API and alerts through the existing alert channel. Payments rely on reconcile and emails, so this
 must land before payments go-live. Workflow / alert change → named OK.
 
-## WORKER-SIZE-PREPUSH (owner, 2026-12-28 — from the MOCK-RULES 2a release): catch worker-size failures before the push (OPEN)
+## WORKER-SIZE-PREPUSH (owner, 2026-12-28 — from the MOCK-RULES 2a release): catch worker-size failures before the push (URGENT — owner 31 Dec: blocked a deploy on 31 Dec)
+
+**31 Dec 2026 (RESIL-ACCESS):** second time. Push 635120df passed the offline list (286/286), the server checks and push CI (52950872352), then deploy 52953166815 failed WORKER-SIZE-RATCHET: `route-entries` 8584 KiB > 8172 + slack (8581); main ef08f200 was at 8577. Production stayed on ef08f20 while main moved ahead, and every lane behind it was frozen until the fix-forward. Owner raised the pin to 8584 (named OK) and marked this item URGENT.
 
 The MOCK-RULES 2a push (main 33f0fa0f) passed the offline list, the server checks and push CI. Its deploy (run
 52349614098) then failed WORKER-SIZE-RATCHET: `server-chunks` 4843 KiB, 1 KiB over the pin plus slack (4842). The ratchet

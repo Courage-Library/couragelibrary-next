@@ -4,7 +4,7 @@
   "slackPct": 5,
   "maxRoutes": 245,
   "buckets": {
-    "route-entries": 8172,
+    "route-entries": 8584,
     "server-chunks": 4843,
     "next-og": 1983,
     "next-runtime": 1742,
@@ -58,6 +58,13 @@
       "kib": 4843,
       "lane": "MOCK-RULES 2a",
       "reason": "owner 28 Dec 2026 (#175), this lane only: +32 KiB Free/Pro server code (mock rules service, attempt decisions, topic-test limit). Deploy run 52349614098 measured 4843 KiB (main 1c519f47: 4811 KiB in run 52326500050; old pin 4611 + slack = 4842). Pin set to the CI-measured value; slack unchanged. Follow-up WORKER-SIZE-PREPUSH (backlog)."
+    },
+    {
+      "date": "2026-12-31",
+      "bucket": "route-entries",
+      "kib": 8584,
+      "lane": "RESIL-ACCESS",
+      "reason": "owner 31 Dec 2026 (named OK), this lane only: unknown-access panels on PRO surfaces + locked coin redeem, +7 KiB. Deploy run 52953166815 measured 8584 KiB on 635120df (main ef08f200: 8577 KiB in run 52922287833; old pin 8172 + slack = 8581). Pin set to the CI-measured value; slack and server-chunks unchanged."
     }
   ]
 }
