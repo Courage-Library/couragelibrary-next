@@ -2,20 +2,28 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
-## CA-8.2 (owner brief, 2026-12-30 — mockup tab "Admin review"): Current Affairs fast review screen (BUILT, local on feat/ca-8-2; code only, no migration; waits for the owner's screenshot OK, the named OK on 4 gate pins and "release"; UI + existing approve path → no own dispatch unless the owner asks)
+## CA-8.2 (owner brief, 2026-12-30 — mockup tab "Admin review"): Current Affairs fast review screen (BUILT, local on feat/ca-8-2, rebased onto 966f0d07; code only, no migration; screenshots approved 31 Dec with 2 fixes (done), 4 pins + CI listing applied on the owner's named OK; push on "release", then deploy, anonymous check and ONE live dispatch with admin_mfa=true — owner 31 Dec)
 
 - **What it is:** `/admin/current-affairs/review` (key `current_affairs.edit`, the same key as the Studio; Approve needs `current_affairs.publish`). A queue of DRAFT / IN_REVIEW stories, newest first, filters by category, source tier and flags; a drawer with the feed item (plain text, untrusted) on the left and the draft for students (editable) on the right; automatic check chips (schema, links safe, source tier, category mapped, similar story); 3 required checks; Approve & next (A), Reject with reason (R), Edit, J / K. Same pattern and shared parts as Questions › Review.
 - **Approve uses the existing path:** save (PUT, only if changed) → submit (a draft) → approve. Two server rules were added to that path: Tier 4 sources can never be the only source (`TIER4_ONLY`; a failed sources read refuses), and an incomplete review record is refused (`CHECKS_INCOMPLETE`). Reject = the existing archive with a required reason (audit action `REJECT_ARTICLE`). Nothing is published from this screen; publish stays the Studio's compile + publish.
 - **Event date:** empty for machine drafts (never the feed date); must be a real day, not in the future (IST); saved as `news_date`.
 - **Fixed on the way (Step 0 bugs):** B1 `saveDraft` always failed as a duplicate of itself (the save now passes the article id AND the strict gate adapter honours gate 5’s exclude, checksum + headline — this also closes CA-GATE5-EXCLUDE; another article with the same content is still a duplicate); B3 submit / approve said success when no row moved (now `NOT_A_DRAFT` / `NOT_IN_REVIEW`, the article row untouched).
 - **Not done (follow-ups):**
-  - **CA-STUDIO-EDITOR-MAPPINGS (B2):** the Studio's own editor drawer sends `taxonomyMappings: []` — its save is refused by gate 1, and with gate 1 off it would wipe the mappings. Not changed in CA-8.2.
+  - **B2 → its own lane CA-STUDIO-B2** (below; MUST FIX BEFORE THE FIRST PUBLISH).
   - **CA-RAW-FEED-TEXT:** the raw feed text is not stored; the left panel shows the stored machine draft as plain text. Keeping the raw text needs a migration (owner decides).
   - **CA-MERGE-SIMILAR:** no merge exists in the CA services; the screen shows "Similar story" (headline words, ±3 days) and says to reject a duplicate. A merge needs its own design.
   - **reviewed_at:** no such column; the review record lives in the audit log metadata.
   - The 12 category labels are written in both CA-8.2 (`lib/current-affairs/review-rules.ts`) and CA-8.3 — one shared map later.
 - **Gate:** CA-8-2 (`scripts/test_ca8_2.cjs`, 13 checks, each with negative controls).
-- **Gate pins that need the owner’s named OK (not changed):** SEC1C S-01 (admin pages 65 → 66), ADMIN-UX1B AB-02 (the new page is not in the pre-R-A baseline), ADMIN-UX-13 U-09 (nav.ts byte pin e3bbd77920e86759 → 9425aa0455ce6f51), ADMIN-UX-16 U16-05 (staff routes + /admin/current-affairs/review). Exact before/after: the CA-8.2 report. Listing it in ci-gates.yml (+ `offline_added` in the CI pin) is a pin change: waits for the owner's OK; CA-8.3 adds its own line in the same place (trivial merge).
+- **Owner 31 Dec — screenshots approved with 2 fixes (done, E2E asserts both at 3 sizes):** "Your checks" label on top with the 3 checks left-aligned under it; on a phone (480 px or narrower) Approve & next is full width on its own bottom row, ‹ › Edit Reject on the row above.
+- **Gate pins — owner named OK 31 Dec (each diff is only the new route on `current_affairs.edit` and its nav tab), applied:** SEC1C S-01 admin pages 65 → 66 (+current-affairs/review); ADMIN-UX1B AB-02 `AFTER_RA` = { /admin/current-affairs/review: current_affairs.edit } (the pre-R-A baseline file untouched; the page counts as staff only while its guard names that key); ADMIN-UX-13 U-09 nav.ts e3bbd77920e86759 → 9425aa0455ce6f51 (tabs Studio + Review, both current_affairs.edit, + the ROUTE_PERMISSIONS line); ADMIN-UX-16 U16-05 both staff lists + /admin/current-affairs/review. CI list: `q CA-8-2 node scripts/test_ca8_2.cjs || fail=1` right after CA-8-3's line, `offline_added` + "CA-8-2" after "CA-8-3".
+
+## CA-STUDIO-B2 (owner, 2026-12-31 — found in CA-8.2 Step 0): the Studio editor drawer sends empty taxonomy mappings — MUST FIX BEFORE THE FIRST PUBLISH
+
+- The Studio's own editor drawer (Current affairs › Studio) sends `taxonomyMappings: []` on save. Gate 1 refuses that save, so editing a story from the Studio fails; with gate 1 off, the save would wipe the story's mappings.
+- The CA-8.2 review screen does not use that drawer (it sends the stored mappings back unchanged), so review + approve work; the Studio editor is the broken path.
+- Fix: the drawer loads and sends the story's existing mappings (or omits the field so the service keeps them); gate with negative controls (a Studio save keeps the mappings; an empty list is refused, never written).
+- Condition: must be fixed before the first story is published (CA_SYNC_ENABLED is OFF today). Own lane, code only.
 
 ## RESIL-MOCK (owner brief, 2026-12-31 — RESILIENCE-AUDIT D1): mock answers and attempt integrity, R1–R7 (BUILT, local on feat/resil-mock in C:/cl-resil-mock; push on "release", then ONE live dispatch for R2 — owner D2)
 

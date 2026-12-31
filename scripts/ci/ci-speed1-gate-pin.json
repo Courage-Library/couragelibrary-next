@@ -205,7 +205,8 @@
   "PASSAGE-GROUPS-P2B",
   "SCHEDULE-WATCH",
   "CA-8-3",
-  "RESIL-MOCK"
+  "RESIL-MOCK",
+  "CA-8-2"
  ],
  "offline_before": [
   "CI-SUPPORT",
