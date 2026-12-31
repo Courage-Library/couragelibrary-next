@@ -6,6 +6,8 @@
  *       patch lands on the pinned patched hash (in memory, nothing written). NEGATIVE CONTROL: one changed byte → refused.
  *   T-2 MANIFEST-SHARE + S1 self-test (sharing, lazy build, identity, own entries, bundle check, pins, negative controls).
  *   T-3 WORKER-SIZE-RATCHET self-test + the committed pin file (core buckets pinned, every raise has a reason).
+ *       WORKER-SIZE-PREPUSH B (owner, 2026-12-31): a bucket within 32 KiB of its limit (pin + slack) prints a WARN naming
+ *       it and the KiB left, the exit code stays 0 (info only); 32+ KiB left → no WARN; over the limit → FAIL, not WARN.
  *   T-4 WORKER-PROBE self-test (landmarks, asset sets, refuses a build that is not on the blackhole / has env files).
  *   T-5 the adapter patch imports the share module from the repository (8 levels above the adapter file) and nothing
  *       in the share module reaches the network or the filesystem.
@@ -64,7 +66,17 @@ test('T-3 WORKER-SIZE-RATCHET self-test + committed pins', () => {
   const pin = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts/ci/worker-size-ratchet.json'), 'utf8'));
   for (const k of ['manifests', 'route-entries', 'server-chunks', 'next-runtime', 'next-og', 'react', 'middleware', 'opennext-glue']) assert(Number.isInteger(pin.buckets[k]), `core bucket ${k} has no pin`);
   assert(pin.buckets.manifests <= 1024, `the manifests pin ${pin.buckets.manifests} KiB undoes MANIFEST-SHARE (≤ 1024 KiB)`);
-  return `${seen[seen.length - 1]} · ${Object.keys(pin.buckets).length} buckets pinned, manifests ${pin.buckets.manifests} KiB`;
+  // WORKER-SIZE-PREPUSH B: WARN within 32 KiB of the limit — info only (with the committed slack rules)
+  const re = pin.buckets['route-entries'];
+  const lim = re + Math.max(pin.slackKiB, Math.round((re * pin.slackPct) / 100));
+  const one = (kib) => R.verdict({ kib: { 'route-entries': kib }, routes: 1 }, { ...pin, buckets: { 'route-entries': re } });
+  const near = one(lim - 4);
+  const far = one(lim - 32);
+  const over = one(lim + 1);
+  assert(near.code === 0 && near.lines.some((l) => new RegExp(`^WARN {2}WORKER-SIZE-RATCHET route-entries ${lim - 4} KiB is within 32 KiB of its limit ${lim} KiB .*: 4 KiB left`).test(l)), `4 KiB under the limit: no WARN or not exit 0 (${near.code}: ${near.lines.join(' | ')})`);
+  assert(far.code === 0 && !far.lines.some((l) => /^WARN /.test(l)), '32 KiB under the limit still WARNs');
+  assert(over.code === 1 && !over.lines.some((l) => /^WARN /.test(l)), 'over the limit: not a FAIL, or a WARN instead');
+  return `${seen[seen.length - 1]} · ${Object.keys(pin.buckets).length} buckets pinned, manifests ${pin.buckets.manifests} KiB · WARN within 32 KiB (exit 0)`;
 });
 
 test('T-4 WORKER-PROBE self-test', () => {

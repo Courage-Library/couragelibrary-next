@@ -19,7 +19,8 @@
  *   middleware      .open-next/middleware/handler.mjs
  *   opennext-glue   everything else in the handler
  * Rule: a bucket over its pin by more than max(slackKiB, slackPct %) → FAIL; a bucket without a pin (a new package
- * ≥ 32 KiB) → FAIL; far under its pin → INFO (lower the pin). Raising a pin: edit worker-size-ratchet.json and add a
+ * ≥ 32 KiB) → FAIL; far under its pin → INFO (lower the pin); within NEAR_KIB (32 KiB) of its limit (pin + slack), not
+ * over → WARN (WORKER-SIZE-PREPUSH B, owner 2026-12-31: info only, the exit code is unchanged). Raising a pin: edit worker-size-ratchet.json and add a
  * `raises` entry (date, bucket, kib, reason ≥ 20 chars, lane). Numbers only.
  *
  *   node scripts/ci/worker-size-ratchet.cjs [--dir .open-next] [--print]
@@ -32,6 +33,8 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const PIN = path.join(__dirname, 'worker-size-ratchet.json');
 const PKG_MIN = 32 * 1024;
+/** WORKER-SIZE-PREPUSH B: a bucket this close to its limit (pin + slack) prints a WARN — info only, never a FAIL */
+const NEAR_KIB = 32;
 
 /** bucket of one metafile input path — pure */
 function bucketOf(input) {
@@ -94,6 +97,7 @@ function verdict(m, pin) {
     const p = pin.buckets[k];
     if (p === undefined) { bad++; lines.push(`FAIL  WORKER-SIZE-RATCHET new bucket ${k} ${v} KiB has no pin — a new package of ≥ 32 KiB in the worker; pin it with a reason or keep it out`); continue; }
     if (v > allow(p)) { bad++; lines.push(`FAIL  WORKER-SIZE-RATCHET ${k} ${v} KiB > pin ${p} KiB (+ slack → ${allow(p)}) — find what grew; raising the pin needs a raises entry`); }
+    else if (allow(p) - v < NEAR_KIB) lines.push(`WARN  WORKER-SIZE-RATCHET ${k} ${v} KiB is within ${NEAR_KIB} KiB of its limit ${allow(p)} KiB (pin ${p} + slack): ${allow(p) - v} KiB left — the next growth here fails the deploy`);
     else if (v < p - Math.max(pin.slackKiB, Math.round((p * pin.slackPct) / 100))) lines.push(`INFO  WORKER-SIZE-RATCHET ${k} ${v} KiB is well under its pin ${p} KiB — lower the pin`);
   }
   if (m.routes > pin.maxRoutes) { bad++; lines.push(`FAIL  WORKER-SIZE-RATCHET ${m.routes} app routes > pin ${pin.maxRoutes} — each route adds ~14 KiB of Next entry code; raise maxRoutes with a reason`); }
@@ -147,6 +151,13 @@ function selfTest() {
     ['no metafile → FAIL, not a pass', verdict(null, pin).code === 1],
     ['a raise without a reason → invalid', verdict(m, { ...pin, raises: [{ date: '2026-12-19', bucket: 'x', kib: 1, lane: 'L', reason: '' }] }).code === 1],
     ['a split/ file no rule ships (e.g. a metafile) is not counted', measure(meta, { 'handler.mjs': 1, 'x-resvg.wasm': 1300 * 1024, 'bundle-meta.json': 152 * 1024 }, 500 * 1024).kib['next-og'] === 1800],
+    // WORKER-SIZE-PREPUSH B (owner 2026-12-31): WARN within 32 KiB of the limit, info only
+    ['within 32 KiB of the limit → WARN naming the bucket, still PASS (exit 0)', (() => { const v = verdict(m, { ...pin, buckets: { ...pin.buckets, 'server-chunks': 50 } }); return v.code === 0 && v.lines.some((l) => /^WARN {2}WORKER-SIZE-RATCHET server-chunks 100 KiB is within 32 KiB of its limit 114 KiB .*: 14 KiB left/.test(l)) && /^PASS /.test(v.lines[0]); })()],
+    ['exactly at the limit → WARN (0 KiB left), still PASS', (() => { const v = verdict(m, { ...pin, buckets: { ...pin.buckets, 'server-chunks': 36 } }); return v.code === 0 && v.lines.some((l) => /WARN .*server-chunks 100 KiB .*limit 100 KiB .*: 0 KiB left/.test(l)); })()],
+    ['32 KiB or more left → no WARN', (() => { const v = verdict(m, { ...pin, buckets: { ...pin.buckets, 'server-chunks': 68 } }); return v.code === 0 && !v.lines.some((l) => /WARN .*server-chunks/.test(l)); })()],
+    ['31 KiB left → WARN', (() => { const v = verdict(m, { ...pin, buckets: { ...pin.buckets, 'server-chunks': 67 } }); return v.lines.some((l) => /WARN .*server-chunks .*: 31 KiB left/.test(l)); })()],
+    ['over the limit → FAIL only, no WARN for that bucket', (() => { const v = verdict(m, { ...pin, buckets: { ...pin.buckets, 'server-chunks': 35 } }); return v.code === 1 && v.lines.some((l) => /FAIL .*server-chunks/.test(l)) && !v.lines.some((l) => /WARN .*server-chunks/.test(l)); })()],
+    ['the 635120df-shaped case: 8577 of 8581 → WARN; 8584 → FAIL', (() => { const p2 = { ...pin, maxRoutes: 999, buckets: { 'route-entries': 8172 } }; const a = verdict({ kib: { 'route-entries': 8577 }, routes: 1 }, p2); const b = verdict({ kib: { 'route-entries': 8584 }, routes: 1 }, p2); return a.code === 0 && a.lines.some((l) => /WARN .*route-entries 8577 KiB .*limit 8581 KiB .*: 4 KiB left/.test(l)) && b.code === 1; })()],
     ['committed pin file is valid', validatePin(JSON.parse(fs.readFileSync(PIN, 'utf8'))) === ''],
   ];
   let ok = true;

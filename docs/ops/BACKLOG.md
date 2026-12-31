@@ -279,9 +279,28 @@ must not be a GitHub schedule itself, or it would be dropped with the others: e.
 checks the GitHub API and alerts through the existing alert channel. Payments rely on reconcile and emails, so this
 must land before payments go-live. Workflow / alert change → named OK.
 
-## WORKER-SIZE-PREPUSH (owner, 2026-12-28 — from the MOCK-RULES 2a release): catch worker-size failures before the push (URGENT — owner 31 Dec: blocked a deploy on 31 Dec)
+## WORKER-SIZE-PREPUSH (owner, 2026-12-28 — from the MOCK-RULES 2a release): catch worker-size failures before the push (BUILT 2026-12-31, local on feat/worker-size-prepush; push on "release" after RESIL-ACCESS's fix-forward is green)
 
 **31 Dec 2026 (RESIL-ACCESS):** second time. Push 635120df passed the offline list (286/286), the server checks and push CI (52950872352), then deploy 52953166815 failed WORKER-SIZE-RATCHET: `route-entries` 8584 KiB > 8172 + slack (8581); main ef08f200 was at 8577. Production stayed on ef08f20 while main moved ahead, and every lane behind it was frozen until the fix-forward. Owner raised the pin to 8584 (named OK) and marked this item URGENT.
+
+**Step 0 (31 Dec, read-only):** push CI already ran the ratchet (ci-gates `worker-probe`, since 19 Dec), but only on main
+and 2–5 KiB under the deploy: on 6 commits route-entries read 2–3 KiB low, server-chunks 0–1 KiB. Both misses passed the
+probe at exactly the limit — 33f0fa0f server-chunks 4842 (deploy 4843), 635120df route-entries 8581 (deploy 8584, run
+52953166815). Cause: the probe's fake Supabase URL (27 chars) vs production's 40; Next inlines it per route entry.
+**Owner 31 Dec: build A + B + C; rule change PREPUSH (prepush/<lane> without "release"; main always needs "release").**
+- **A1** (named OK, exactly 3 lines): worker-probe env + `worker-probe.cjs:144` → `https://cl0000000000.ciblackhole.invalid`
+  (40 chars); DEPLOY-GATE-1 `:127` regex. **A2** deploy step PROBE-URL-LENGTH (`scripts/ci/probe-url-length.cjs`, PASS / FAIL
+  only, never the value or its length; blocks before the build) + DEPLOY-GATE-1 G-21 (+7 negative controls).
+- **B** WORKER-SIZE-RATCHET `WARN` within 32 KiB of a limit (pin + slack), info only, exit code unchanged; self-test +6
+  cases, WORKER-SIZE-TRIM T-3 asserts it directly.
+- **C** `.github/workflows/prepush.yml` (push to `prepush/**` only; copies of ci-gates' scope + worker-probe under the check
+  names prepush-scope / prepush-worker-probe — never a name the deploy waits for; group per branch) + `scripts/ci/prepush.cjs`
+  (pushes only refs/heads/prepush/<lane>, waits, prints the size lines, deletes the branch after green) + DEPLOY-GATE-1 G-22
+  (+19 negative controls). A separate workflow, not a ci-gates trigger: pre-promotion takes the newest check run per NAME
+  for a sha from any workflow, so ci-gates on prepush/** would put skipped offline / server-checks runs on the same sha.
+- **Proof still open:** the next code release's push-CI numbers must equal its deploy's to the KiB (A); first live prepush run (C).
+
+The original note (28 Dec):
 
 The MOCK-RULES 2a push (main 33f0fa0f) passed the offline list, the server checks and push CI. Its deploy (run
 52349614098) then failed WORKER-SIZE-RATCHET: `server-chunks` 4843 KiB, 1 KiB over the pin plus slack (4842). The ratchet

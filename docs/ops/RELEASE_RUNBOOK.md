@@ -64,6 +64,17 @@ The per-release checklists (`RELEASE_HOME_1.md`, …) add their own steps; these
    **Why:** LANDING-2 (a39ec33) re-pointed only the offline halves of its gates; the live dispatch 46818694697 then failed
    UX2A-LIVE (L-10 still pinned v1 markup; L-13 a real axe contrast failure on the footer signature) and LANDING1-PAGES
    (the language switch moved into the globe menu) — production already ran the page.
+5c. **PREPUSH — worker size before main moves (owner, 2026-12-31, WORKER-SIZE-PREPUSH):** for every release with code
+   changes, after the offline list (and the server checks where they apply) and BEFORE pushing main, run
+   `node scripts/ci/prepush.cjs --lane <lane>` on the exact commit to be pushed. It pushes `prepush/<lane>`, waits
+   for `.github/workflows/prepush.yml` (only copies of ci-gates' `scope` + `worker-probe`: the OpenNext build,
+   WORKER-SIZE and WORKER-SIZE-RATCHET exactly as push CI and the deploy measure them; no secrets, no DB, no deploy,
+   ~7 min), prints the size lines and deletes the branch after a green run. A red run keeps the branch: stop and report.
+   A `WARN  WORKER-SIZE-RATCHET` line (a bucket within 32 KiB of its limit) is info only — name it in the report.
+   **Pushing a `prepush/<lane>` branch needs no "release" (owner rule, 2026-12-31); pushing main always does.**
+   **Why:** the ratchet ran only after the push; MOCK-RULES 2a (33f0fa0f, deploy 52349614098) and RESIL-ACCESS (635120df,
+   deploy 52953166815) reached main and then failed to deploy, 1 and 3 KiB over. The probe read 2–5 KiB low until it
+   built with a fake Supabase URL of production's length (the deploy proves the length: PROBE-URL-LENGTH).
 6. ~~Check that no CI dispatch is queued, because a push cancels a pending dispatch.~~ **Retired by LIVE-QUEUE-1
    (2026-12-02):** push runs have their own concurrency group per commit and can no longer cancel a waiting dispatch or
    nightly (see "Live runs queue" below).

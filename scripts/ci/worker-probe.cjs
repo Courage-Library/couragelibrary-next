@@ -105,7 +105,7 @@ function preflight(dir) {
   const secretFiles = fs.readdirSync(dir).filter((f) => /^\.env($|\.)/.test(f) && f !== '.env.example' || f === '.dev.vars');
   if (secretFiles.length) return `refusing: ${secretFiles.length} env / dev-vars file(s) in the folder`;
   const handler = fs.readFileSync(path.join(dir, '.open-next', 'split', 'handler.mjs'), 'utf8');
-  if (!handler.includes('ciblackhole.invalid')) return 'refusing: the build was not made against the Supabase blackhole (NEXT_PUBLIC_SUPABASE_URL=https://ciblackhole.invalid)';
+  if (!handler.includes('ciblackhole.invalid')) return 'refusing: the build was not made against the Supabase blackhole (NEXT_PUBLIC_SUPABASE_URL=https://cl0000000000.ciblackhole.invalid)';
   const k = katexOnce(handler);
   if (k) return `KATEX-ONE-COPY ${k}`;
   return '';

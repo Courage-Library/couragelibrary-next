@@ -1,0 +1,99 @@
+# WORKER-SIZE-PREPUSH C (owner, 2026-12-31): the worker size check BEFORE main moves. WORKER-SIZE-RATCHET used to run
+# only after the push (push CI on main, then cloudflare-deploy.yml), so a release could reach main and then fail to deploy
+# (MOCK-RULES 2a 33f0fa0f, RESIL-ACCESS 635120df). A lane pushes its commit to prepush/<lane> — no "release" needed
+# (owner rule 2026-12-31; pushing main still always needs "release") — and this workflow runs ONLY two jobs: exact copies
+# of ci-gates.yml's `scope` and `worker-probe` (DEPLOY-GATE-1 G-22 compares them line for line), so its WORKER-SIZE /
+# WORKER-SIZE-RATCHET numbers are the ones push CI and the deploy will measure (PROBE-URL-LENGTH, G-21).
+# No secrets, no environment, no live / DB job, no dispatch, no artifacts, no deploy: cloudflare-deploy.yml follows only
+# ci-gates runs of main, and the check names here (prepush-scope / prepush-worker-probe) are never the names it waits for.
+# After a green run the lane deletes the branch: scripts/ci/prepush.cjs pushes, waits and deletes.
+
+name: prepush
+
+on:
+  push:
+    branches: ['prepush/**']
+
+permissions:
+  contents: read
+
+# one group per prepush branch (the branch name is in it): a newer push of the same lane replaces its own older run;
+# two lanes never share a group, and no prepush run ever shares one with ci-gates or the deploy.
+concurrency:
+  group: prepush-${{ github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '20.19.4'
+  CI: 'true'
+  CI_QUIET: '1'
+  NEXT_TELEMETRY_DISABLED: '1'
+
+jobs:
+  scope:
+    # the check is named prepush-scope: never one of the names cloudflare-deploy.yml waits for (pre-promotion REQUIRED)
+    name: prepush-scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.scope.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (node24)
+        with:
+          persist-credentials: false
+      - name: Docs-only or code (event file lists; fails safe to "code")
+        id: scope
+        run: node scripts/ci/change-scope.cjs
+
+  worker-probe:
+    # the check is named prepush-worker-probe: never one of the names cloudflare-deploy.yml waits for
+    name: prepush-worker-probe
+    needs: scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # wrangler needs Node >= 22.12.0 (its engines field): the same Node as cloudflare-deploy.yml, not the workflow's 20.19.4.
+      # WORKER-SIZE-TRIM T-6 pins it (first push 481301d4: worker-split --build failed on Node 20 in run 50532985716).
+      NODE_VERSION: '22.12.0'
+      NEXT_PUBLIC_SUPABASE_URL: https://cl0000000000.ciblackhole.invalid
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-fake-anon-key
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ci-fake-anon-key
+      NEXT_PUBLIC_SITE_URL: 'https://couragelibrary.in'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (node24)
+        with:
+          persist-credentials: false
+      - name: Docs-only push — the worker probe is not needed (the check still reports)
+        if: needs.scope.outputs.code != 'true'
+        run: echo "docs-only push — worker probe skipped"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 (node24)
+        if: needs.scope.outputs.code == 'true'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: Install (lockfile only)
+        if: needs.scope.outputs.code == 'true'
+        run: timeout 600 npm ci --no-audit --no-fund --loglevel=error
+      - name: Guard — TLS verification is never disabled
+        run: test -z "${NODE_TLS_REJECT_UNAUTHORIZED:-}"
+      - name: Build the worker as the deploy does (S1 + A, short path, split; summary only)
+        if: needs.scope.outputs.code == 'true'
+        run: |
+          node scripts/ci/opennext-route-manifests.cjs --apply
+          B="$HOME/w"
+          rm -rf "$B" && mkdir -p "$B" && git archive HEAD | tar -x -C "$B" && cp -a node_modules "$B/node_modules"
+          ( cd "$B" && timeout 1200 npx opennextjs-cloudflare build ) > "$RUNNER_TEMP/build.log" 2>&1 || { tail -40 "$RUNNER_TEMP/build.log"; exit 1; }
+          cd "$B" && node scripts/ci/worker-split.cjs --build
+      - name: Manifests (S1 + A), split, size and ratchet of the probe build (blocks)
+        if: needs.scope.outputs.code == 'true'
+        run: |
+          cd "$HOME/w"
+          fail=0
+          node scripts/ci/opennext-route-manifests.cjs --verify || fail=1
+          node scripts/ci/worker-split.cjs --verify || fail=1
+          node scripts/ci/worker-size-budget.cjs || fail=1
+          node scripts/ci/worker-size-ratchet.cjs || fail=1
+          exit $fail
+      - name: WORKER-PROBE — signed-out pages on the built worker vs next start (summary only)
+        if: needs.scope.outputs.code == 'true'
+        run: cd "$HOME/w" && timeout 1200 node scripts/ci/worker-probe.cjs

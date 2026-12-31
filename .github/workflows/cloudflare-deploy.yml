@@ -130,6 +130,11 @@ jobs:
         run: node scripts/ci/worker-secret-check.cjs
       - name: No .env file in the tree (OpenNext would embed it in the worker)
         run: if ls -a | grep -E '^\.env($|\.)' | grep -v '^\.env\.example$'; then echo "FAIL  an .env file is present"; exit 1; fi
+      # WORKER-SIZE-PREPUSH A2 (owner, 2026-12-31): Next inlines NEXT_PUBLIC_SUPABASE_URL into every route entry, so the
+      # push-CI worker probe (ci-gates.yml worker-probe, blackhole URL) measures the deploy's sizes only when its fake URL
+      # has production's length. PASS / FAIL only — never the value, never its length. Blocks before the build.
+      - name: Worker-probe URL has the production URL's length (WORKER-SIZE-PREPUSH PROBE-URL-LENGTH — blocks)
+        run: node scripts/ci/probe-url-length.cjs
       # STABILITY-1 S1 (owner, 2026-12-14): the adapter factors page client-reference manifests but inlined the 67 route
       # manifests verbatim (~3 MiB); this widens its one condition so route manifests get the same factoring (pinned to
       # adapter 1.20.20; any other version / source → FAIL before the build). Same manifest objects, smaller script.

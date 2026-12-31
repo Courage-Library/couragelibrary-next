@@ -8,8 +8,13 @@ live in the runbooks: `docs/ops/RELEASE_RUNBOOK.md` (push, CI, deploy) and `docs
 
 - **LOCAL-FIRST.** Work on a local branch and commit locally. No push, no CI dispatch and no production change until the
   owner says the word **"release"**. Approval for one release does not carry over to the next.
+  **Exception — PREPUSH (owner, 2026-12-31, WORKER-SIZE-PREPUSH):** a lane may push its own `prepush/<lane>` branch
+  without "release" (`node scripts/ci/prepush.cjs --lane <lane>`). Pushing **main** always needs "release".
 - **Before any push:** stage every new file, then run exactly the CI offline list:
   `node scripts/ci/run-offline-local.cjs`. Push only on `OFFLINE-LOCAL: N/N passed`.
+- **Before pushing main with code changes:** a green `prepush` run of exactly that commit
+  (`node scripts/ci/prepush.cjs --lane <lane>`: it runs the worker build and WORKER-SIZE / WORKER-SIZE-RATCHET as the
+  deploy measures them, then deletes the branch). A red run means stop and report; never push main over a red one.
 - **Changed database function → its live gates run locally first.** Find them with
   `grep -l "fn_name" scripts/live/*.cjs scripts/*.cjs` and run each one (`--pre` if the migration is not applied yet).
 - Live runs queue automatically (live-queue job); never cancel a queued or running live run; leave the database alone during a live run.
