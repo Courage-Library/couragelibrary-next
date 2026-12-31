@@ -31,7 +31,7 @@ export function caAiDailyCap(env: Record<string, string | undefined> = process.e
   const raw = env[CA_AI_DRAFT_CAP_ENV];
   if (raw === undefined || !/^\d{1,3}$/.test(raw.trim())) return CA_AI_DRAFT_CAP_MAX;
   const n = Number(raw.trim());
-  return n >= 1 && n <= CA_AI_DRAFT_CAP_MAX ? n : CA_AI_DRAFT_CAP_MAX;
+  return Math.min(CA_AI_DRAFT_CAP_MAX, Math.max(1, n));
 }
 
 // ---------------------------------------------------------------------------------------------------------- eligibility
@@ -71,7 +71,7 @@ export function cleanLine(s: unknown, max: number): string {
     .slice(0, max);
 }
 /** a link, a markdown link / image or a script scheme anywhere = refused (an exam question carries no links) */
-const LINKISH = /(https?:\/\/|www\.|javascript:|data:|vbscript:|\]\(|!\[)/i;
+const LINKISH = /(https?:\/\/|www\.|javascript:|data:|vbscript:|\]\(|!\[|<\s*\/?\s*(script|iframe|object|embed|svg|img|style|link|meta|form)\b|\bon(error|load|click|focus|mouse[a-z]*)\s*=)/i;
 
 // ---------------------------------------------------------------------------------------------------------- the prompt
 export type StoryText = { headline: string; summary: string; keyPoints: string[]; keyFacts: string[]; eventDate: string };

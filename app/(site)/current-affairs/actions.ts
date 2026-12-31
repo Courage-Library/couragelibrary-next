@@ -12,6 +12,7 @@ import { createAdminServerSupabaseClient, createServerSupabaseClient } from "@/l
 import { getSessionState } from "@/lib/auth/session-state";
 import { isMemoryLockEnabled } from "@/lib/memory-lock/flag";
 import { memoryLockServableIds } from "@/lib/memory-lock/server";
+import { isQuestionFresh, istToday } from "@/lib/current-affairs/ca-question-freshness";
 
 const SLUG_RX = /^[a-z0-9][a-z0-9-]{0,199}$/;
 
@@ -35,9 +36,11 @@ export async function caSaveToReviseAction(input: { slug: string }): Promise<{ q
   const { data: maps, error: mErr } = await admin.from("current_affairs_question_mappings").select("question_id, display_order").eq("article_id", article.id).order("display_order").limit(20);
   if (mErr || !maps || maps.length === 0) return null;
   const ids = maps.map((m) => m.question_id);
-  const { data: qs, error: qErr } = await admin.from("questions").select("id").in("id", ids).eq("status", "published");
+  // published AND fresh (a time-sensitive question leaves once its stale_after (IST) is reached — migration 196's rule)
+  const { data: qs, error: qErr } = await admin.from("questions").select("id, time_sensitive, stale_after").in("id", ids).eq("status", "published");
   if (qErr || !qs) return null;
-  const published = new Set(qs.map((q) => q.id));
+  const today = istToday();
+  const published = new Set(qs.filter((q) => isQuestionFresh(q, today)).map((q) => q.id));
   const ok = await memoryLockServableIds(uid, ids.filter((id) => published.has(id)));
   return ok.length ? { questionId: ok[0] } : null;
 }

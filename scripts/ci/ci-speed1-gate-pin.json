@@ -209,7 +209,8 @@
   "CA-8-2",
   "RESIL-ACCESS",
   "CA-PREPUBLISH",
-  "AUTH-RESIL"
+  "AUTH-RESIL",
+  "CA-8-4"
  ],
  "offline_before": [
   "CI-SUPPORT",

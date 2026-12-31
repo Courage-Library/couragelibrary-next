@@ -157,6 +157,7 @@ jobs:
           q RESIL-MOCK node scripts/test_resil_mock.cjs || fail=1
           q CA-8-2 node scripts/test_ca8_2.cjs || fail=1
           q CA-PREPUBLISH node scripts/test_ca_prepublish.cjs || fail=1
+          q CA-8-4 node scripts/test_ca8_4.cjs || fail=1
           q OPS-LEAN-1-ADMIN-READS node scripts/test_ops_lean1_admin_reads.cjs || fail=1
           q EXAM-UX-1 node scripts/test_exam_ux1.cjs || fail=1
           q RESULT-SEC-1 node scripts/test_result_sec1.cjs || fail=1

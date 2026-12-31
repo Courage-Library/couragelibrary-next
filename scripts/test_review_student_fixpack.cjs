@@ -606,9 +606,10 @@ async function ruleTimeSensitive(overrides = {}) {
   const exam = overrides[EXAM_PAGE] ?? read(EXAM_PAGE);
   assert(/const drillsDue = dueRows\.some\(\(v\) => !timeSensitive\.has\(v\.question_id\)\);/.test(exam), 'the exam page counts a time-sensitive question as a drill due');
   // Memory Lock due + the existing exclusions are unchanged
-  assert(/const servable = items\.filter\(\(r\) => \(Array\.isArray\(r\.questions\) \? r\.questions\[0\] : r\.questions\)\?\.time_sensitive !== true\);/.test(read(LOCK)) && /buildQueue\(\s+servable\.map/.test(read(LOCK)), 'Memory Lock due includes time-sensitive');
+  // CA-8.4 (owner named OK, 31 Dec 2026): time-sensitive = left out once stale_after (IST) is reached (isQuestionFresh)
+  assert(/const servable = items\.filter\(\(r\) => isQuestionFresh\(\(Array\.isArray\(r\.questions\) \? r\.questions\[0\] : r\.questions\) \?\? \{\}, today\)\);/.test(read(LOCK)) && /buildQueue\(\s+servable\.map/.test(read(LOCK)), 'Memory Lock due includes stale time-sensitive');
   assert((read(PRACTICE).match(/time_sensitive", false\)/g) || []).length >= 2, 'practice no longer excludes time-sensitive');
-  assert(/AND q\.time_sensitive = false/.test(read(DAILY)), 'Daily 10Q no longer excludes time-sensitive');
+  assert(/q\.status === 'published' && isQuestionFresh\(q, todayIst\)/.test(read(DAILY)), 'Daily 10Q no longer excludes stale time-sensitive');
   assert(/\.eq\("questions\.time_sensitive", false\)/.test(read(SELECTION)) && (read(REMEDIATION).match(/\.eq\("time_sensitive", false\)/g) || []).length >= 2, 'adaptive / remediation no longer exclude time-sensitive');
 }
 

@@ -106,6 +106,7 @@ const PRACTICE = 'lib/practice/server.ts';
 const ENGINE = 'lib/practice/engine.ts';
 const LOCK = 'lib/memory-lock/server.ts';
 const DAILY = 'services/current-affairs-daily-quiz.service.ts';
+const FRESH = 'lib/current-affairs/ca-question-freshness.ts'; // CA-8.4
 const RESULT = 'services/assessment.service.ts';
 const M174 = 'supabase/migrations/20261217000174_past_paper_details.sql';
 const R174 = 'docs/database/rollback/174_rollback.sql';
@@ -308,6 +309,11 @@ const NOT_A_SELECTION = {
   'services/exam-knowledge/exam-knowledge-context-builder.service.ts': 'admin: topics and years for an AI prompt, no question text',
   'services/learning/exam-topic.service.ts': 'how often a past paper asked about a topic: still true for a time-sensitive question',
 };
+/** CA-8.4 (owner named OK, 31 Dec 2026): reads of published questions that keep a time-sensitive one only while it is
+ *  fresh (isQuestionFresh, in TS right after the read); each pinned below */
+const FRESH_READS = {
+  'app/(site)/current-affairs/actions.ts': /\.select\("id, time_sensitive, stale_after"\)[\s\S]{0,160}qs\.filter\(\(q\) => isQuestionFresh\(q, today\)\)/,
+};
 const statements = (src) => [...src.matchAll(/\.from\(["'](questions|question_versions)["']\)/g)].map((m) => ({ table: m[1], text: src.slice(m.index, src.indexOf(';', m.index)) }));
 async function ruleNeverSelected(overrides = {}) {
   const src = (f) => overrides[f] ?? read(f);
@@ -332,10 +338,13 @@ async function ruleNeverSelected(overrides = {}) {
   const served = await P.loadPracticeQuestions(sb, ['good', 'flagged'], 'en');
   same(served.map((x) => [x.questionId, x.pyqTag]), [['good', 'PYQ · SSC CGL 2026 · 22 Oct · Shift 2']], 'practice serves');
   same([...(await P.servableTopicCounts(sb, [U(31)], 'PUBLIC_EXAMS')).values()], [1], 'practice counts');
-  // Daily 10Q: the pool query; mocks, drills, battles and answers use fn_qf_version_is_servable (B-13 + the local DB test)
-  const pools = src(DAILY).split('`').filter((t) => /JOIN public\.questions q /.test(t) && /q\.status = 'published'/.test(t));
-  assert(pools.length >= 1 && pools.every((t) => /q\.time_sensitive = false/.test(t)), `Daily 10Q can pick a time-sensitive question (${pools.length} pools)`);
-  assert(/const servable = items\.filter\([^\n]*time_sensitive !== true\);/.test(src(LOCK)) && (src(LOCK).match(/servable\.map\(/g) || []).length === 2, 'Memory Lock counts a time-sensitive question as due');
+  // Daily 10Q: the pool read; mocks, drills, battles and answers use fn_qf_version_is_servable (B-13 + the local DB test)
+  // CA-8.4 (owner named OK, 31 Dec 2026): a time-sensitive question is left out only once its stale_after (IST) is reached
+  // (isQuestionFresh = the SQL rule of migration 196); a time-sensitive question with no stale_after is always left out.
+  const fresh = src(FRESH);
+  assert(/if \(q\.time_sensitive !== true\) return true;\n  return typeof q\.stale_after === 'string' && q\.stale_after\.slice\(0, 10\) > todayIst;/.test(fresh), 'the freshness rule serves a stale or undated time-sensitive question');
+  assert(/select\('id, status, time_sensitive, stale_after, canonical_topic_id'\)/.test(src(DAILY)) && /questions\.filter\(\(q\) => q\.status === 'published' && isQuestionFresh\(q, todayIst\)\)/.test(src(DAILY)), 'Daily 10Q can pick a stale time-sensitive question');
+  assert(/const servable = items\.filter\(\(r\) => isQuestionFresh\([^\n]*, today\)\);/.test(src(LOCK)) && /questions\(time_sensitive, stale_after\)/.test(src(LOCK)) && (src(LOCK).match(/servable\.map\(/g) || []).length === 2, 'Memory Lock counts a stale time-sensitive question as due');
   // every read of PUBLISHED questions either leaves them out or is in the list above
   const open = [];
   let checked = 0;
@@ -344,7 +353,7 @@ async function ruleNeverSelected(overrides = {}) {
       const published = (s.table === 'questions' ? /\.eq\(["']status["'], ["']published["']\)/ : /\.eq\(["']questions\.status["'], ["']published["']\)/).test(s.text);
       if (!published) continue;
       checked++;
-      if (!/\.eq\(["'](?:questions\.)?time_sensitive["'], false\)/.test(s.text) && !NOT_A_SELECTION[f]) open.push(`${f}: ${s.text.slice(0, 90).replace(/\s+/g, ' ')}`);
+      if (!/\.eq\(["'](?:questions\.)?time_sensitive["'], false\)/.test(s.text) && !NOT_A_SELECTION[f] && !(FRESH_READS[f] && FRESH_READS[f].test(src(f)))) open.push(`${f}: ${s.text.slice(0, 90).replace(/\s+/g, ' ')}`);
     }
   }
   same(open, [], 'reads of published questions that can return a time-sensitive one');
@@ -524,11 +533,14 @@ function ruleMigration(overrides = {}) {
   await run('B-09 a time-sensitive question is never selected', ruleNeverSelected, [
     ['practice loads it', PRACTICE, '\n    .eq("questions.time_sensitive", false)', ''],
     ['practice counts it', PRACTICE, '    .eq("time_sensitive", false)\n', ''],
-    ['Daily 10Q picks it', DAILY, 'AND q.time_sensitive = false', ''],
+    ['Daily 10Q picks a stale one', DAILY, "q.status === 'published' && isQuestionFresh(q, todayIst)", "q.status === 'published'"],
+    ['the rule serves a stale one', FRESH, 'q.stale_after.slice(0, 10) > todayIst', 'q.stale_after.slice(0, 10) >= "0000"'],
+    ['the rule serves an undated one', FRESH, "return typeof q.stale_after === 'string' && ", 'return q.stale_after == null || '],
     ['adaptive picks it', 'services/adaptive/adaptive-selection.service.ts', '.eq("questions.time_sensitive", false)', ''],
     ['remediation picks it', 'services/adaptive/adaptive-remediation.service.ts', '.eq("time_sensitive", false)', ''],
     ['the home page samples it', 'lib/landing/public-stats.server.ts', '.eq("questions.time_sensitive", false)', ''],
-    ['Memory Lock says it is due', LOCK, 'time_sensitive !== true', 'time_sensitive !== null'],
+    ['Save to revise offers a stale one', 'app/(site)/current-affairs/actions.ts', 'qs.filter((q) => isQuestionFresh(q, today))', 'qs'],
+    ['Memory Lock says a stale one is due', LOCK, 'items.filter((r) => isQuestionFresh(', 'items.filter((r) => Boolean('],
   ]);
   await run('B-10 the switch is audited and says which mocks have it', ruleSwitch, [
     ['not undone', SERVICE, 'update({ time_sensitive: q.time_sensitive })', 'update({ time_sensitive: value })'],

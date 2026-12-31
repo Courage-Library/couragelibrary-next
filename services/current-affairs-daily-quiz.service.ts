@@ -362,6 +362,9 @@ export class CurrentAffairsDailyQuizService {
 
       const subject = await readOne<{ id: string }>('subjects', db.from('subjects').select('id').eq('slug', 'general-awareness').maybeSingle());
       if (!subject) return { success: false, error: 'CONFIG_MISSING: subject "general-awareness" not found; nothing was written.' };
+      // mock_sections.subject_id references a SUBJECT node (migration 075): the subject row must be one, else nothing is written
+      const node = await readOne<{ id: string }>('canonical_taxonomy_nodes', db.from('canonical_taxonomy_nodes').select('id').eq('id', subject.id).eq('node_type', 'SUBJECT').maybeSingle());
+      if (!node) return { success: false, error: 'CONFIG_MISSING: subject "general-awareness" is not a SUBJECT node; nothing was written.' };
 
       let mockTestId = report.existingMockTestId || null;
       if (!mockTestId) {

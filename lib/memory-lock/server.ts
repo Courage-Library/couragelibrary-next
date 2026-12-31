@@ -37,7 +37,7 @@ export async function loadMemoryLock(supabase: AppSupabaseClient, userId: string
   const cap = queueCap(onboarding?.daily_minutes ?? null);
   // IMPORTER-POLISH-B + CA-8.4 (196): a time-sensitive question is served only while its stale_after (IST) is ahead, so
   // only then is it due (a stale one keeps its progress in the meter)
-  const servable = items.filter((r) => isQuestionFresh(Array.isArray(r.questions) ? r.questions[0] : r.questions, today));
+  const servable = items.filter((r) => isQuestionFresh((Array.isArray(r.questions) ? r.questions[0] : r.questions) ?? {}, today));
   const queue = buildQueue(
     servable.map((r) => ({ questionId: r.question_id, topicId: r.topic_id, topicName: r.topic_id ? names.get(r.topic_id) ?? null : null, dueOn: istDay(r.ml_due_at), lapses: r.ml_lapses })),
     today,

@@ -16,7 +16,8 @@
  *   R-2 day page empty: "Nothing published for …" (CA-ROUTES C-2 wording), noindex, no ItemList; error: "Couldn't load
  *       stories", noindex, never the empty wording; malformed date → 404; quiz banner only with a published quiz
  *   R-3 story page: Verified, key points, key facts table, exams, sources with tier, lesson / quiz links, Report an
- *       error, NO "Save to revise" / "Coming soon" control until CA-8.4 (owner 30 Dec); a revision in progress (DRAFT v2) never shown; NewsArticle
+ *       error, NO "Save to revise" in the page HTML (CA-8.4, owner named OK 31 Dec: it appears only after the student has
+ *       answered the story's question — CaSaveToRevise asks after load; that rule is CA-8-4 S-…), no "Coming soon"; a revision in progress (DRAFT v2) never shown; NewsArticle
  *       dates from v1 / v2; a draft / unknown slug → 404; a failed read → error state (noindex), not 404
  *   R-4 dashboard card: ok (top 4, count, quiz ready, All stories link) / empty / error; calendar: future days are not
  *       links, published days carry the dot, ?ca= in the future falls back to today; HIDDEN (renders nothing) while no
@@ -384,7 +385,8 @@ test('R-3 story page: content, correction dates, revision in progress hidden, 40
   assert(/data-ca-key-points/.test(html) && /<th scope="row">Repo rate<\/th><td>5\.25% \(unchanged\)<\/td>/.test(html) && /colSpan="2"|colspan="2"/.test(html), 'key points + facts table');
   assert(/Reserve Bank of India: Monetary policy statement<\/a> \(Tier 1, official\)/.test(html) && /\(Tier 3, national media\)/.test(html) && !/javascript:/.test(html), 'sources with tier; unsafe link dropped');
   assert(/href="\/articles\/monetary-policy-tools"/.test(html) && /href="\/mock-tests\/11111111-2222-4333-8444-555555555555"/.test(html) && /href="\/practice"/.test(html), 'lesson / quiz / practice links');
-  assert(!/data-ca-save/.test(html) && !/Save to revise/i.test(t) && !/Coming soon/i.test(t) && !/<button[^>]*disabled/.test(html), 'no Save to revise / Coming soon / disabled control (CA-8.4 wires it)');
+  assert(!/data-ca-save/.test(html) && !/Save to revise/i.test(t) && !/Coming soon/i.test(t) && !/<button[^>]*disabled/.test(html), 'no Save to revise in the cached HTML / Coming soon / disabled control');
+  assert(/<CaSaveToRevise slug=\{s\.slug\} \/>/.test(read(STORY_REL)), 'the page does not mount CaSaveToRevise (CA-8.4: shown after the student answered)');
   assert(/data-ca-report=""/.test(html) && /Report an error/.test(t), 'Report an error');
   assert(/data-ca-corrected/.test(html), 'a corrected story says Updated');
   assert(/More from/.test(t) && html.includes('href="/current-affairs/fx-india-oman-cepa"'), 'internal links to the same day');

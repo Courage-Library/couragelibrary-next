@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import type { AdminCurrentAffairsFullArticle } from "@/types/current-affairs";
 import { StudioField, studioControl, studioPrimaryAction, studioQuietAction } from "@/components/admin/studio/studio-page";
 import { SquareTag } from "@/components/admin/questions/question-ui";
+import { UnderlineText } from "@/components/questions/underline-text";
 import { MCQ_LIMITS, parseMcqDraft, type McqDraft, type McqKey } from "@/lib/current-affairs/ca-mcq";
 
 /**
@@ -115,7 +116,7 @@ export function CaMcqPanel({ article, call = realCall, onLinked }: { article: Ad
       {linked.length > 0 &&
         linked.map((q) => (
           <div key={q.questionId} className="space-y-1" data-ca-mcq-linked="">
-            <p className="text-body-sm text-fg">{q.questionText || "Question text not available."}</p>
+            <p className="text-body-sm text-fg">{q.questionText ? <UnderlineText text={q.questionText} /> : "Question text not available."}</p>
             <p className="flex flex-wrap items-center gap-1.5 text-caption text-fg-secondary">
               <SquareTag tone="muted">{q.questionStatus === "published" ? "Approved and published" : "Waiting for approval"}</SquareTag>
               {q.questionStatus !== "published" && (
