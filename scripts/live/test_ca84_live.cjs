@@ -105,9 +105,25 @@ const { isQuestionFresh } = loadTs('lib/current-affairs/ca-question-freshness.ts
         process.exitCode = 2;
         return;
       }
-      before = { servable: await fnMd5('public.fn_qf_version_is_servable(uuid)'), secdef: await secdefCount(), add: await fnMd5('public.fn_memory_lock_add(uuid)'), answer: await fnMd5('public.fn_memory_lock_answer(uuid, text, integer, uuid)').catch(() => null) };
+      const servableCount = async () => (await one(`select count(*) filter (where public.fn_qf_version_is_servable(v.id))::int s, count(*)::int n from public.question_versions v where v.lifecycle_status = 'PUBLISHED'`));
+      const bodyOf = async () => (await one(`select pg_get_functiondef('public.fn_qf_version_is_servable(uuid)'::regprocedure) d`)).d;
+      const countBefore = await servableCount();
+      const bodyBefore = await bodyOf();
+      before = { countBefore, bodyBefore, servableCount, bodyOf, servable: await fnMd5('public.fn_qf_version_is_servable(uuid)'), secdef: await secdefCount(), add: await fnMd5('public.fn_memory_lock_add(uuid)'), answer: await fnMd5('public.fn_memory_lock_answer(uuid, text, integer, uuid)').catch(() => null) };
       const r = await inSp(() => c.query(SQL196));
       if (!check('L-0 196 applies inside the transaction (preflight + proof block)', r.ok, `${r.code} ${r.msg}`)) throw Object.assign(new Error('stop'), { stop: true });
+      // owner E-6 (a) + (c): the body diff 190 → 196 and the servable count before / after inside this transaction
+      const countAfter = await before.servableCount();
+      check('L-0b 196 leaves the servable count unchanged (no question has a stale_after yet)', countAfter.s === before.countBefore.s && countAfter.n === before.countBefore.n, `${JSON.stringify(before.countBefore)} → ${JSON.stringify(countAfter)}`);
+      console.log(`INFO  servable published versions before 196: ${before.countBefore.s} of ${before.countBefore.n}; after 196 (inside the transaction): ${countAfter.s} of ${countAfter.n}`);
+      const bodyAfter = await before.bodyOf();
+      const a = before.bodyBefore.split('\n');
+      const b = bodyAfter.split('\n');
+      console.log('INFO  servable body diff 190 → 196 (- before, + after, unchanged lines with two spaces):');
+      const nA = new Set(b);
+      const nB = new Set(a);
+      for (const l of a) console.log(`INFO  ${nA.has(l) ? '  ' : '- '}${l}`);
+      for (const l of b) if (!nB.has(l)) console.log(`INFO  + ${l}`);
     } else {
       const led = await one(`select count(*)::int n from public.schema_migration_ledger where filename = $1 and status = 'APPLIED'`, [FILE]);
       if (!(await hasCol()) || led.n !== 1) {
@@ -135,6 +151,10 @@ const { isQuestionFresh } = loadTs('lib/current-affairs/ca-question-freshness.ts
                              where v.is_current and v.lifecycle_status = 'PUBLISHED' and v.passage_version_id is null and q.status = 'published'
                                and not q.time_sensitive and public.fn_qf_version_is_servable(v.id)
                              order by v.id limit 1`);
+    if (!pick && LOCAL) {
+      console.log('INFO  the local copy holds no question rows (schema + non-personal tables only): L-2 … L-5 run in --pre and the default mode');
+      throw Object.assign(new Error('stop'), { stop: true });
+    }
     if (!check('L-2 a servable published question exists to test with', Boolean(pick))) throw Object.assign(new Error('stop'), { stop: true });
     const todayIst = (await one(`select to_char((now() AT TIME ZONE 'Asia/Kolkata')::date, 'YYYY-MM-DD') d`)).d;
     const shift = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
