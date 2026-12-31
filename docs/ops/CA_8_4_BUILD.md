@@ -199,3 +199,13 @@ the live job.
 - Owner choices (question dialog, 31 Dec):
   - E-5: the 196 line sits **above** the 195 line, so CA75-RESILIENCE R-10's pinned 195 line is unchanged.
   - GATE-LOG-ALWAYS G-8: CA84-LIVE is classified **security** in `scripts/live/gate-classes.json`.
+
+## 8. CA-8-3 R-4 on the 1st of the month (1 Jan 2027)
+
+- The second full offline run gave 287/288. The only failure was CA-8-3 R-4, a date bug in the gate: it compares
+  tomorrow's month with today's month instead of the displayed month D.
+- Fixed-clock proof: 30 Dec, 31 Dec and 2 Jan pass 22/22; 1 Jan and 1 Feb fail (21/22).
+- Owner (1 Jan): no CA-8-3 change in this lane. The same fix goes to main as AUTH-RESIL's fix-forward. My backlog entry
+  CA83-R4-MONTH-START was dropped as a duplicate (revert of 6eecd2e2).
+- For the DATE-BOUNDARY-GATES lane: run date-dependent gates under a fixed clock, e.g. a `-r` preload that shifts
+  `Date` / `Date.now()`, on the 1st of a month, the last day of a month and 1 Jan. Each must pass.
