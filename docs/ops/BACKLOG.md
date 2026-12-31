@@ -237,6 +237,17 @@ auth/security gate = stop and ask before any re-run).
   went 4 B over its cap on the laptop. Owner: option 1, measured ONCE after the rebase onto RESIL-ACCESS part 1 — raise only
   /auth/login and /auth/signup (and any route over solely by that shared shift) to the next 512 B step above the measured
   size, max +1,024 B per route; anything else over = stop.
+- Outcome 1 Jan 2027 (rebased on e338ad4e, same-folder build): RESIL-ACCESS's raised caps already cover it — NO raise.
+  Shared shift now +19 B. /auth/login 124,440 of 124,928; signup 125,255 of 125,440; forgot-password 120,400 of 120,832;
+  css:/layout 40,300 of 40,448; /mock-tests 125,741 → 125,401 (cards hidden).
+
+## UI-ROOT-CSS-HEADROOM (owner, 2027-01-01 — after UI-0): later UI lanes add styles only in route-level CSS
+
+- After UI-0 the root CSS (css:/layout) is 40,300 B against its new 40,448 B cap: 148 B left. Every byte there loads on
+  every page.
+- Rule for UI-1 onward: new styles go in route-level CSS (a CSS module or a stylesheet imported by that route's layout or
+  page), never in the root stylesheet or as new utility classes used by the shell. Raising css:/layout needs the owner's
+  named OK with exact before/after. UI0-ROOT-CSS and ROUTE-JS-BUDGET hold the cap.
 
 ## UI-0-MOCK-HUB-GAP → UI-3 (owner, 2026-12-31 — found in UI-0 fixture screenshots; pre-existing, not changed)
 
