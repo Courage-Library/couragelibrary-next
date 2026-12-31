@@ -218,6 +218,18 @@ only "Supabase not reached" (network / timeout / 0 / 502 / 503) may differ from 
 for every address. Auth lane → its gates + one live dispatch.
 
 
+## GATE-RESOLVER-FLAKE (owner, 2026-12-31 — from AUTH-RESIL): gate module resolvers treat any fs error as "missing" (OPEN; separate small lane)
+
+On the AUTH-RESIL rebased tree (30eb7db1, machine busy with two other lanes' heavy jobs) AUTH-UX-1 exited 1 once (8/10):
+A-1 `unresolved @/components/auth/script-blocks`, A-2 `unresolved @/components/auth/use-captcha-gate` — both files
+present and untouched; the re-run passed 10/10. Cause: the harness resolver (`scripts/test_auth_ux1.cjs` loadTs, and
+the same pattern in other TS-transpiling gates) uses `fs.existsSync`, which returns false on ANY fs error (EBUSY / EPERM
+from antivirus or load), not only ENOENT. Owner accepted it as transient (kept log: AUTH-RESIL scratch
+`gates-rebased/AUTH-UX-1-run1-exit1.log`). Fix: resolvers distinguish "missing" (ENOENT) from fs errors — retry once on
+EBUSY/EPERM, otherwise report the real error code instead of "unresolved". Offline-only; #175 still applies (a failing
+auth/security gate = stop and ask before any re-run).
+
+
 ## CA-8.3 (owner brief, 2026-12-30 — mockup "Current Affairs (review-first)"): student Current Affairs pages + SEO (BUILT + owner changes 30 Dec, local on feat/ca-8-3 in C:/cl-ca-8-3; code only, no migration; push only on "release"; UI + public reads → no dispatch under SPEED-RULES-1 unless the owner says otherwise)
 
 Built: dashboard card "Today's Current Affairs" (date pill + calendar: dots = days with published stories, future days
