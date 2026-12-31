@@ -6265,6 +6265,7 @@ export type Database = {
           created_at: string
           exam_id: string
           id: string
+          stale_after: string | null
           status: string
           subtopic_id: string | null
           subtopic_id_node_type: string | null
@@ -6278,6 +6279,7 @@ export type Database = {
           created_at?: string
           exam_id: string
           id?: string
+          stale_after?: string | null
           status?: string
           subtopic_id?: string | null
           subtopic_id_node_type?: never
@@ -6290,6 +6292,7 @@ export type Database = {
           created_at?: string
           exam_id?: string
           id?: string
+          stale_after?: string | null
           status?: string
           subtopic_id?: string | null
           subtopic_id_node_type?: never

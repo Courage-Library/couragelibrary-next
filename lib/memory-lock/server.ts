@@ -8,6 +8,7 @@ import type { AppSupabaseClient } from "@/lib/supabase/types";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import { nodesByIds } from "@/lib/taxonomy/hidden-node-names.server";
 import { buildQueue, istDay, lockMeter, queueCap, upcoming7, type MlState, type QueueGroup } from "./scheduler";
+import { isQuestionFresh } from "@/lib/current-affairs/ca-question-freshness";
 
 export type MemoryLockOverview = {
   today: string;
@@ -22,7 +23,7 @@ export type MemoryLockOverview = {
 export async function loadMemoryLock(supabase: AppSupabaseClient, userId: string, now: Date = new Date()): Promise<MemoryLockOverview> {
   const today = istDay(now);
   const [{ data: rows }, { data: onboarding }] = await Promise.all([
-    supabase.from("user_mistake_vault").select("question_id, topic_id, ml_state, ml_due_at, ml_lapses, questions(time_sensitive)").eq("user_id", userId).limit(5000),
+    supabase.from("user_mistake_vault").select("question_id, topic_id, ml_state, ml_due_at, ml_lapses, questions(time_sensitive, stale_after)").eq("user_id", userId).limit(5000),
     supabase.from("user_onboarding").select("daily_minutes").eq("user_id", userId).maybeSingle(),
   ]);
   const items = rows ?? [];
@@ -34,8 +35,9 @@ export async function loadMemoryLock(supabase: AppSupabaseClient, userId: string
   const hidden = topicIds.filter((id) => !names.has(id));
   if (hidden.length) for (const [id, n] of await nodesByIds(hidden)) names.set(id, n.name);
   const cap = queueCap(onboarding?.daily_minutes ?? null);
-  // IMPORTER-POLISH-B: a time-sensitive question is never served, so it is never due either (its progress stays in the meter)
-  const servable = items.filter((r) => (Array.isArray(r.questions) ? r.questions[0] : r.questions)?.time_sensitive !== true);
+  // IMPORTER-POLISH-B + CA-8.4 (196): a time-sensitive question is served only while its stale_after (IST) is ahead, so
+  // only then is it due (a stale one keeps its progress in the meter)
+  const servable = items.filter((r) => isQuestionFresh(Array.isArray(r.questions) ? r.questions[0] : r.questions, today));
   const queue = buildQueue(
     servable.map((r) => ({ questionId: r.question_id, topicId: r.topic_id, topicName: r.topic_id ? names.get(r.topic_id) ?? null : null, dueOn: istDay(r.ml_due_at), lapses: r.ml_lapses })),
     today,
