@@ -1005,6 +1005,7 @@ jobs:
             "$Q PUBLISH-CONFIRM-LIVE -- node scripts/live/test_publish_confirm.cjs" \
             "$Q EXAM-LOGO-1-LIVE -- node scripts/live/test_exam_logo1.cjs" \
             "$Q TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE -- node scripts/live/test_taxonomy_merge_qa_fixture_guard_live.cjs" \
+            "$Q TOPIC-MASTERY-197-LIVE -- node scripts/live/test_topic_mastery_197.cjs" \
             "$Q EXAM-CATEGORIES-LIVE -- node scripts/live/test_exam_categories.cjs"
       - name: Live gates — shard dbfree (DB gates outside the db shard's object group, row-disjoint; summary lines only)
         if: matrix.shard == 'dbfree'

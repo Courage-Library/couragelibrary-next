@@ -740,6 +740,10 @@
    "job": "live-gates (dbtail, 45)",
    "passed": 11
   },
+  "TOPIC-MASTERY-197-LIVE": {
+   "job": "live-gates (db, 45)",
+   "passed": 28
+  },
   "RBAC-SWITCH-LIVE": {
    "job": "live-serial",
    "passed": 18

@@ -39,7 +39,7 @@ const CAPS = JSON.parse(read('scripts/ci/live-gate-caps.json')).gates;
 // group PROGRESS-QA), before CA5-COURSES-LIVE.
 const OLD_DB_ORDER = ['QA-SESSION-PROBE', 'RLS', 'GAP2-4A', 'READERS', 'SYLIMPORT1', 'SYLIMPORT1-SCOPE-CONTROLS', 'CA1-TAXONOMY-LIVE',
   'CA2-INTAKE-LIVE', 'CA4-LESSONS-LIVE', 'LESSON-PROMPT-2-LIVE', 'EXAM-NOTE-PROMPT-1-LIVE', 'LESSON-PERF-B3-LIVE', 'CA5-COURSES-LIVE', 'CA7-LIVE',
-  'LAUNCH-MODE-1-LIVE', 'INTAKE-ASSIST-1-LIVE', 'PUBLISH-IMPACT-LIVE', 'PUBLISH-CONFIRM-LIVE', 'EXAM-LOGO-1-LIVE', 'TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE',
+  'LAUNCH-MODE-1-LIVE', 'INTAKE-ASSIST-1-LIVE', 'PUBLISH-IMPACT-LIVE', 'PUBLISH-CONFIRM-LIVE', 'EXAM-LOGO-1-LIVE', 'TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE', 'TOPIC-MASTERY-197-LIVE',
   'EXAM-CATEGORIES-LIVE', 'COURSE-UX-1-LIVE', 'SYLLABUS-MAP-B1-LIVE', 'SYLLABUS-MAP-B2-LIVE', 'SYLLABUS-MAP-B3-READER-LIVE',
   'SINGLE-SOURCE-LIVE', 'EXAM-INTAKE-E1-LIVE', 'EXAM-INTAKE-E2-LIVE', 'TEST-CONTENT-155-LIVE', 'ADMIN-QA-EXCLUDE-LIVE',
   'PATTERN-INTAKE-P1-LIVE', 'MOCK-SAFETY-LIVE', 'SECTION-CHOICE-GROUP-LIVE', 'SYLLABUS-ALIAS-GUARD-LIVE', 'MOCK-MEDIUM-LIVE',
@@ -51,6 +51,11 @@ const OLD_DB_ORDER = ['QA-SESSION-PROBE', 'RLS', 'GAP2-4A', 'READERS', 'SYLIMPOR
 // CA-8.4 E-7 (migration 196, owner named OK 31 Dec 2026): CA84-LIVE joined dbtail right after CA75-LIVE (ONE rolled-back
 // transaction: one published question's time_sensitive / stale_after inside savepoints + the CA quiz template / a draft mock:
 // group CA-QUIZ).
+// TOPIC-MASTERY-1 (migration 197, owner 31 Dec 2026): TOPIC-MASTERY-197-LIVE joined shard db after TAXONOMY-MERGE-QA-
+// FIXTURE-GUARD-LIVE, before EXAM-CATEGORIES-LIVE (the shard's last line, an anchor of other gates' negative controls)
+// (dbtail has 71 s left under 35 min, db ~2 min; db then dbtail still replays this order) (ONE rolled-back
+// transaction: QA_FIXTURE topics under the QA bank subject, QA questions, QA node lessons, one QA fixture mock on the QA exam
+// with its own cycle 2073; groups TAX-SUBJECT, QUESTIONS-QA, LESSON-QA, PATTERN-QA).
 const DB_GROUP_SHARDS = ['db', 'dbtail'];
 const PROBE = 'QA-SESSION-PROBE';
 
@@ -100,6 +105,9 @@ const MEASURED = {
   // CA84-LIVE (migration 196, dbtail after CA75-LIVE): never measured in CI → a 60 s ESTIMATE with cap 180 (as CA75-LIVE
   // started); re-pin from the first dispatch after 196.
   'CA84-LIVE': 60,
+  // TOPIC-MASTERY-197-LIVE (migration 197, db, before EXAM-CATEGORIES-LIVE): never measured in CI → a 90 s ESTIMATE with cap 240 (~370 round
+  // trips in its default mode; its --local run takes ~10 s). Re-pin from the first dispatch after 197.
+  'TOPIC-MASTERY-197-LIVE': 90,
 };
 // set-up before the first gate (checkout, install, build, server start: 128 s in job 148469099987) + teardown, rounded up
 const JOB_OVERHEAD_S = 150;
@@ -124,6 +132,7 @@ const CAPS_PINNED = {
   'MOCK-RULES2A-LIVE': 345,
   'CA75-LIVE': 180,
   'CA84-LIVE': 180,
+  'TOPIC-MASTERY-197-LIVE': 240,
 };
 
 // The conflict map: object groups (what is written / locked, inside each gate's ONE rolled-back transaction with
@@ -149,11 +158,13 @@ const CONFLICT_MAP = {
     objects: 'advisory taxonomy-scope:<existing subject> — TOPIC rows inserted under a real / QA subject (the QA lesson topic\'s subject via _qa-course qaTopic, the run-fixture parent, the first subjects by name / display order) + fn_taxonomy_merge_nodes',
     // SEC-HARDEN-167-LIVE: its QA_FIXTURE topic T under the first non-internal subject (qaTopic)
     // TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE: its topics A / B / F under the first non-internal subject (qaTopic) + fn_taxonomy_merge_nodes
-    gates: ['GAP2-4A', 'READERS', 'SYLIMPORT1', 'CA4-LESSONS-LIVE', 'CA7-LIVE', 'QUESTION-SUBTOPIC-MAP-LIVE', 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE', 'SEC-HARDEN-167-LIVE', 'TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE'],
+    // TOPIC-MASTERY-197-LIVE: its 20 QA_FIXTURE topics (+ 2 subtopics) under the QA bank topic's subject (qaTopic)
+    gates: ['GAP2-4A', 'READERS', 'SYLIMPORT1', 'CA4-LESSONS-LIVE', 'CA7-LIVE', 'QUESTION-SUBTOPIC-MAP-LIVE', 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE', 'SEC-HARDEN-167-LIVE', 'TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE', 'TOPIC-MASTERY-197-LIVE'],
   },
   'LESSON-QA': {
     objects: 'the QA lesson qa-number-system-concept-lesson and QA node lessons (advisory node_lesson:<node>; learning_documents / document_versions), prompt_templates type LESSON (advisory prompt_template:LESSON, version key)',
-    gates: ['GAP2-4A', 'READERS', 'CA4-LESSONS-LIVE', 'LESSON-PROMPT-2-LIVE', 'CA5-COURSES-LIVE', 'CA7-LIVE', 'TEST-CONTENT-155-LIVE'],
+    // TOPIC-MASTERY-197-LIVE: QA node lessons on its own fixture topics / subtopics (publishNodeLessons; advisory node_lesson:<node>)
+    gates: ['GAP2-4A', 'READERS', 'CA4-LESSONS-LIVE', 'LESSON-PROMPT-2-LIVE', 'CA5-COURSES-LIVE', 'CA7-LIVE', 'TEST-CONTENT-155-LIVE', 'TOPIC-MASTERY-197-LIVE'],
   },
   'LAUNCH-QA': {
     objects: 'exam_course_launches of the QA exam (advisory exam_course_launch:<qa exam>)',
@@ -171,7 +182,9 @@ const CONFLICT_MAP = {
     // MOCK-RULES2A-LIVE: a QA template / mock on the QA exam (cycle year 2055, _qa-mock) + the QA student's attempts on it, and the
     // access_settings row (free_limits_enabled set both ways, rolled back; no other db-list gate writes that row — PAY1-B2A's
     // write there is a refused role probe in dbfree, LESSON-PERF-B3-LIVE only reads it)
-    gates: ['PATTERN-INTAKE-P1-LIVE', 'SYLLABUS-MAP-B1-LIVE', 'MOCK-SAFETY-LIVE', 'SECTION-CHOICE-GROUP-LIVE', 'MOCK-MEDIUM-LIVE', 'SEC-HARDEN-167-LIVE', 'PASSAGE-GROUPS-P2A-LIVE', 'MOCK-RULES2A-LIVE'],
+    // TOPIC-MASTERY-197-LIVE: one QA fixture mock on the QA exam (qaFixtureMock, cycle year 2073), published inside the transaction, + stub
+    // students' attempts on it
+    gates: ['PATTERN-INTAKE-P1-LIVE', 'SYLLABUS-MAP-B1-LIVE', 'MOCK-SAFETY-LIVE', 'SECTION-CHOICE-GROUP-LIVE', 'MOCK-MEDIUM-LIVE', 'SEC-HARDEN-167-LIVE', 'PASSAGE-GROUPS-P2A-LIVE', 'MOCK-RULES2A-LIVE', 'TOPIC-MASTERY-197-LIVE'],
   },
   'EXAM-ROW': {
     objects: 'the exams row of qa-syllabus-test (logo override via _qa-course, the e2e logo override COMMITTED by LOGO-UX1-E2E) + conducting_orgs fixture bodies (committed by LOGO-UX1-E2E; EXAM-LOGO-1 hashes every exam and counts fixture bodies)',
@@ -187,7 +200,9 @@ const CONFLICT_MAP = {
     // 2099 on its OWN rows only), rolled back
     // PASSAGE-GROUPS-P2B-LIVE: an ACTIVE copy of the QA exam (as SEC-HARDEN-167-LIVE), a QA topic, passage sets + one single,
     // synthetic students' practice answers / vault rows / a drill, rolled back
-    gates: ['GAP2-4A', 'READERS', 'CA1-TAXONOMY-LIVE', 'MOCK-SAFETY-LIVE', 'MOCK-MEDIUM-LIVE', 'QUESTION-SUBTOPIC-MAP-LIVE', 'PASSAGE-GROUPS-P1-LIVE', 'PASSAGE-GROUPS-P2A-LIVE', 'PASSAGE-GROUPS-P2B-LIVE', 'SEC-HARDEN-167-LIVE', 'TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE'],
+    // TOPIC-MASTERY-197-LIVE: 272 QA questions on its fixture topics (publishQaQuestions), synthetic students' practice answers / attempt
+    // answers / vault rows / errata reports on them, rolled back
+    gates: ['GAP2-4A', 'READERS', 'CA1-TAXONOMY-LIVE', 'MOCK-SAFETY-LIVE', 'MOCK-MEDIUM-LIVE', 'QUESTION-SUBTOPIC-MAP-LIVE', 'PASSAGE-GROUPS-P1-LIVE', 'PASSAGE-GROUPS-P2A-LIVE', 'PASSAGE-GROUPS-P2B-LIVE', 'SEC-HARDEN-167-LIVE', 'TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE', 'TOPIC-MASTERY-197-LIVE'],
   },
   'QA-USERS': {
     objects: 'user_profiles / auth.users rows of the QA users',

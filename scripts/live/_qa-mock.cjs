@@ -61,6 +61,9 @@ const CYCLE_YEARS = Object.freeze({
   // MOCK-RULES2A-LIVE (migration 193, owner 27 Dec 2026): its own rolled-back cycle → pattern → one template per kind →
   // mocks (written inline, not through qaFixtureMock); listed so no other gate takes the year (LIVE-ISOLATION-1 I-3)
   'MOCK-RULES2A': 2055,
+  // TOPIC-MASTERY-197-LIVE (migration 197, owner 31 Dec 2026): ONE rolled-back QA fixture mock through qaFixtureMock (its
+  // own cycle → pattern → inactive template), 3 questions of 5 fixture topics, published inside the transaction
+  'TOPIC-MASTERY': 2073,
 });
 
 async function qaBankTopic(q) {

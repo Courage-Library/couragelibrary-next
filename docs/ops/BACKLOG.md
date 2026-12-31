@@ -2,6 +2,13 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## TOPIC-MASTERY-1 (owner Step 0 approval, D1–D7, 2026-12-31): real per-topic status for the topic rail (TM-1a BUILT, local on feat/topic-mastery-1a)
+
+- **TM-1a**: migration 197 `fn_topic_status(p_topic_ids uuid[])` — read-only, signed-in student only, nothing on the submit or result paths; gate TOPIC-MASTERY-197-LIVE (35 checks, 6 negative controls). Realistic p95 7–22 ms (31.9 ms at 32 concurrent sessions), heavy 37–48 ms alone. Report: `docs/ops/TOPIC_MASTERY_1_STEP0.md` §11.
+- **Waits for:** the owner's named OK on the SECDEF allow-list +1 and its 11 mirror gates; CA-8.4's DB window closed → CI-DB-WAIT → backup → TLS → `--pre` → dry run → "go DB" → apply → "release" → ONE live dispatch.
+- **TM-1b** (UI feed + TOPIC_MASTERY_RULES admin editor with audit) waits for UI-0 on main; separate owner prompt. The rules row is written only after the code that reads it is live.
+- **USER-TOPIC-MASTERY-RETIRE** (D2): `user_topic_mastery` stays untouched (0 rows, no writer); retire it in a later migration.
+
 ## RESIL-ACCESS (owner brief + decisions D1–D6, 2026-12-31): store redemption, honest "couldn't check access", blocked captcha, HSTS, Gemini removal, offline page (BUILT part 1, local on feat/resil-access in C:/cl-resil-access; push after RESIL-MOCK and CA-8.2 (rebase), on "release", then ONE live dispatch (payments/auth/security))
 
 - **R15 store redemption** (D1): `/api/store/redeem` runs sign-in → coins switch (409 `{code:"paused"}` while off, before any coin read) → a UUID key from the confirm button (reused on a retry) → `fn_claim_reward_item` as is (one transaction, row locks on the reward and wallet, ledger key UNIQUE). A retry with the same key returns the first claim (`replayed`). No migration. The live definition was checked read-only on 31 Dec after CI-DB-WAIT: one overload, SECURITY DEFINER, `search_path=""`, EXECUTE postgres + service_role only, body = migration 006.

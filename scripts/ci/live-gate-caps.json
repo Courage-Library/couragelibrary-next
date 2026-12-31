@@ -230,6 +230,10 @@
       "measured": 60,
       "cap": 180
     },
+    "TOPIC-MASTERY-197-LIVE": {
+      "measured": 90,
+      "cap": 240
+    },
     "RBAC-SWITCH-LIVE": {
       "measured": 28,
       "cap": 600

@@ -166,3 +166,67 @@ Proposed lanes:
 - Drill answers are only in JSON; "revised" sees them through the vault. A per-answer drill row would be a separate change.
 - Lesson coverage: `learned` depends on lessons being published per topic; with few lessons today most rails show no
   first segment, which is honest.
+
+## 11. TM-1a build (owner approval 31 Dec 2026: D1–D7 as recommended)
+
+Branch `feat/topic-mastery-1a` in `C:/cl-topic-mastery-1`, local only. Nothing has touched the project database.
+
+**Migration 197** `20261231000197_topic_mastery_status.sql` (number after CA-8.4's 196; applied only after CA-8.4's DB
+window closes and the owner says "go DB"). It adds one read function, `fn_topic_status(p_topic_ids uuid[])`, and nothing
+else: no table, no index, no change on the submit or result paths.
+- Preflight: required columns, the 9 access-path indexes (owner's index check: all exist, none added), the function must
+  not exist (a re-apply is refused). Post-check: SECURITY DEFINER, STABLE, `search_path ""`, one overload, EXECUTE
+  authenticated only, no write statement, no answer-key table, every personal-table read filtered by `auth.uid()`.
+- Returns `{success, code, rules_source, rules, topics[]}`; per topic: status (decision #112), answered, correct,
+  accuracy, trend, last_answered_at, steps {learned, practiced, mocked, revised, mastered}. Codes: NOT_SIGNED_IN,
+  TOO_MANY_TOPICS (> 200 ids), OK. Ids that are not active TOPIC nodes are dropped.
+- Rules: the TOPIC_MASTERY_RULES row of `premium_system_configs` (GLOBAL, enabled, all 11 keys integers in range and
+  weak < strong ≤ mastered, min ≥ 2 × block, mastered_min ≥ min), else the §3/§4 defaults. No row is written in TM-1a
+  (DEPLOY-BEFORE-ACTIVATE; the admin editor is TM-1b).
+- Definitions used: submitted attempt = submitted / auto_submitted / completed / evaluated (the app's own list);
+  accepted wrong key (D7) = INCORRECT_ANSWER report in VERIFIED or RESOLVED; published mock (D5) = status published, not
+  dynamic; published lesson = NODE_LESSON, PUBLISHED, with a current published version; Memory Lock overdue = due before
+  today's India-time midnight, never a time-sensitive question.
+- **Interpretation to confirm:** a rail step that is not drawn (`null`: no published lesson, no covering mock) does not
+  block Mastered. With few lessons today, Mastered would otherwise be unreachable for most topics.
+
+**Plan stability (found while measuring).** On the local copy, after rolled-back fixture rows and autovacuum, the planner
+saw empty tables (relpages > 0, reltuples 0 → 1 row everywhere) and picked quadratic plans: 190 s, 1.2 s, 0.4 s per call.
+The function now reads the caller's own rows first, resolves question → topic by per-row primary-key lookups, and
+materialises every per-topic piece. In that forced state it stays fast (below).
+
+**Measured (local copy of the project schema, 12-core laptop, server-side time per call, 20 topics):**
+
+| Case | p50 | p95 | max |
+|---|---|---|---|
+| Realistic student (~200 answers, 20 topics), alone | 6–9 ms | 7–14 ms | 14–28 ms |
+| Heavy student (~3,300 answers), alone | 29–42 ms | 37–48 ms | 38–61 ms |
+| Realistic, real statistics (ANALYZE) | 15.8 ms | 18.8 ms | 21.8 ms |
+| Realistic, forced empty statistics | 8.7 ms | 12.5 ms | 19.1 ms |
+| Heavy, forced empty statistics | 53.2 ms | 106.5 ms | 131.4 ms |
+| Realistic, 8 concurrent sessions nonstop | 12.0 ms | 18.1 ms | 39.1 ms |
+| Realistic, 16 concurrent sessions nonstop | 10.7 ms | 21.8 ms | 34.8 ms |
+| Realistic, 32 concurrent sessions nonstop (CPU saturated) | 12.6 ms | 31.9 ms | 84.7 ms |
+| Heavy, 32 concurrent sessions | 75.8 ms | 128.3 ms | 185.2 ms |
+
+Target (realistic, p95 < 50 ms, also under load) is met, so no nightly-table fallback is proposed. The load test ran
+only on the local copy; running it against the project database would load production and needs the owner's OK.
+
+**Gate TOPIC-MASTERY-197-LIVE** (`scripts/live/test_topic_mastery_197.cjs`, class security; CI shard db before
+EXAM-CATEGORIES-LIVE, estimate 90 s / cap 240, `passed` 28 in the default mode): one rolled-back transaction, 20 QA
+topics, 272 QA questions, QA node lessons, one QA fixture mock (cycle 2073), stub students. 35 checks with `--local` /
+`--pre`: shape and grants (anon / service_role 42501), indexes, codes, 17 status / step cases (D3, D4, D5, D7 each),
+isolation between students, rules row valid / invalid, cost, rollback round trip, and 6 negative controls (caller
+filter dropped, D3 off, D7 off, anon grant, no minimum, in-progress attempts counted), each caught. `--load=<n>` adds n
+concurrent sessions and enforces 50 ms.
+
+**Pins awaiting the owner's named OK (security gates, separate commit):** SECDEF allow-list +1 (`fn_topic_status`,
+class A, authenticated, `search_path ""`, pending 197; max total 162 → 163, client_executable_callable / A 79 → 80) with
+its rule line; mirror gates ADMIN-QA-EXCLUDE, CA5-COURSES, MOCK-MEDIUM, MOCK-SAFETY, ONBOARD-1, ONBOARD-1-C,
+QUESTION-SUBTOPIC-MAP, RBAC-179, RBAC-180, SECTION-CHOICE-GROUP, SEC-HARDEN-167. Also changed (lane commit): CI-LEAN-2
+order / groups / budget, CI support CANON, live-gate caps, CI-SPEED-1 pin, gate classes, EXAM-INTAKE-E2 L-0a (+197),
+CA75-RESILIENCE (its L-0a anchor accepts a following line), LIVE-ISOLATION evidence line (`_qa-mock.cjs:103 → 106`).
+
+**Next (in order):** CA-8.4's DB window closed → CI-DB-WAIT → backup → TLS check → `--pre` → dry run → STOP for
+"go DB" → apply → verify → remove the pending marker → "release" → one live dispatch. TM-1b (UI feed + admin editor)
+waits for UI-0 on main.
