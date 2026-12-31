@@ -30,7 +30,7 @@ Status: **BLOCKED**. The pins below the owner's named list need a named OK first
 
 Migration **196** (`20261231000196_ca_question_freshness.sql`, not applied): `questions.stale_after date` plus the
 freshness rule in `fn_qf_version_is_servable`: a time-sensitive question is served while `stale_after > today (IST)`;
-with no date it is never served. The function stays INVOKER, STABLE, `search_path ''`, service_role only. There is no
+with no date it is never served. The function stays INVOKER, STABLE, `search_path ''`, and its ACL stays as it is (owner only since 087; no grant added). There is no
 CHECK constraint, so the existing time-sensitive switch keeps working. Rollback: `docs/database/rollback/196_rollback.sql`
 restores the 190 body byte-exactly (md5 proof).
 

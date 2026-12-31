@@ -8,7 +8,9 @@
 --            stale_after is set AND later than today's IST date. time_sensitive with stale_after NULL = served nowhere,
 --            exactly as before (IMPORTER-POLISH-B); a non-time-sensitive question ignores stale_after; a question of a
 --            passage set is still not servable on its own (190). Same signature, language, volatility (STABLE — now()
---            is stable within a statement), search_path '' and grants (CREATE OR REPLACE keeps the ACL; proved below).
+--            is stable within a statement), search_path '' and ACL (CREATE OR REPLACE keeps it; proved
+--            below: the ACL is identical before and after, and anon / authenticated / PUBLIC have no EXECUTE — since 087
+--            only the owner may run it; no grant is added).
 --            Not SECURITY DEFINER (SECDEF count unchanged).
 --   Every reader of the function inherits the rule: the mock builder and the mock_questions guard (so a fresh CA
 --   question may enter the CA10 Daily 10Q), fn_memory_lock_add / fn_memory_lock_answer (bodies UNCHANGED, owner D5),
@@ -35,6 +37,9 @@ BEGIN
     IF md5(pg_get_functiondef('public.fn_qf_version_is_servable(uuid)'::regprocedure)) <> '7626d8dc49bb32f095e6f89826a42042' THEN
         RAISE EXCEPTION 'CA_FRESH_196_PREFLIGHT: fn_qf_version_is_servable is not the 190 body';
     END IF;
+    -- the ACL before the replace, for the proof (transaction-local; the runner applies the file in one transaction)
+    PERFORM set_config('ca196.servable_acl', (SELECT coalesce(proacl::text, '<default>') FROM pg_proc
+                                               WHERE oid = 'public.fn_qf_version_is_servable(uuid)'::regprocedure), true);
 END
 $pre$;
 
@@ -71,10 +76,14 @@ BEGIN
     IF (SELECT prosecdef FROM pg_proc WHERE oid = 'public.fn_qf_version_is_servable(uuid)'::regprocedure) THEN
         RAISE EXCEPTION 'CA_FRESH_196_PROOF: fn_qf_version_is_servable became SECURITY DEFINER';
     END IF;
+    IF coalesce(current_setting('ca196.servable_acl', true), '') = ''
+       OR (SELECT coalesce(proacl::text, '<default>') FROM pg_proc WHERE oid = 'public.fn_qf_version_is_servable(uuid)'::regprocedure)
+          IS DISTINCT FROM current_setting('ca196.servable_acl', true) THEN
+        RAISE EXCEPTION 'CA_FRESH_196_PROOF: fn_qf_version_is_servable ACL changed by the replace';
+    END IF;
     IF has_function_privilege('anon', 'public.fn_qf_version_is_servable(uuid)', 'EXECUTE')
-       OR has_function_privilege('authenticated', 'public.fn_qf_version_is_servable(uuid)', 'EXECUTE')
-       OR NOT has_function_privilege('service_role', 'public.fn_qf_version_is_servable(uuid)', 'EXECUTE') THEN
-        RAISE EXCEPTION 'CA_FRESH_196_PROOF: fn_qf_version_is_servable grants changed (service_role only expected)';
+       OR has_function_privilege('authenticated', 'public.fn_qf_version_is_servable(uuid)', 'EXECUTE') THEN
+        RAISE EXCEPTION 'CA_FRESH_196_PROOF: fn_qf_version_is_servable is executable by anon / authenticated';
     END IF;
     IF EXISTS (SELECT 1 FROM public.questions WHERE stale_after IS NOT NULL) THEN
         RAISE EXCEPTION 'CA_FRESH_196_PROOF: a row has stale_after (no backfill expected)';

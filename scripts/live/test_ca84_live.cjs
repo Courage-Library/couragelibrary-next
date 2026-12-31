@@ -11,7 +11,8 @@ require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys i
  *
  * Checks
  *   L-0  196 applies inside the transaction (--pre / --local) · 196 is APPLIED in the ledger (default)
- *   L-1  fn_qf_version_is_servable: not SECURITY DEFINER, EXECUTE for service_role only; (--pre) the SECURITY DEFINER
+ *   L-1  fn_qf_version_is_servable: not SECURITY DEFINER, no EXECUTE for anon / authenticated (owner only since 087);
+ *        (--pre / --local) the ACL is identical before and after 196; (--pre) the SECURITY DEFINER
  *        count and the bodies of fn_memory_lock_add / fn_memory_lock_answer are unchanged by 196 (owner D5)
  *   L-2  the freshness rule on a real servable question (made time-sensitive inside a savepoint, undone): no
  *        stale_after → not servable; stale_after = today (IST) → not servable; yesterday → not; tomorrow → servable;
@@ -99,6 +100,7 @@ const { isQuestionFresh } = loadTs('lib/current-affairs/ca-question-freshness.ts
   await safeBegin(c);
   try {
     // ---------------------------------------------------------------- L-0
+    const aclOf = async () => (await one(`select coalesce(proacl::text, '<default>') acl from pg_proc where oid = 'public.fn_qf_version_is_servable(uuid)'::regprocedure`)).acl;
     const hasCol = async () => (await one(`select count(*)::int n from information_schema.columns where table_schema = 'public' and table_name = 'questions' and column_name = 'stale_after'`)).n === 1;
     let before = null;
     if (APPLY_IN_TX) {
@@ -111,7 +113,8 @@ const { isQuestionFresh } = loadTs('lib/current-affairs/ca-question-freshness.ts
       const bodyOf = async () => (await one(`select pg_get_functiondef('public.fn_qf_version_is_servable(uuid)'::regprocedure) d`)).d;
       const countBefore = await servableCount();
       const bodyBefore = await bodyOf();
-      before = { countBefore, bodyBefore, servableCount, bodyOf, servable: await fnMd5('public.fn_qf_version_is_servable(uuid)'), secdef: await secdefCount(), add: await fnMd5('public.fn_memory_lock_add(uuid)'), answer: await fnMd5('public.fn_memory_lock_answer(uuid, text, integer, uuid)').catch(() => null) };
+      const aclBefore = await aclOf();
+      before = { countBefore, bodyBefore, aclBefore, servableCount, bodyOf, servable: await fnMd5('public.fn_qf_version_is_servable(uuid)'), secdef: await secdefCount(), add: await fnMd5('public.fn_memory_lock_add(uuid)'), answer: await fnMd5('public.fn_memory_lock_answer(uuid, text, integer, uuid)').catch(() => null) };
       const r = await inSp(() => c.query(SQL196));
       if (!check('L-0 196 applies inside the transaction (preflight + proof block)', r.ok, `${r.code} ${r.msg}`)) throw Object.assign(new Error('stop'), { stop: true });
       // owner E-6 (a) + (c): the body diff 190 → 196 and the servable count before / after inside this transaction
@@ -139,8 +142,12 @@ const { isQuestionFresh } = loadTs('lib/current-affairs/ca-question-freshness.ts
     console.log(`INFO  baseline counts ${JSON.stringify(base)}`);
 
     // ---------------------------------------------------------------- L-1
-    const fnRow = await one(`select p.prosecdef sd, has_function_privilege('anon', p.oid, 'EXECUTE') a, has_function_privilege('authenticated', p.oid, 'EXECUTE') u, has_function_privilege('service_role', p.oid, 'EXECUTE') s from pg_proc p where p.oid = 'public.fn_qf_version_is_servable(uuid)'::regprocedure`);
-    check('L-1 fn_qf_version_is_servable: INVOKER, EXECUTE for service_role only', fnRow && !fnRow.sd && !fnRow.a && !fnRow.u && fnRow.s, JSON.stringify(fnRow));
+    const fnRow = await one(`select p.prosecdef sd, has_function_privilege('anon', p.oid, 'EXECUTE') a, has_function_privilege('authenticated', p.oid, 'EXECUTE') u from pg_proc p where p.oid = 'public.fn_qf_version_is_servable(uuid)'::regprocedure`);
+    check('L-1 fn_qf_version_is_servable: INVOKER, no EXECUTE for anon / authenticated', fnRow && !fnRow.sd && !fnRow.a && !fnRow.u, JSON.stringify(fnRow));
+    if (before) {
+      const aclAfter = await aclOf();
+      check('L-1 196 leaves the ACL of fn_qf_version_is_servable unchanged', aclAfter === before.aclBefore, aclAfter === before.aclBefore ? 'identical' : 'changed');
+    }
     // PINNED-GATES-1: the md5 of the 196 body (PASSAGE-GROUPS-P2A-LIVE B-0 / P2B-LIVE C-0 pin the servable md5)
     console.log(`INFO  fn_qf_version_is_servable md5(pg_get_functiondef) ${await fnMd5('public.fn_qf_version_is_servable(uuid)')}${before ? ` (before 196: ${before.servable})` : ''}`);
     if (before) {
