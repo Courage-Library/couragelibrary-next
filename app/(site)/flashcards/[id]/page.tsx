@@ -69,9 +69,9 @@ export default async function FlashcardDeckDetailPage({ params }: Props) {
           {/* Entitlement Notice if PRO */}
           {/* RESIL-ACCESS R16: the access check did not answer — say so; no Pro upsell */}
           {deck.accessTier === "PRO" && deck.accessUnknown && (
-            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-800 space-y-1" data-access-unknown="">
+            <div className="space-y-1 rounded-card border border-cl-line-2 bg-cl-cloud p-4 text-xs text-cl-charcoal" data-access-unknown="">
               <span className="font-bold block">We couldn&apos;t check your access</span>
-              <p className="text-slate-700">For now you&apos;ll see the first 3 cards. Reload this page in a moment to try again.</p>
+              <p className="text-cl-slate">For now you&apos;ll see the first 3 cards. Reload this page in a moment to try again.</p>
             </div>
           )}
           {deck.accessTier === "PRO" && !deck.hasProAccess && !deck.accessUnknown && (
