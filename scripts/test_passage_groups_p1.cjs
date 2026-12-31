@@ -432,8 +432,8 @@ function ruleNoStudentPath(overrides = {}) {
   }
   same(open, [], 'student reads that can return a question of a passage set');
   assert(checked >= 7, `only ${checked} student selections found: the scan is blind`);
-  const pools = src(DAILY).split('`').filter((t) => /JOIN public\.questions q /.test(t) && /q\.status = 'published'/.test(t));
-  assert(pools.length >= 1 && pools.every((t) => /AND qv\.passage_version_id IS NULL/.test(t)), `the Daily 10Q pool can pick a question of a set (${pools.length} pools)`);
+  // CA-8.4 E-2 (owner named OK 31 Dec 2026): the Daily 10Q pool is a PostgREST read (strict reader); CA-8-4 S-04 proves it on rows
+  assert(/\.eq\('lifecycle_status', 'PUBLISHED'\)\n\s+\.is\('passage_version_id', null\)/.test(src(DAILY)), 'the Daily 10Q pool can pick a question of a set');
   return `${checked} student selections + the Daily 10Q pool; mocks, drills and answers go through fn_qf_version_is_servable (PG-06)`;
 }
 
@@ -578,7 +578,7 @@ function ruleNames(overrides = {}) {
       ['a P2b file reads the passage table directly', PRACTICE, '/** PASSAGE-GROUPS P2b: a set counts as its n questions', 'const P = (sb: any) => sb.from("passage_versions");\n/** PASSAGE-GROUPS P2b: a set counts as its n questions'],
       ['adaptive selection serves a set question', SELECTION, '      .is("passage_version_id", null) // PASSAGE-GROUPS P1', '      // PASSAGE-GROUPS P1'],
       ['public samples show a set question', STATS, '        .is("passage_version_id", null), // PASSAGE-GROUPS P1 / P2b', '        , // PASSAGE-GROUPS P1 / P2b'],
-      ['Daily 10Q picks a set question', DAILY, '        AND qv.passage_version_id IS NULL\n', ''],
+      ['Daily 10Q picks a set question', DAILY, "        .is('passage_version_id', null)\n", ''],
       ['a student file reads the passages', 'lib/practice/engine.ts', '/**\n * F2 topic practice (decision #79)', 'const P = (sb: any) => sb.from("passage_versions");\n/**\n * F2 topic practice (decision #79)'],
       ['a P2a reader reads the passage table directly', 'services/mistake.service.ts', 'async function loadPassagesOfVersions(', 'const P2 = (sb: any) => sb.from("passages");\nasync function loadPassagesOfVersions('],
       ['a P2a reader adds a third embed', 'services/assessment.service.ts', 'export interface ActiveTestQuestion {', 'const X = "passage_versions(title, passage_text, passages(kind))";\nexport interface ActiveTestQuestion {'],

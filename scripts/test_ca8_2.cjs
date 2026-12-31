@@ -103,6 +103,7 @@ const F = {
   nav: 'lib/admin/nav.ts',
   sheet: 'app/(site)/admin/admin-polish.css',
   types: 'types/current-affairs-review.ts',
+  panel: 'components/admin/current-affairs/ca-mcq-panel.tsx', // CA-8.4 E-3
   validation: 'services/current-affairs-validation.service.ts',
 };
 const SRC = Object.fromEntries(Object.entries(F).map(([k, f]) => [k, read(f)]));
@@ -273,7 +274,7 @@ async function ruleRawText(drawerSrc = SRC.drawer, queueSrc = SRC.queue) {
   return 'img / script / b / i / u / javascript: rendered as text; no HTML sink or markdown renderer';
 }
 
-async function ruleNoPublish(drawerSrc = SRC.drawer, queueSrc = SRC.queue, pageSrc = SRC.page) {
+async function ruleNoPublish(drawerSrc = SRC.drawer, queueSrc = SRC.queue, pageSrc = SRC.page, panelSrc = SRC.panel) {
   for (const [name, src] of [['drawer', drawerSrc], ['queue', queueSrc], ['page', pageSrc]]) {
     const c = code(src);
     assert(!/\/publish\b|\/compile\b|compileAndPublish|compileVersion|qfPublish|qfBulkPublish|publishOneByOne/.test(c), `${name}: a publish / compile call`);
@@ -281,13 +282,22 @@ async function ruleNoPublish(drawerSrc = SRC.drawer, queueSrc = SRC.queue, pageS
   const urls = [...code(drawerSrc).matchAll(/call\((`[^`]*`|"[^"]*"|[a-zA-Z]+), "(POST|PUT)"/g)].map((m) => `${m[2]} ${m[1]}`);
   const want = ['PUT base', 'POST `${base}/submit`', 'POST `${base}/approve`', 'POST `/api/admin/current-affairs/articles/${encodeURIComponent(id)}/archive`'];
   assert(JSON.stringify(urls) === JSON.stringify(want), `drawer calls: ${urls.join(' | ')}`);
-  return 'only save, submit, approve, archive; nothing compiles or publishes';
+  // CA-8.4 E-3: the question panel inside the drawer calls only its own two routes (GET / POST base, POST base/draft)
+  const pc = code(panelSrc);
+  assert(!/\/publish\b|\/compile\b|\/approve\b|fetch\(\s*["'`]\/api/.test(pc.replace(/const realCall[\s\S]*?;\n\n/, '')), 'question panel: a publish / compile / approve call');
+  const pUrls = [...pc.matchAll(/call\((`[^`]*`|"[^"]*"|[a-zA-Z]+), "(GET|POST|PUT|PATCH|DELETE)"/g)].map((m) => `${m[2]} ${m[1]}`);
+  const pWant = ['GET base', 'POST `${base}/draft`', 'POST base'];
+  assert(JSON.stringify(pUrls) === JSON.stringify(pWant), `question panel calls: ${pUrls.join(' | ')}`);
+  assert(/const base = `\/api\/admin\/current-affairs\/articles\/\$\{encodeURIComponent\(article\.id\)\}\/mcq`;/.test(pc), 'question panel: base is not the mcq route');
+  return 'only save, submit, approve, archive (+ the question panel: its own mcq routes); nothing compiles or publishes';
 }
 
 const ROUTE_BASELINE = [
   'articles/[id]/approve/route.ts', 'articles/[id]/archive/route.ts', 'articles/[id]/compile/route.ts', 'articles/[id]/diff/route.ts', 'articles/[id]/publish/route.ts',
   'articles/[id]/request-changes/route.ts', 'articles/[id]/revision/route.ts', 'articles/[id]/route.ts', 'articles/[id]/submit/route.ts', 'articles/route.ts', 'import/route.ts',
   'lookup/route.ts', 'quiz/eligibility/route.ts', 'quiz/generate/route.ts', 'quiz/publish/route.ts', 'stats/route.ts', 'sync-status/route.ts', 'validate/route.ts',
+  // CA-8.4 E-3 (owner named OK 31 Dec 2026): the story's Daily 10Q question (draft / save; nothing approves or publishes)
+  'articles/[id]/mcq/draft/route.ts', 'articles/[id]/mcq/route.ts',
 ];
 function listRoutes() {
   const base = path.join(ROOT, 'app/api/admin/current-affairs');
@@ -503,6 +513,8 @@ async function ruleCss(sheet = SRC.sheet) {
     const note = await ruleNoPublish();
     await fires(() => ruleNoPublish(swap(SRC.drawer, '        return call(`${base}/approve`, "POST", { versionId, review: reviewRecord(ticked, true, via) });', '        await call(`${base}/approve`, "POST", { versionId, review: reviewRecord(ticked, true, via) });\n        return call(`${base}/publish`, "POST", { versionId });')), 'publish after approve');
     await fires(() => ruleNoPublish(undefined, swap(SRC.queue, '"use client";', '"use client";\nconst x = "/api/admin/current-affairs/articles/1/compile";')), 'compile in the queue');
+    await fires(() => ruleNoPublish(undefined, undefined, undefined, swap(SRC.panel, 'const r = await call(`${base}/draft`, "POST", {});', 'const r = await call(`${base}/draft`, "POST", {});\n    await call(`/api/admin/questions/x/approve`, "POST", {});')), 'the question panel approves');
+    await fires(() => ruleNoPublish(undefined, undefined, undefined, swap(SRC.panel, '/mcq`;', '/publish`;')), 'the question panel base is publish');
     return note;
   });
   await test('C82-06 the existing approve path: no new route, 0-row approve / submit refused, record audited', async () => {

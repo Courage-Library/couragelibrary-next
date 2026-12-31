@@ -436,13 +436,14 @@ function supaMock(results) {
           count(*) FILTER (WHERE NOT public.fn_qf_version_is_servable(v.id) AND q.status <> 'archived' AND NOT q.time_sensitive AND v.passage_version_id IS NULL)::int bad,
           count(*) FILTER (WHERE v.passage_version_id IS NOT NULL AND public.fn_qf_version_is_servable(v.id))::int set_served,
           count(*) FILTER (WHERE v.passage_version_id IS NOT NULL AND q.status <> 'archived' AND public.fn_qf_version_key_problem(v.id) IS NOT NULL)::int set_no_key,
-          count(*) FILTER (WHERE q.time_sensitive AND public.fn_qf_version_is_servable(v.id))::int flagged_served,
+          count(*) FILTER (WHERE q.time_sensitive AND (q.stale_after IS NULL OR q.stale_after <= (now() AT TIME ZONE 'Asia/Kolkata')::date) AND public.fn_qf_version_is_servable(v.id))::int flagged_served,
           count(*) FILTER (WHERE q.time_sensitive AND q.status <> 'archived' AND public.fn_qf_version_key_problem(v.id) IS NOT NULL)::int flagged_no_key,
           count(*) FILTER (WHERE v.id = ANY($1::uuid[]) AND public.fn_qf_version_is_servable(v.id) AND q.status = 'published')::int fx
         FROM public.question_versions v JOIN public.questions q ON q.id = v.question_id WHERE v.lifecycle_status = 'PUBLISHED'`, [fx.map((x) => x.versionId)]))[0];
       assert(s.fx === fx.length, `${s.fx} of ${fx.length} QA fixture versions in scope as published + servable`);
       assert(s.bad === 0, `servable ${s.ok}/${s.n}; ${s.bad} non-servable on a live question`);
-      assert(s.flagged_served === 0, `${s.flagged_served} time-sensitive question(s) can be selected`);
+      // CA-8.4 E-4 (owner named OK 31 Dec 2026, migration 196): a time-sensitive question is served only while stale_after (IST) is ahead
+      assert(s.flagged_served === 0, `${s.flagged_served} stale or undated time-sensitive question(s) can be selected`);
       assert(s.flagged_no_key === 0, `${s.flagged_no_key} time-sensitive question(s) without a valid answer key`);
       assert(s.set_served === 0, `${s.set_served} question(s) of a passage set can be selected`);
       assert(s.set_no_key === 0, `${s.set_no_key} question(s) of a passage set without a valid answer key`);
@@ -454,6 +455,15 @@ function supaMock(results) {
       const on = await flag(true);
       const off = await flag(false);
       assert(on.s === false && on.k === null && off.s === true, `flag on: servable ${on.s}, key problem ${on.k}; off: servable ${off.s}`);
+      // CA-8.4 E-4: with the flag on, stale_after tomorrow (IST) → servable; today → not
+      const dated = async (offset) => {
+        await q(`UPDATE public.questions SET time_sensitive = true, stale_after = (now() AT TIME ZONE 'Asia/Kolkata')::date + $2::int WHERE id = $1`, [fx[1].questionId, offset]);
+        return (await q(`SELECT public.fn_qf_version_is_servable($1) s`, [fx[1].versionId]))[0].s;
+      };
+      const tomorrow = await dated(1);
+      const today = await dated(0);
+      await q(`UPDATE public.questions SET time_sensitive = false, stale_after = NULL WHERE id = $1`, [fx[1].questionId]);
+      assert(tomorrow === true && today === false, `stale_after tomorrow: servable ${tomorrow}; today: servable ${today}`);
       const e = await attempt([{ sql: `UPDATE public.questions SET status = 'archived' WHERE id = $1 AND status = 'published'`, params: [fx[0].questionId] }]);
       assert(!e, `archiving a valid QA fixture question: ${e && e.message}`);
       const st = (await q(`SELECT status FROM public.questions WHERE id = $1`, [fx[0].questionId]))[0].status;

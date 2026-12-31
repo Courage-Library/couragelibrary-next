@@ -1230,6 +1230,7 @@ jobs:
             "$Q SEC-HARDEN-167-LIVE -- node scripts/live/test_security_hardening_167_live.cjs" \
             "$Q MOCK-RULES2A-LIVE -- node scripts/live/test_mock_rules_2a_live.cjs" \
             "$Q CA75-LIVE -- node scripts/live/test_ca75_live.cjs" \
+            "$Q CA84-LIVE -- node scripts/live/test_ca84_live.cjs" \
             "$Q LOGO-UX1-E2E -- node scripts/e2e/logo-ux1.cjs"
       - name: Orphan-session check (always; never terminates)
         if: always()
