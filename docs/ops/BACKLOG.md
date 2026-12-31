@@ -279,7 +279,7 @@ must not be a GitHub schedule itself, or it would be dropped with the others: e.
 checks the GitHub API and alerts through the existing alert channel. Payments rely on reconcile and emails, so this
 must land before payments go-live. Workflow / alert change → named OK.
 
-## WORKER-SIZE-PREPUSH (owner, 2026-12-28 — from the MOCK-RULES 2a release): catch worker-size failures before the push (RELEASED 2026-12-31: main+prod 01e34ef4; proof A OPEN — A3)
+## WORKER-SIZE-PREPUSH (owner, 2026-12-28 — from the MOCK-RULES 2a release): catch worker-size failures before the push (RELEASED 2026-12-31: main+prod 01e34ef4; A3 BUILT local — push after UI-0, on "release")
 
 **31 Dec 2026 (RESIL-ACCESS):** second time. Push 635120df passed the offline list (286/286), the server checks and push CI (52950872352), then deploy 52953166815 failed WORKER-SIZE-RATCHET: `route-entries` 8584 KiB > 8172 + slack (8581); main ef08f200 was at 8577. Production stayed on ef08f20 while main moved ahead, and every lane behind it was frozen until the fix-forward. Owner raised the pin to 8584 (named OK) and marked this item URGENT.
 
@@ -307,6 +307,18 @@ probe at exactly the limit — 33f0fa0f server-chunks 4842 (deploy 4843), 635120
   public values differ from production (anon / publishable key are short placeholders; Google client id and Turnstile
   site key are not set). **A3 (needs named OK):** probe values of production length for those four, and PROBE-URL-LENGTH
   compares every NEXT_PUBLIC_* the deploy sets (PASS / FAIL only).
+- **Owner 31 Dec — proof A redefined:** push CI vs deploy within **±1 KiB per bucket** (build noise accepted: on 01e34ef4
+  prepush and push CI built the same commit and read server-chunks 4965 / 4964).
+- **A3 BUILT 31 Dec (owner named OK):** the worker-probe job (ci-gates.yml + prepush.yml) sets obvious-fake literals of
+  production's length for NEXT_PUBLIC_SUPABASE_ANON_KEY / _PUBLISHABLE_KEY (`ci-fake-…`), NEXT_PUBLIC_GOOGLE_CLIENT_ID and
+  NEXT_PUBLIC_TURNSTILE_SITE_KEY (`ci-fake-…` ending `.invalid`, which the app reads as malformed — Google and captcha
+  stay off in the probe, as before). Lengths from the local .env.local (same project); Google + Turnstile match the
+  production pages verbatim, the Supabase keys are not on signed-out pages (the deploy step is the check). Only the
+  Supabase keys are inlined (`process.env.NEXT_PUBLIC_*`); Google / Turnstile are read through an `env` argument.
+  PROBE-URL-LENGTH now compares every NEXT_PUBLIC_* of the deploy job (names only in its line); DEPLOY-GATE-1 G-21 +16
+  negative controls (old 7 replaced; 205 in all). A wrong length stops the deploy before the build (production untouched).
+- **Watcher lesson:** a deploy watcher takes the newest cloudflare-deploy run that actually ran — a dispatch's
+  workflow_run adds a `skipped` run on the same sha.
 
 The original note (28 Dec):
 
