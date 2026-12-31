@@ -55,6 +55,9 @@ export const AUTH_ERRORS = {
   "reauth-needed": "For your security, please use \"Forgot password?\" to get a fresh link, then set your new password there.",
   "password-mismatch": "The two passwords don't match.",
   "rate-limited": "Too many attempts. Please wait a few minutes and try again.",
+  // AUTH-RESIL (owner D5, 31 Dec 2026): a reset / code e-mail could not be sent because Supabase could not be reached
+  // (never for an answer that depends on the address: lib/auth/otp-attempts.ts isSendOutage)
+  "send-failed": "We couldn't send the email right now. Try again in a few minutes.",
   "signup-closed": "Registrations are not open yet.",
   "session-missing": "Your reset link has expired. Please request a new one.",
   // AUTH-1 2b-1 (decision #66): Sign in with Google. "signup-closed" above doubles as the registrations-closed code.

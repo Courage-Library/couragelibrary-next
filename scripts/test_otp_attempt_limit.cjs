@@ -13,11 +13,15 @@
  *   L-7 keys: 64-hex HMACs only; the address is trimmed + lower-cased; kind and key change the HMAC; the IP limiter
  *       gets an HMAC, never the address
  *   L-8 per-IP caps (Worker only): over the cap → verify "too many tries", resend "too many attempts"; a missing
- *       binding refuses; a limiter outage lets it pass; outside the Worker no binding is asked
+ *       binding refuses; a limiter outage lets it pass; outside the Worker no binding is asked.
+ *       AUTH-RESIL (owner named OK 31 Dec 2026, D6): + the per-e-mail caps (OTP_VERIFY_EMAIL_LIMITER on checks,
+ *       OTP_SEND_EMAIL_LIMITER on resends) with the same answers and rules; their key is the e-mail HMAC (trimmed, lower
+ *       case, the same for both kinds), never the address
  *   L-9 the sign-up and reset forms start the count after their success-shaped answer, never before a refusal; verify
  *       claims before Supabase; resend starts the count after Supabase
  *   L-10 nothing raw: no address, IP, key or code in any log line (runtime + the source's console calls)
- *   L-11 config: wrangler.jsonc limiters = OTP_LIMITERS; deploy blocks on WORKER-SECRET-CHECK before the build; the
+ *   L-11 config: wrangler.jsonc limiters = OTP_LIMITERS (AUTH-RESIL, owner named OK 31 Dec 2026: four — per IP check
+ *       100 / send 30, per e-mail check 10 / send 3, per 60 s); deploy blocks on WORKER-SECRET-CHECK before the build; the
  *       check prints PASS / FAIL with the required names only
  *   L-12 migration 186 pins: 5 tries, bounded purge (20), 15 minutes, DEFINER + search_path "", service_role only
  * Every check has negative controls (a broken copy must fail it). Fake values only; nothing connects.
@@ -328,29 +332,70 @@ async function checkIpCaps() {
   // outside the Worker: no binding asked
   await a.verifyCodeAction(null, vForm());
   assert(st.calls.limit.length === 0, 'L-8 outside the Worker no limiter is asked');
-  asWorker();
+  asWorkerWithEmail();
   st.limitOk.OTP_VERIFY_LIMITER = false;
   const rpcBefore = st.calls.rpc.length;
   const vb = st.calls.verify.length;
   const v = await a.verifyCodeAction(null, vForm());
   assert(v.code === 'too-many-tries' && st.calls.verify.length === vb && st.calls.rpc.length === rpcBefore, `L-8 verify over the IP cap: too many tries, nothing asked (${v.code})`);
   assert(st.calls.limit.at(-1).name === 'OTP_VERIFY_LIMITER', 'L-8 verify uses OTP_VERIFY_LIMITER');
-  st.limitOk = { OTP_VERIFY_LIMITER: true, OTP_SEND_LIMITER: false };
+  st.limitOk.OTP_VERIFY_LIMITER = true;
+  st.limitOk.OTP_SEND_LIMITER = false;
   const r = await a.resendCodeAction(null, rForm());
   assert(r.code === 'rate-limited' && st.calls.resend.length === 0, `L-8 resend over the IP cap: too many attempts, nothing sent (${r.code})`);
   assert(st.calls.limit.at(-1).name === 'OTP_SEND_LIMITER', 'L-8 resend uses OTP_SEND_LIMITER');
-  st.limitOk = { OTP_VERIFY_LIMITER: true, OTP_SEND_LIMITER: true };
+  st.limitOk.OTP_SEND_LIMITER = true;
   st.env = {}; // a Worker without the bindings: refuse
   assert((await a.verifyCodeAction(null, vForm())).code === 'too-many-tries', 'L-8 a missing binding refuses');
-  asWorker();
+  // AUTH-RESIL: the e-mail bindings alone do not stand in for a missing IP binding
+  asWorkerWithEmail();
+  delete st.env.OTP_VERIFY_LIMITER;
+  assert((await a.verifyCodeAction(null, vForm())).code === 'too-many-tries', 'L-8 a missing IP binding refuses even with the e-mail binding');
+  asWorkerWithEmail();
   st.limitThrows = true;
   assert((await a.verifyCodeAction(null, vForm())).code === 'wrong', 'L-8 a limiter outage lets the check through (the counter still holds)');
+  st.limitThrows = false;
+  // AUTH-RESIL (D6): the per-e-mail caps
+  asWorkerWithEmail();
+  st.limitOk.OTP_VERIFY_EMAIL_LIMITER = false;
+  const rpcE = st.calls.rpc.length;
+  const vE = st.calls.verify.length;
+  const ve = await a.verifyCodeAction(null, vForm());
+  assert(ve.code === 'too-many-tries' && st.calls.verify.length === vE && st.calls.rpc.length === rpcE, `L-8 verify over the e-mail cap: too many tries, nothing asked (${ve.code})`);
+  const ek = lib().emailKey(SECRET, EMAIL);
+  assert(st.calls.limit.at(-1).name === 'OTP_VERIFY_EMAIL_LIMITER' && st.calls.limit.at(-1).key === ek, 'L-8 verify uses OTP_VERIFY_EMAIL_LIMITER with the e-mail HMAC');
+  assert(/^[0-9a-f]{64}$/.test(ek) && lib().emailKey(SECRET, '  Student@Example.COM ') === ek && ek !== lib().emailKey(SECRET + 'x', EMAIL) && ek !== lib().ipKey(SECRET, IP), 'L-8 the e-mail key: 64-hex HMAC, trimmed + lower-cased, under the secret');
+  await a.verifyCodeAction(null, vForm({ kind: 'recovery' }));
+  assert(st.calls.limit.at(-1).key === ek, 'L-8 one e-mail key for sign-up and reset codes');
+  asWorkerWithEmail();
+  st.limitOk.OTP_SEND_EMAIL_LIMITER = false;
+  const re = await a.resendCodeAction(null, rForm());
+  assert(re.code === 'rate-limited' && st.calls.resend.length === 0 && st.calls.limit.at(-1).name === 'OTP_SEND_EMAIL_LIMITER' && st.calls.limit.at(-1).key === ek, `L-8 resend over the e-mail cap: too many attempts, nothing sent (${re.code})`);
+  asWorker(); // the IP bindings only: the missing e-mail binding refuses
+  assert((await a.verifyCodeAction(null, vForm())).code === 'too-many-tries', 'L-8 a missing e-mail binding refuses the check');
+  assert((await a.resendCodeAction(null, rForm())).code === 'rate-limited' && st.calls.resend.length === 0, 'L-8 a missing e-mail binding refuses the resend');
+  const sentE = JSON.stringify(st.calls.limit);
+  assert(!sentE.includes('student') && !sentE.includes('example') && !sentE.includes('203.0.113'), 'L-8 the limiters get HMACs only');
 }
-test('L-8 per-IP caps', async () => {
+/** AUTH-RESIL: a Worker with all four limiters, every one under its cap */
+const asWorkerWithEmail = () => {
+  asWorker();
+  st.env.OTP_VERIFY_EMAIL_LIMITER = binding('OTP_VERIFY_EMAIL_LIMITER');
+  st.env.OTP_SEND_EMAIL_LIMITER = binding('OTP_SEND_EMAIL_LIMITER');
+  st.limitOk = { OTP_VERIFY_LIMITER: true, OTP_SEND_LIMITER: true, OTP_VERIFY_EMAIL_LIMITER: true, OTP_SEND_EMAIL_LIMITER: true };
+};
+test('L-8 per-IP and per-e-mail caps', async () => {
   await run(checkIpCaps);
   await fires('L-8 missing binding allowed', LIB, mut('    console.error("[auth] otp-ip-limit binding missing", { which });\n    return false;', '    console.error("[auth] otp-ip-limit binding missing", { which });\n    return true;'), checkIpCaps);
   await fires('L-8 verify cap ignored', ACT, mut('  if (!(await ipAllowed("verify", secret))) return fail("too-many-tries");\n', ''), checkIpCaps);
   await fires('L-8 resend uses the verify limiter', ACT, mut('ipAllowed("send", secret)', 'ipAllowed("verify", secret)'), checkIpCaps);
+  // AUTH-RESIL (D6)
+  await fires('L-8 e-mail verify cap ignored', ACT, mut('  if (!(await emailAllowed("verifyEmail", secret, email as string))) return fail("too-many-tries");\n', ''), checkIpCaps);
+  await fires('L-8 e-mail resend cap ignored', ACT, mut('  if (!(await emailAllowed("sendEmail", secret, email as string))) return fail("rate-limited");\n', ''), checkIpCaps);
+  await fires('L-8 resend uses the e-mail verify limiter', ACT, mut('emailAllowed("sendEmail", secret', 'emailAllowed("verifyEmail", secret'), checkIpCaps);
+  await fires('L-8 missing e-mail binding allowed', LIB, mut('    console.error("[auth] otp-email-limit binding missing", { which });\n    return false;', '    console.error("[auth] otp-email-limit binding missing", { which });\n    return true;'), checkIpCaps);
+  await fires('L-8 raw address to the e-mail limiter', LIB, mut('key: emailKey(secret, email)', 'key: email'), checkIpCaps);
+  await fires('L-8 e-mail key per kind', ACT, mut('emailAllowed("verifyEmail", secret, email as string)', 'emailAllowed("verifyEmail", secret, `${kind}:${email}`)'), checkIpCaps);
 });
 
 // ---------- L-9 order in the forms and actions ----------
@@ -418,10 +463,15 @@ function checkConfig(srcs = {}) {
   const w = srcs[WR] ?? read(WR);
   const m = (w.match(/"ratelimits": \[([\s\S]*?)\]/) || [])[1] || '';
   const items = [...m.matchAll(/\{ "name": "(\w+)", "namespace_id": "(\d+)", "simple": \{ "limit": (\d+), "period": (\d+) \} \}/g)].map((x) => ({ name: x[1], ns: x[2], limit: +x[3], period: +x[4] }));
-  const want = { OTP_VERIFY_LIMITER: [20, 60], OTP_SEND_LIMITER: [5, 60] };
+  // AUTH-RESIL (owner named OK 31 Dec 2026, D6): four limiters — per IP (looser) check 100 / send 30, per e-mail (strict)
+  // check 10 / send 3, every one per 60 s, each in its own namespace
+  const want = { OTP_VERIFY_LIMITER: [100, 60], OTP_SEND_LIMITER: [30, 60], OTP_VERIFY_EMAIL_LIMITER: [10, 60], OTP_SEND_EMAIL_LIMITER: [3, 60] };
   const src = srcs[LIB] ?? read(LIB);
-  assert(/verify: \{ binding: "OTP_VERIFY_LIMITER", limit: 20, period: 60 \}/.test(src) && /send: \{ binding: "OTP_SEND_LIMITER", limit: 5, period: 60 \}/.test(src), 'L-11 OTP_LIMITERS: verify 20 / 60 s, send 5 / 60 s (owner)');
-  assert(items.length === 2 && items.every((x) => want[x.name] && want[x.name][0] === x.limit && want[x.name][1] === x.period) && new Set(items.map((x) => x.ns)).size === 2, `L-11 wrangler.jsonc limiters = OTP_LIMITERS (${JSON.stringify(items)})`);
+  const lim = (src.match(/export const OTP_LIMITERS = \{([\s\S]*?)\} as const;/) || [])[1] || '';
+  const libItems = [...lim.matchAll(/(\w+): \{ binding: "(\w+)", limit: (\d+), period: (\d+) \}/g)].map((x) => ({ key: x[1], name: x[2], limit: +x[3], period: +x[4] }));
+  const wantKeys = { verify: 'OTP_VERIFY_LIMITER', send: 'OTP_SEND_LIMITER', verifyEmail: 'OTP_VERIFY_EMAIL_LIMITER', sendEmail: 'OTP_SEND_EMAIL_LIMITER' };
+  assert(libItems.length === 4 && libItems.every((x) => wantKeys[x.key] === x.name && want[x.name][0] === x.limit && want[x.name][1] === x.period), `L-11 OTP_LIMITERS: check 100 / send 30 per IP, check 10 / send 3 per e-mail, per 60 s (owner) (${JSON.stringify(libItems)})`);
+  assert(items.length === 4 && items.every((x) => want[x.name] && want[x.name][0] === x.limit && want[x.name][1] === x.period) && new Set(items.map((x) => x.name)).size === 4 && new Set(items.map((x) => x.ns)).size === 4, `L-11 wrangler.jsonc limiters = OTP_LIMITERS (${JSON.stringify(items)})`);
   const wf = srcs[WF] ?? read(WF);
   const step = wf.indexOf('run: node scripts/ci/worker-secret-check.cjs');
   assert(step > 0 && step < wf.indexOf('npx wrangler versions upload') && step < wf.indexOf('- name: Build (OpenNext'), 'L-11 the deploy checks the secret by name before build and upload');
@@ -442,7 +492,12 @@ function checkSecretScript(file = SC) {
 test('L-11 config: limiters, deploy secret check', async () => {
   checkConfig();
   checkSecretScript();
-  await fires('L-11 limit raised', null, null, async () => checkConfig({ [WR]: mut('"limit": 20, "period": 60', '"limit": 200, "period": 60')(read(WR)) }));
+  await fires('L-11 limit raised', null, null, async () => checkConfig({ [WR]: mut('"limit": 100, "period": 60', '"limit": 200, "period": 60')(read(WR)) }));
+  // AUTH-RESIL (D6)
+  await fires('L-11 e-mail send limit raised', null, null, async () => checkConfig({ [WR]: mut('"limit": 3, "period": 60', '"limit": 30, "period": 60')(read(WR)) }));
+  await fires('L-11 e-mail limiter dropped from wrangler', null, null, async () => checkConfig({ [WR]: mut(',\n    { "name": "OTP_SEND_EMAIL_LIMITER", "namespace_id": "1864", "simple": { "limit": 3, "period": 60 } }', '')(read(WR)) }));
+  await fires('L-11 shared namespace', null, null, async () => checkConfig({ [WR]: mut('"namespace_id": "1864"', '"namespace_id": "1863"')(read(WR)) }));
+  await fires('L-11 code limit differs from wrangler', null, null, async () => checkConfig({ [LIB]: mut('verifyEmail: { binding: "OTP_VERIFY_EMAIL_LIMITER", limit: 10, period: 60 }', 'verifyEmail: { binding: "OTP_VERIFY_EMAIL_LIMITER", limit: 20, period: 60 }')(read(LIB)) }));
   await fires('L-11 step after upload', null, null, async () => {
     const wf = read(WF).replace(/      # OTP-ATTEMPT-LIMIT \(owner, 2026-12-25\)[\s\S]*?run: node scripts\/ci\/worker-secret-check\.cjs\n/, '');
     checkConfig({ [WF]: wf.replace('      - name: Remember the version serving production now', '      - name: Worker secrets present by name\n        run: node scripts/ci/worker-secret-check.cjs\n      - name: Remember the version serving production now') });

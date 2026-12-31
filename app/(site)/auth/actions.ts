@@ -19,7 +19,7 @@ import { AGE_CHECKBOX_FIELD, AGE_SIGNUP_STAMP_KEY, isAgeConfirmedInput, isAgeGat
 import { isTransientAuthError } from "@/lib/auth/session-state";
 import { postLoginTarget } from "@/lib/onboarding/server";
 import { CAPTCHA_FIELD, checkCaptchaToken } from "@/lib/auth/captcha";
-import { resetAfterSend } from "@/lib/auth/otp-attempts";
+import { isSendOutage, resetAfterSend } from "@/lib/auth/otp-attempts";
 
 /**
  * AUTH-1 Stage 2a: auth server actions. Every response text comes from lib/auth/messages (fixed codes); Supabase
@@ -173,12 +173,19 @@ export async function forgotPasswordAction(prevState: AuthState | null, formData
     ...(captcha.token ? { captchaToken: captcha.token } : {}),
   });
 
+  // AUTH-RESIL (owner D5, 31 Dec 2026): Supabase could not be reached (network / timeout / 502 / 503), so it never saw
+  // the address: one "couldn't send" answer for every address; no code went out, so the try count does not start again
+  if (error && isSendOutage(error)) {
+    logAuthError("password-reset-unreachable", error);
+    return fail("send-failed");
+  }
   if (error && !isAccountExistenceError(error)) {
     const code = mapAuthError(error);
     // captcha-failed is decided before Supabase looks at the address, so it reveals nothing
     if (code === "rate-limited" || code === "captcha-failed") return fail(code);
     logAuthError("password-reset", error);
-    // Infrastructure trouble: still answer success-shaped so the response does not depend on the address.
+    // Infrastructure trouble after Supabase read the address (500 / 504): still answer success-shaped so the response
+    // does not depend on the address.
   }
 
   // Identical for existing and unknown addresses. OTP-ATTEMPT-LIMIT (186): the new code's 5 tries start again.

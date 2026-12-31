@@ -10,7 +10,10 @@
  *       log never carry the code or the e-mail
  *   E-3 resendCodeAction: sign-up → resend({ type: "signup" }), reset → resetPasswordForEmail, both with the Turnstile
  *       token; the security check is required before Supabase; "account exists / not found" and infrastructure errors
- *       answer like a success (anti-enumeration); only "too many" and a failed check are told apart
+ *       answer like a success (anti-enumeration); only "too many" and a failed check are told apart.
+ *       AUTH-RESIL (owner named OK 31 Dec 2026, D5): split — Supabase not reached (network / timeout / status 0 / 502 /
+ *       503) → "send-failed" ("We couldn't send the email right now. Try again in a few minutes."), the same for both
+ *       kinds, and the count does not start again; a 500 / 504 still answers like a success
  *   E-4 the screen (server-rendered): six boxes, numeric keyboard, one-time-code autofill on the first, paste, the
  *       masked e-mail and the 10 minutes, resend disabled for 60 s (enabled when expired), Change it, Gmail / Outlook,
  *       spam tip, "Already have an account? Sign in · Forgot password"; an error → every box red + the text
@@ -60,7 +63,7 @@ require.extensions['.ts'] = transpile;
 require.extensions['.tsx'] = transpile;
 require.extensions['.css'] = () => undefined;
 
-const calls = { verify: [], resend: [], reset: [], ensure: [], logs: [] };
+const calls = { verify: [], resend: [], reset: [], ensure: [], logs: [], counted: [] };
 const sb = { verify: { data: { session: { access_token: 'x' }, user: { id: 'u1' } }, error: null }, resend: { data: {}, error: null }, reset: { data: {}, error: null } };
 const client = () => ({
   auth: {
@@ -75,7 +78,17 @@ const MOCKS = {
   '@/config/env': { getAppEnv: () => ({ siteUrl: 'http://localhost:3100' }) },
   '@/services/user-profile.service': { UserProfileService: { ensureProfile: async (u) => void calls.ensure.push(u.id) } },
   // OTP-ATTEMPT-LIMIT: the counter is its own gate (scripts/test_otp_attempt_limit.cjs); here it always allows
-  '@/lib/auth/otp-attempts': { counterSecret: () => 'x'.repeat(40), codeKey: () => 'k', codeAttempt: async () => 'ok', ipAllowed: async () => true, resetAfterSend: async () => {} },
+  // AUTH-RESIL: the per-e-mail cap always allows here too (its own checks: OTP-ATTEMPT-LIMIT L-8); isSendOutage is the
+  // REAL classifier (loaded from the file, past this mock), and resetAfterSend records that the count started again
+  '@/lib/auth/otp-attempts': {
+    counterSecret: () => 'x'.repeat(40),
+    codeKey: () => 'k',
+    codeAttempt: async () => 'ok',
+    ipAllowed: async () => true,
+    emailAllowed: async () => true,
+    isSendOutage: (e) => require(path.join(ROOT, 'lib/auth/otp-attempts.ts')).isSendOutage(e),
+    resetAfterSend: async () => void calls.counted.push(1),
+  },
   '@/lib/onboarding/server': { postLoginTarget: async (_s, fallback) => (fallback === '/dashboard' ? '/onboarding/start' : fallback) },
   'next/navigation': {
     redirect: (u) => {
@@ -290,6 +303,8 @@ async function checkResend() {
       { status: 422, code: 'user_already_exists', message: 'User already registered' },
       { status: 404, code: 'user_not_found', message: 'User not found' },
       { status: 500, code: 'unexpected_failure', message: `smtp ${EMAIL}` },
+      // AUTH-RESIL (D5): a 504 (a slow mail send can cause one) also stays success-shaped
+      { status: 504, name: 'AuthRetryableFetchError', message: 'Gateway Timeout' },
     ]) {
       reset();
       sb.resend = { data: {}, error: err };
@@ -300,6 +315,24 @@ async function checkResend() {
       noSecrets('E-3 log', calls.logs.join('\n'));
     }
     assert(same.every((c) => c === 'resent'), `E-3 exists / not found / infrastructure answer like a success: ${same}`);
+    // AUTH-RESIL (D5): Supabase not reached → one "couldn't send" answer for both kinds, the count never starts again
+    const SEND_FAILED = "We couldn't send the email right now. Try again in a few minutes.";
+    for (const err of [
+      { status: 0, name: 'AuthRetryableFetchError', message: 'fetch failed' },
+      { status: 502, name: 'AuthRetryableFetchError', message: 'Bad Gateway' },
+      { status: 503, name: 'AuthRetryableFetchError', message: 'Service Unavailable' },
+      { name: 'AuthRetryableFetchError', message: 'request timed out' },
+      { name: 'TypeError', message: `fetch failed ${EMAIL}`, cause: { message: 'getaddrinfo ENOTFOUND' } },
+    ]) {
+      reset();
+      sb.resend = { data: {}, error: err };
+      sb.reset = { data: {}, error: err };
+      const x = await a.resendCodeAction(null, fd({ email: EMAIL, kind: 'signup', captchaToken: 'tok' }));
+      const y = await a.resendCodeAction(null, fd({ email: 'nobody@example.test', kind: 'recovery', captchaToken: 'tok' }));
+      assert(x.code === 'send-failed' && y.code === 'send-failed' && x.error === SEND_FAILED && JSON.stringify(x) === JSON.stringify(y), `E-3 not reached (${err.status ?? err.name}): send-failed, the same for every address and kind (${JSON.stringify([x, y])})`);
+      assert(calls.counted.length === 0 && x.sentAt === undefined, 'E-3 not reached: no new code, so the count does not start again');
+      noSecrets('E-3 log (not reached)', calls.logs.join('\n'));
+    }
     reset();
     sb.resend = { data: {}, error: { status: 429, code: 'over_email_send_rate_limit', message: 'email rate limit exceeded' } };
     r = await a.resendCodeAction(null, fd({ email: EMAIL, kind: 'signup', captchaToken: 'tok' }));
@@ -320,6 +353,11 @@ test('E-3 resend: captcha first, signup resend / reset again, the same answer fo
   await firesWith('E-3 infrastructure error told apart', ACT, mut('    logOtpError("resend-code", error);\n', '    logOtpError("resend-code", error);\n    return fail("generic");\n'), checkResend);
   await firesWith('E-3 token not passed', ACT, mut('const captchaOpt = captcha.token ? { captchaToken: captcha.token } : {};', 'const captchaOpt = {};'), checkResend);
   await firesWith('E-3 reset via resend', ACT, mut('kind === "signup"\n      ? await', 'kind !== "never"\n      ? await'), checkResend);
+  // AUTH-RESIL (D5)
+  await firesWith('E-3 not reached answered like a success', ACT, mut('  if (error && isSendOutage(error)) {', '  if (error && isSendOutage(error) && Date.now() < 0) {'), checkResend);
+  await firesWith('E-3 a 500 told apart as send-failed', ACT, mut('  if (error && isSendOutage(error)) {', '  if (error && (isSendOutage(error) || (error as { status?: number }).status === 500)) {'), checkResend);
+  await firesWith('E-3 a 504 told apart as send-failed', ACT, mut('  if (error && isSendOutage(error)) {', '  if (error && (isSendOutage(error) || (error as { status?: number }).status === 504)) {'), checkResend);
+  await firesWith('E-3 count starts after a failed send', ACT, mut('    logOtpError("resend-code-unreachable", error);\n    return', '    logOtpError("resend-code-unreachable", error);\n    await resetAfterSend(kind, email as string);\n    return'), checkResend);
 });
 
 // ---------- E-4 ----------

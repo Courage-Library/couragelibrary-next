@@ -289,7 +289,7 @@ const AUTH_LOGIC_PINS = {
   // AUTH-HARDEN-1-CAPTCHA (owner 21 Dec) + PRIVACY-1 Phase A (owner-approved mockup #127, 2026-12-21: the Google nonce is
   // minted for the delete confirm screen too); merged content re-pinned on the rebase onto 9471e06f (23 Dec 2026)
   "middleware.ts": "53f5df27781ddee9",
-  "app/(site)/auth/actions.ts": "209de86256b63819", // SIGNED-IN-DEVICES (owner 26 Dec 2026): logoutAction local + signOutEverywhereAction (global)
+  "app/(site)/auth/actions.ts": "de3573b27be1554d", // SIGNED-IN-DEVICES (owner 26 Dec 2026): logoutAction local + signOutEverywhereAction (global); AUTH-RESIL (owner named OK 31 Dec 2026, D5): reset request "send-failed" only when Supabase was not reached (was 209de86256b63819)
   "app/(site)/auth/google-actions.ts": "f7e8c9e35928b012",
   // ONBOARD-1 (2026-12-19): the callback sends a sign-in through postLoginTarget (AGE-18 sync + setup redirect, D2)
   "app/(site)/auth/callback/route.ts": "e2ccf4378f20c965",
@@ -324,11 +324,11 @@ const AUTH_LOGIC_PINS = {
   "lib/auth/google-nonce.ts": "724d480eb17755e1",
   // RBAC-FIX R-A (owner GO 2026-12-20): comment only (where roles come from)
   "lib/auth/google-signin.ts": "3587331ccb15e90e",
-  "lib/auth/messages.ts": "bb34233a73f554a8", // SIGNED-IN-DEVICES: + "device-signed-out" (owner text)
+  "lib/auth/messages.ts": "22a483236a746b4f", // SIGNED-IN-DEVICES: + "device-signed-out" (owner text); AUTH-RESIL (owner named OK 31 Dec 2026): + "send-failed" (owner text) (was bb34233a73f554a8)
   // EMAIL-OTP (owner 24 Dec 2026): new — the code module, the screen's actions, the screen and its lazy loader
   "lib/auth/otp.ts": "d90f5936e5de4173", // OTP-ATTEMPT-LIMIT: + "Too many tries. Send a new code."
-  "app/(site)/auth/otp-actions.ts": "50e11495b7873e8f", // OTP-ATTEMPT-LIMIT: claim / clear, per-IP caps, fail closed; AUTH-FRAME-1 / AUTH-UI-SPLIT (owner OK by name 26 Dec 2026): a verified recovery code redirects server-side to /auth/update-password
-  "lib/auth/otp-attempts.ts": "05e6c799c3523095", // OTP-ATTEMPT-LIMIT (owner 25 Dec 2026): new — the counter and the caps
+  "app/(site)/auth/otp-actions.ts": "b786399d920b7d40", // AUTH-RESIL (owner named OK 31 Dec 2026, D5 + D6): per-e-mail caps, resend "send-failed" only when not reached (was 50e11495b7873e8f); OTP-ATTEMPT-LIMIT: claim / clear, per-IP caps, fail closed; AUTH-FRAME-1 / AUTH-UI-SPLIT (owner OK by name 26 Dec 2026): a verified recovery code redirects server-side to /auth/update-password
+  "lib/auth/otp-attempts.ts": "866ebcf95e9f57cd", // OTP-ATTEMPT-LIMIT (owner 25 Dec 2026): new — the counter and the caps; AUTH-RESIL (owner named OK 31 Dec 2026, D5 + D6): per-e-mail limiters, IP caps 100 / 30, isSendOutage (was 05e6c799c3523095)
   "lib/auth/device-signed-out.ts": "de6d89ec4eec5500", // SIGNED-IN-DEVICES (owner 26 Dec 2026): new — session ended elsewhere → the notice
   "components/auth/code-screen.tsx": "b5f41dbdc758a8e0", // AUTH-FRAME-1 / AUTH-UI-SPLIT (owner OK by name 26 Dec 2026): imports auth-ui-base only
   "components/auth/code-screen-lazy.ts": "86177862e3b477c5",

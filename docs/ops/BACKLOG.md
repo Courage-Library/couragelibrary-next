@@ -187,13 +187,35 @@ domain, no Supabase custom domain now; D8 + D9 → built in the RESIL-ACCESS lan
 - [ ] **RESIL-R37** live-test player: failed saves only show "offline", no retry — FLAG (LIVE_TESTS off; fix before enabling).
 - [ ] **RESIL-AI-DEAD** dead AI provider code (gemini-provider + orchestrator, and their phase3e scripts). Owner D9: delete, in RESIL-ACCESS.
 
-## AUTH-RESIL (owner, 2026-12-31 — RESILIENCE-AUDIT D5 + D6): auth e-mail sends and code limits under failure (OPEN; after RESIL-ACCESS)
+## AUTH-RESIL (owner, 2026-12-31 — RESILIENCE-AUDIT D5 + D6): auth e-mail sends and code limits under failure (BUILT 31 Dec, local on feat/auth-resil in C:/cl-auth-resil; code + config only, no migration, no DB action; push on "release" after UI-0, then ONE live dispatch (auth))
 
 - **R23 (D5):** keep the neutral "sent" message (anti-enumeration). A temporary send failure shows one generic message for
   every e-mail: "couldn't send right now, try again in a few minutes" — identical for known and unknown e-mails. No
   refund of a used code try (no DB function change).
 - **R24 (D6):** code / OTP rate limit keyed per hashed e-mail (strict) AND per IP (looser), so a shared hostel / college
   NAT or mobile CGNAT address no longer locks out everyone behind it. Auth lane → its gates + one live dispatch.
+- **Built (owner OK 31 Dec):** "We couldn't send the email right now. Try again in a few minutes." (`send-failed`) on the
+  reset request and the code resend ONLY when Supabase was not reached — network, timeout, status 0, 502, 503
+  (`isSendOutage` in `lib/auth/otp-attempts.ts`). A 500 (Supabase Auth's mail-server failure, given only for an address
+  with an account) and a 504 keep the neutral success answer, so the answer never depends on the address. No new code →
+  the try count does not start again; a used try is never refunded. Limits (Workers Rate Limiting, `wrangler.jsonc`):
+  per e-mail check 10 / send 3, per IP check 100 / send 30, all per 60 s; the e-mail key is an HMAC of the trimmed,
+  lower-cased address with the existing `OTP_COUNTER_HMAC_KEY` (one key for both kinds); missing binding = refuse,
+  limiter outage = allow (unchanged). The two new bindings (`OTP_VERIFY_EMAIL_LIMITER` 1863, `OTP_SEND_EMAIL_LIMITER`
+  1864) deploy with the Worker from `wrangler.jsonc`; nothing to create in the Cloudflare dashboard.
+- **Gates (owner named OK 31 Dec):** OTP-ATTEMPT-LIMIT L-8 (e-mail limiters) + L-11 (four limiters); EMAIL-OTP E-3 split;
+  SIGNIN-REDESIGN-1 fingerprints actions.ts 209de86256b63819 → de3573b27be1554d, otp-actions.ts 50e11495b7873e8f →
+  b786399d920b7d40, otp-attempts.ts 05e6c799c3523095 → 866ebcf95e9f57cd, messages.ts bb34233a73f554a8 →
+  22a483236a746b4f; new gate AUTH-RESIL (`scripts/test_auth_resil.cjs`, 7 checks, 25 negative controls) in the CI
+  offline list + `ci-speed1-gate-pin.json`.
+
+## AUTH-SIGNUP-ENUM (owner, 2026-12-31 — from AUTH-RESIL Step 0): sign-up answers "Something went wrong" on a provider 500 (OPEN; next small lane)
+
+During a mail outage Supabase Auth answers a NEW address's sign-up with a 500 ("Error sending confirmation email") but an
+already-registered address with the normal obfuscated success (no mail is sent), so `signupAction` shows "generic" for
+one and "check your e-mail" for the other — that reveals which addresses have an account. Same rule as AUTH-RESIL D5:
+only "Supabase not reached" (network / timeout / 0 / 502 / 503) may differ from the success answer, and then identically
+for every address. Auth lane → its gates + one live dispatch.
 
 
 ## CA-8.3 (owner brief, 2026-12-30 — mockup "Current Affairs (review-first)"): student Current Affairs pages + SEO (BUILT + owner changes 30 Dec, local on feat/ca-8-3 in C:/cl-ca-8-3; code only, no migration; push only on "release"; UI + public reads → no dispatch under SPEED-RULES-1 unless the owner says otherwise)

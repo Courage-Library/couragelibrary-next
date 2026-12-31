@@ -4,11 +4,11 @@ import { redirect } from "next/navigation";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { UserProfileService } from "@/services/user-profile.service";
 import { getAppEnv } from "@/config/env";
-import { isAccountExistenceError, isPlausibleEmail, mapAuthError } from "@/lib/auth/messages";
+import { AUTH_ERRORS, isAccountExistenceError, isPlausibleEmail, mapAuthError } from "@/lib/auth/messages";
 import { CAPTCHA_FIELD, checkCaptchaToken } from "@/lib/auth/captcha";
 import { postLoginTarget } from "@/lib/onboarding/server";
 import { OTP_TEXT, isOtpShape, mapVerifyError, type OtpErrorCode, type OtpKind } from "@/lib/auth/otp";
-import { codeAttempt, codeKey, counterSecret, ipAllowed, resetAfterSend } from "@/lib/auth/otp-attempts";
+import { codeAttempt, codeKey, counterSecret, emailAllowed, ipAllowed, isSendOutage, resetAfterSend } from "@/lib/auth/otp-attempts";
 
 /**
  * EMAIL-OTP (owner 24 Dec 2026): the code screen's two server actions.
@@ -26,11 +26,15 @@ import { codeAttempt, codeKey, counterSecret, ipAllowed, resetAfterSend } from "
  * /auth/update-password by a SERVER redirect from this action — never /dashboard. (Before: the session cookie made Next
  * re-render the forgot page, whose signed-in guard sent the student to /dashboard before the screen could leave, so the
  * new password was never set.) Sign-up keeps its answer: the safe target (onboarding once, else the dashboard).
+ * AUTH-RESIL (owner D5 + D6, 31 Dec 2026): both actions also stay under a per-e-mail cap (an HMAC of the address; checks
+ * 10 / 60 s, sends 3 / 60 s) next to the looser per-IP one. A resend that failed before Supabase saw the address
+ * (network / timeout / 502 / 503) answers "send-failed", the same for every address, and does not start the count again;
+ * a 500 / 504 stays success-shaped. A code check is never refunded.
  */
 
 export interface OtpState {
   error?: string;
-  code?: OtpErrorCode | "signed-in" | "resent";
+  code?: OtpErrorCode | "send-failed" | "signed-in" | "resent";
   /** with "signed-in": the safe same-site path the screen leaves for */
   to?: string;
   /** with "resent": when the new code was sent (ms), for the expiry and the next resend */
@@ -67,6 +71,7 @@ export async function verifyCodeAction(prevState: OtpState | null, formData: For
     return fail("generic");
   }
   if (!(await ipAllowed("verify", secret))) return fail("too-many-tries");
+  if (!(await emailAllowed("verifyEmail", secret, email as string))) return fail("too-many-tries");
   const key = codeKey(secret, kind, email as string);
   const claim = await codeAttempt("claim", key);
   if (claim === "error") return fail("generic");
@@ -101,6 +106,7 @@ export async function resendCodeAction(prevState: OtpState | null, formData: For
   const captcha = checkCaptchaToken(formData.get(CAPTCHA_FIELD));
   if (!captcha.ok) return fail("captcha-failed");
   if (!(await ipAllowed("send", secret))) return fail("rate-limited");
+  if (!(await emailAllowed("sendEmail", secret, email as string))) return fail("rate-limited");
 
   const supabase = await createServerSupabaseClient();
   const captchaOpt = captcha.token ? { captchaToken: captcha.token } : {};
@@ -115,6 +121,11 @@ export async function resendCodeAction(prevState: OtpState | null, formData: For
           redirectTo: confirmUrl("/auth/update-password"),
           ...captchaOpt,
         });
+  // AUTH-RESIL (D5): Supabase never saw the address → the same "couldn't send" for every address; no new code, no reset
+  if (error && isSendOutage(error)) {
+    logOtpError("resend-code-unreachable", error);
+    return { error: AUTH_ERRORS["send-failed"], code: "send-failed" };
+  }
   if (error && !isAccountExistenceError(error)) {
     const code = mapAuthError(error);
     if (code === "rate-limited" || code === "captcha-failed") return fail(code);
