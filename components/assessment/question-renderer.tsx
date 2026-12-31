@@ -30,7 +30,7 @@ export function QuestionRenderer({
   return (
     <div className="space-y-4">
       {/* Header bar with Q number, section, PYQ and mark indicators */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100" data-qhead="">
         <div className="flex items-center gap-2">
           <span className="w-8 h-8 rounded-xl bg-primary-700 text-white font-black text-xs flex items-center justify-center shadow-xs">
             Q{questionNumber}

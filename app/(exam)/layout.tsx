@@ -1,5 +1,7 @@
 import { isCoinsEnabled } from "@/lib/coins/flag";
 import { CoinsFlagProvider } from "@/lib/coins/flag-context";
+// UI-2: the console's route stylesheet (mock + live consoles only; the root stylesheet does not grow)
+import "@/components/assessment/exam-console.css";
 
 /**
  * AUTH-FRAME-1 (owner 26 Dec 2026, Step 0 incl. exam focus): the exam console's own route group (NAV-1 §3 EXAM FOCUS: a

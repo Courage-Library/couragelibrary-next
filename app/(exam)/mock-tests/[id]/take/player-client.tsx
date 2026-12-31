@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { ActiveAttemptSession } from "@/services/assessment.service";
 import { ActiveAdaptiveSession, SafeAdaptiveQuestionPayload, DifficultyTier } from "@/services/adaptive/adaptive-types";
 import { AdaptiveProgressBadge } from "@/components/assessment/adaptive-progress-badge";
-import { BrandLogo } from "@/components/brand/logo";
 import { AssessmentTimer, type ServerTimeSample } from "@/components/assessment/assessment-timer";
 import { QuestionRenderer } from "@/components/assessment/question-renderer";
 import { QuestionOptions } from "@/components/assessment/question-options";
@@ -19,6 +18,7 @@ import { InstructionsModal } from "@/components/assessment/instructions-modal";
 import { CandidateSecurityWatermark } from "@/components/assessment/candidate-security-watermark";
 import { PassageBlock } from "@/components/assessment/passage-block";
 import { passageRangeLabel } from "@/lib/assessment/passage-groups";
+import { stateCounts as countStates } from "@/lib/assessment/palette";
 import { OfflineAnswerQueue } from "@/lib/assessment/offline-queue";
 import { resumeIndex } from "@/lib/assessment/position";
 import { monotonicNowMs } from "@/lib/assessment/timer";
@@ -28,20 +28,16 @@ import { SAVE_TIMEOUT_MS, STATE_TIMEOUT_MS, SUBMIT_TIMEOUT_MS, fetchWithTimeout,
 import { answersToResend } from "@/lib/assessment/not-received";
 import { logoutAction } from "@/app/(site)/auth/actions";
 import { Dialog } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/legacy/button";
 import {
   ChevronLeft,
   ChevronRight,
   Bookmark,
-  Send,
   RotateCcw,
-  WifiOff,
   Undo2,
   HelpCircle,
   Maximize2,
   Minimize2,
   RefreshCw,
-  Check,
   AlertTriangle,
   ArrowRight,
   ShieldCheck,
@@ -56,7 +52,17 @@ const POSITION_SAVE_DEBOUNCE_MS = 1500;
 
 interface MockTestPlayerClientProps {
   session: MockTestPlayerSession;
+  /** UI-2 D8: the candidate's animal avatar and own name — finished server markup (the take page streams them) */
+  avatar?: React.ReactNode;
+  candidateName?: React.ReactNode;
 }
+
+// F3 / EXAM-UX-1 control styles (constant strings; module scope so the start screen and the empty state use them too)
+const exBtn = "focus-ring inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl px-4 text-body-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50";
+const exOutline = `${exBtn} border border-cl-line-2 bg-cl-white text-cl-charcoal hover:bg-cl-cloud`;
+const exText = `${exBtn} text-cl-slate hover:bg-cl-cloud hover:text-cl-charcoal`;
+const exPrimary = `${exBtn} bg-cl-blue text-cl-white hover:bg-cl-blue-hover`;
+const exIcon = "focus-ring flex size-12 shrink-0 items-center justify-center rounded-xl border border-cl-line-2 bg-cl-white text-cl-charcoal hover:bg-cl-cloud disabled:cursor-not-allowed disabled:opacity-50";
 
 interface SavedAnswerState {
   selectedOption: string | null;
@@ -84,7 +90,7 @@ const STATE_CHECK_MIN_GAP_MS = 5000;
 const SIGNED_OUT_NOTICE = "You were signed out. Your answers are kept on this device. Sign in again to continue this test — the timer keeps running.";
 const WRONG_ACCOUNT_NOTICE = "This test was started with a different account. Your answers are kept on this device. Sign out, then sign in with the account that started this test.";
 
-export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
+export function MockTestPlayerClient({ session, avatar, candidateName }: MockTestPlayerClientProps) {
   const router = useRouter();
 
   // Authoritative Mode Discrimination
@@ -1175,9 +1181,11 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
         name: sec.name,
         totalQuestions: secQuestions.length,
         answeredCount: secAnswered,
+        // UI-2: the five palette states for this section (the submit summary table; the palette items follow the question order)
+        counts: countStates(paletteItems.filter((_, i) => fixedSession.questions[i]?.sectionId === sec.id)),
       };
     });
-  }, [isAdaptive, activeStepNumber, answeredCount, fixedSession, answers]);
+  }, [isAdaptive, activeStepNumber, answeredCount, fixedSession, answers, paletteItems]);
 
   // =========================================================================
   // SAFETY GUARD 1: Empty questions state
@@ -1196,19 +1204,12 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
             </p>
           </div>
           <div className="flex items-center gap-3 pt-2">
-            <Link href="/mock-tests" className="w-1/2">
-              <Button variant="outline" size="lg" className="min-h-12 w-full font-semibold">
-                Back to Mocks
-              </Button>
+            <Link href="/mock-tests" className={`${exOutline} w-1/2`}>
+              Back to Mocks
             </Link>
-            <Button
-              variant="default"
-              size="lg"
-              onClick={() => window.location.reload()}
-              className="min-h-12 w-1/2 font-semibold"
-            >
+            <button type="button" onClick={() => window.location.reload()} className={`${exPrimary} w-1/2`}>
               <RefreshCw className="w-3.5 h-3.5 mr-1" /> Retry
-            </Button>
+            </button>
           </div>
         </div>
       </div>
@@ -1223,7 +1224,9 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
       <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
         <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 space-y-6 shadow-2xl border border-slate-200 text-center">
           <div className="flex justify-center pb-1">
-            <BrandLogo size="md" variant="full" />
+            {/* the logo-suite lock-up (a static file of the final suite, never recoloured) */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/courage-library-logo-suite/svg/logo-horizontal.svg" alt="Courage Library" width={150} height={32} className="h-8 w-auto" data-exam-logo="" />
           </div>
 
           <div className="space-y-2">
@@ -1274,14 +1277,9 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
           </div>
 
           <div className="space-y-2.5 pt-1">
-            <Button
-              type="button"
-              size="lg"
-              onClick={handleStartExamWithFullscreen}
-              className="w-full bg-primary-700 hover:bg-primary-800 text-white font-extrabold text-sm rounded-xl shadow-md cursor-pointer"
-            >
+            <button type="button" onClick={handleStartExamWithFullscreen} className={`${exPrimary} w-full`}>
               Enter Fullscreen &amp; Begin Test <ArrowRight className="w-4 h-4 ml-1.5" />
-            </Button>
+            </button>
             <Link href="/mock-tests" className="focus-ring inline-flex min-h-12 items-center justify-center text-body-sm font-semibold text-fg-secondary underline underline-offset-2 hover:text-fg">
               Return to Mock Test Dashboard
             </Link>
@@ -1315,11 +1313,6 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
   // Phone < 1024 px: top bar 54 · tabs 44 (horizontal scroll) · question (scrolls) · action bar 64 + safe area; the palette
   // is a bottom sheet. PRESENTATION ONLY — every handler below is the same as before (no engine change).
   const sections = !isAdaptive && fixedSession && fixedSession.sections.length > 1 ? fixedSession.sections : [];
-  const exBtn = "focus-ring inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl px-4 text-body-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50";
-  const exOutline = `${exBtn} border border-cl-line-2 bg-cl-white text-cl-charcoal hover:bg-cl-cloud`;
-  const exText = `${exBtn} text-cl-slate hover:bg-cl-cloud hover:text-cl-charcoal`;
-  const exPrimary = `${exBtn} bg-cl-blue text-cl-white hover:bg-cl-blue-hover`;
-  const exIcon = "focus-ring flex size-12 shrink-0 items-center justify-center rounded-xl border border-cl-line-2 bg-cl-white text-cl-charcoal hover:bg-cl-cloud disabled:cursor-not-allowed disabled:opacity-50";
   const goPrevious = () => (isAdaptive ? setViewingStepNumber((prev) => Math.max(1, prev - 1)) : navigateToQuestionIndex(currentIndex - 1));
   const previousDisabled = isAdaptive ? viewingStepNumber <= 1 || isStepTransitioning : currentIndex === 0;
   const clearDisabled = !currentAnswer.selectedOption || isViewingPastStep || isStepTransitioning;
@@ -1342,20 +1335,64 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex h-dvh flex-col overflow-hidden bg-cl-cloud select-none" data-player="" data-exam-layout="v1">
-      {/* Offline: neutral notice (never orange / alarm) */}
+      {/* ============================ TOP BAR (60 px desktop / 54 px phone) ============================ */}
+      {/* UI-2 (owner D8): the candidate as on the real exam screen — animal avatar (never a photo) + own name, then the test */}
+      <header className="flex h-[54px] shrink-0 items-center gap-2 border-b border-cl-line bg-cl-white px-3 lg:h-[60px] lg:gap-3 lg:px-5" data-exam-topbar="">
+        <div className="cx-who">
+          {avatar && <span className="cx-who__av">{avatar}</span>}
+          <div className="cx-who__t">
+            {candidateName && (
+              <p className="cx-who__nm" data-exam-candidate="">
+                {candidateName}
+              </p>
+            )}
+            <h1 className="cx-who__ttl" title={session.testTitle} data-exam-title="">
+              {session.testTitle}
+            </h1>
+          </div>
+        </div>
+        {isAdaptive && (
+          <div className="hidden xl:block">
+            <AdaptiveProgressBadge
+              currentStep={viewingStepNumber}
+              minQuestions={adaptiveSession?.adaptive.minQuestions || 20}
+              maxQuestions={adaptiveSession?.adaptive.maxQuestions || 50}
+              difficultyTier={currentDifficultyTier}
+              isStoppingRuleMet={stoppingRuleMet}
+            />
+          </div>
+        )}
+        <div className="flex shrink-0 items-center gap-1.5 lg:gap-2">
+          <SaveStatusChip status={isStepTransitioning ? "saving" : saveStatus} />
+          <AssessmentTimer initialRemainingSeconds={session.remainingSeconds} anchorMs={pageAnchorMs} serverTime={serverTime} onTimeExpired={() => handleSubmitAttempt(true)} />
+          <button type="button" onClick={() => setIsInstructionsOpen(true)} className={`${exText} max-lg:hidden`} data-header-label="instructions">
+            <HelpCircle aria-hidden="true" className="size-4" /> Instructions
+          </button>
+          <button type="button" onClick={handleReturnToFullscreen} aria-pressed={securityState.isFullscreen} className={`${exText} max-lg:hidden`} data-header-label="fullscreen">
+            {securityState.isFullscreen ? <Minimize2 aria-hidden="true" className="size-4" /> : <Maximize2 aria-hidden="true" className="size-4" />} Full screen
+          </button>
+          {/* phone: the palette sheet behind a labelled "Questions" button (owner D5a) */}
+          <button type="button" className={`lg:hidden ${exOutline}`} onClick={() => setIsMobilePaletteOpen(true)} aria-haspopup="dialog" data-palette-open="">
+            <LayoutGrid aria-hidden="true" className="size-4" /> Questions
+          </button>
+        </div>
+      </header>
+
+      {/* Connection lost: a neutral notice (never orange / alarm — owner D11); the timer and the device copies carry on */}
       {saveStatus === "offline" && (
-        <div role="status" className="flex shrink-0 items-center justify-center gap-2 border-b border-cl-line bg-cl-cloud px-4 py-1.5 text-center text-body-sm font-medium text-cl-charcoal">
-          <WifiOff aria-hidden="true" className="size-4 shrink-0" />
-          <span>You are offline. Your answers are kept on this device and will be sent when you are back online.</span>
+        <div role="status" className="cx-banner" data-banner="offline">
+          <span>
+            <b>Connection lost.</b> Keep answering: your answers are kept on this device and sent as soon as you are back online. The timer keeps running.
+          </span>
         </div>
       )}
 
       {/* RESIL-MOCK R2: signed out / another account — never "time over"; the answers stay on this device */}
       {(saveStatus === "signed_out" || saveStatus === "wrong_account") && (
-        <div role="alert" data-session-notice={saveStatus} className="flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-cl-line bg-cl-cloud px-4 py-1.5 text-center text-body-sm font-medium text-cl-charcoal">
+        <div role="alert" data-session-notice={saveStatus} className="cx-banner" data-banner={saveStatus === "signed_out" ? "signin" : "account"}>
           <span>{saveStatus === "signed_out" ? SIGNED_OUT_NOTICE : WRONG_ACCOUNT_NOTICE}</span>
           {saveStatus === "signed_out" ? (
-            <Link href={signInAgainHref} prefetch={false} className={exOutline} data-sign-in-again="">
+            <Link href={signInAgainHref} prefetch={false} className={exPrimary} data-sign-in-again="">
               Sign in again
             </Link>
           ) : (
@@ -1376,48 +1413,6 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
           </button>
         </div>
       )}
-
-      {/* ============================ TOP BAR (60 px desktop / 54 px phone) ============================ */}
-      <header className="flex h-[54px] shrink-0 items-center gap-2 border-b border-cl-line bg-cl-white px-3 lg:h-[60px] lg:gap-3 lg:px-5" data-exam-topbar="">
-        {/* logo-suite lock-up (mark + wordmark) — a static file of the final suite, never recoloured; mark only on phones */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand/courage-library-logo-suite/svg/logo-horizontal.svg" alt="Courage Library" width={132} height={28} className="hidden h-7 w-auto shrink-0 lg:block" data-exam-logo="" />
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand/courage-library-logo-suite/svg/mark.svg" alt="Courage Library" width={28} height={28} className="size-7 shrink-0 lg:hidden" />
-        {isAdaptive && (
-          <div className="hidden xl:block">
-            <AdaptiveProgressBadge
-              currentStep={viewingStepNumber}
-              minQuestions={adaptiveSession?.adaptive.minQuestions || 20}
-              maxQuestions={adaptiveSession?.adaptive.maxQuestions || 50}
-              difficultyTier={currentDifficultyTier}
-              isStoppingRuleMet={stoppingRuleMet}
-            />
-          </div>
-        )}
-        <h1 className="min-w-0 flex-1 truncate text-center text-body-sm font-bold text-cl-charcoal" title={session.testTitle} data-exam-title="">
-          {session.testTitle}
-        </h1>
-        <div className="flex shrink-0 items-center gap-1.5 lg:gap-2">
-          <SaveStatusChip status={isStepTransitioning ? "saving" : saveStatus} />
-          <AssessmentTimer initialRemainingSeconds={session.remainingSeconds} anchorMs={pageAnchorMs} serverTime={serverTime} onTimeExpired={() => handleSubmitAttempt(true)} />
-          <button type="button" onClick={() => setIsInstructionsOpen(true)} className={`${exText} max-lg:hidden`} data-header-label="instructions">
-            <HelpCircle aria-hidden="true" className="size-4" /> Instructions
-          </button>
-          <button type="button" onClick={handleReturnToFullscreen} aria-pressed={securityState.isFullscreen} className={`${exText} max-lg:hidden`} data-header-label="fullscreen">
-            {securityState.isFullscreen ? <Minimize2 aria-hidden="true" className="size-4" /> : <Maximize2 aria-hidden="true" className="size-4" />} Full screen
-          </button>
-          {/* quiet secondary action (R4): "Save & Next" stays the one primary action; the existing confirmation opens */}
-          <button type="button" disabled={isSubmitting || isStepTransitioning} onClick={openSubmit} className={`${exOutline} max-lg:hidden`} data-submit-test="">
-            <Send aria-hidden="true" className="size-4" /> Submit test
-          </button>
-          <Tooltip content="Question palette" side="bottom" className="lg:hidden">
-            <button type="button" className={`lg:hidden ${exIcon}`} onClick={() => setIsMobilePaletteOpen(true)} aria-label="Open question palette" data-palette-open="">
-              <LayoutGrid aria-hidden="true" className="size-5" />
-            </button>
-          </Tooltip>
-        </div>
-      </header>
 
       {/* Quiet, non-blocking security notice (R8) */}
       {securityNotice && (
@@ -1448,7 +1443,7 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
           aria-label="Sections"
           data-section-tabs=""
           onKeyDown={onTabsKey}
-          className="flex h-11 shrink-0 items-center gap-1 overflow-x-auto border-b border-cl-line bg-cl-cloud px-2 [scrollbar-width:thin] lg:h-[52px] lg:px-4"
+          className="flex h-11 shrink-0 items-center gap-1 overflow-x-auto border-b border-cl-line bg-cl-white px-2 [scrollbar-width:thin] lg:h-[52px] lg:px-4"
         >
           {sections.map((sec) => {
             const isCurrentSec = currentQ?.sectionId === sec.id;
@@ -1465,12 +1460,10 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
                   const firstInSec = fixedSession!.questions.findIndex((q) => q.sectionId === sec.id);
                   if (firstInSec !== -1) navigateToQuestionIndex(firstInSec);
                 }}
-                className={`focus-ring flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-body-sm font-semibold ${
-                  isCurrentSec ? "bg-cl-white text-cl-charcoal shadow-xs" : "text-cl-slate hover:text-cl-charcoal"
-                }`}
+                className="focus-ring flex h-11 shrink-0 items-center gap-2 whitespace-nowrap cx-tab"
               >
                 <span>{sec.name}</span>
-                <span className={`text-caption tabular-nums ${isCurrentSec ? "text-cl-blue-text" : "text-cl-slate"}`} data-tab-count="">
+                <span className="cx-tab__n tabular-nums" data-tab-count="">
                   {secAnswered}/{secQuestions.length}
                 </span>
               </button>
@@ -1561,8 +1554,9 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
           </div>
         </main>
 
-        {/* Palette column (desktop): fixed; scrolls on its own only when a section is long (> 25 questions) */}
-        <aside className="hidden w-[320px] shrink-0 overflow-y-auto overscroll-contain border-l border-cl-line bg-cl-cloud p-4 lg:block" aria-label="Question palette" data-palette-column="">
+        {/* Palette column (desktop): fixed; scrolls on its own only when a section is long (> 25 questions); "Submit test" at
+            its foot, as on the real exam screen (owner D2) — the quiet secondary action; "Save & Next" stays the one primary */}
+        <aside className="hidden w-[320px] shrink-0 overflow-y-auto overscroll-contain border-l border-cl-line p-4 cx-palcol" aria-label="Question palette" data-palette-column="">
           <QuestionPalette
             questions={sectionPaletteItems}
             currentOrder={isAdaptive ? viewingStepNumber : currentQ?.questionOrder || 1}
@@ -1571,50 +1565,55 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
             globalAnswered={answeredCount}
             onSelectQuestion={navigateToQuestionOrder}
           />
+          <div className="cx-palsubmit">
+            <button type="button" disabled={isSubmitting || isStepTransitioning} onClick={openSubmit} className={`${exOutline} max-lg:hidden`} data-submit-test="">
+              Submit test
+            </button>
+          </div>
         </aside>
       </div>
 
       {/* ============ ACTION BAR (68 px desktop / 64 px + safe area phone, each = 1 px top border + 67 / 63 px row): always visible ============ */}
       <div className="shrink-0 border-t border-cl-line bg-cl-white px-3 pb-[env(safe-area-inset-bottom)] lg:px-5" data-action-bar="">
-        {/* desktop: Mark for review & next · Clear response  …  ‹ Previous · Save & Next › (ONE primary) */}
+        {/* desktop, the real exam's words (owner D1): Mark for Review & Next · Clear Response  …  Previous · Save & Next (ONE primary) */}
         <div className="hidden h-[67px] items-center justify-between gap-3 lg:flex">
           <div className="flex items-center gap-2">
             {isAdaptive ? (
               <button type="button" disabled={isViewingPastStep || isStepTransitioning} aria-pressed={currentAnswer.isMarkedForReview} className={exOutline} onClick={handleToggleReview}>
-                <Bookmark aria-hidden="true" className="size-4" /> {currentAnswer.isMarkedForReview ? "Marked for review" : "Mark for review"}
+                {currentAnswer.isMarkedForReview ? "Marked for Review" : "Mark for Review"}
               </button>
             ) : (
               <button type="button" className={exOutline} onClick={handleMarkAndNext} data-cbt="mark-next">
-                <Bookmark aria-hidden="true" className="size-4" /> Mark for review &amp; next
+                Mark for Review &amp; Next
               </button>
             )}
             <button type="button" disabled={clearDisabled} onClick={executeClearResponse} className={exText} data-cbt="clear">
-              <RotateCcw aria-hidden="true" className="size-4" /> Clear response
+              Clear Response
             </button>
           </div>
           <div className="flex items-center gap-2">
             <button type="button" disabled={previousDisabled} onClick={goPrevious} className={exOutline} data-cbt="previous">
-              <ChevronLeft aria-hidden="true" className="size-4" /> Previous
+              Previous
             </button>
             {isAdaptive ? (
               reviewAndSubmit ? (
                 <button type="button" onClick={() => setIsSubmitOpen(true)} className={exPrimary}>
-                  Review &amp; submit <Send aria-hidden="true" className="size-4" />
+                  Review &amp; submit
                 </button>
               ) : (
                 <button type="button" disabled={isStepTransitioning} onClick={handleAdaptiveNextStep} className={`${exPrimary} min-w-[150px]`}>
-                  {isStepTransitioning ? "Saving…" : "Save & Next"} <ChevronRight aria-hidden="true" className="size-4" />
+                  {isStepTransitioning ? "Saving…" : "Save & Next"}
                 </button>
               )
             ) : (
               <button type="button" onClick={handleSaveAndNext} className={`${exPrimary} min-w-[150px]`} data-cbt="save-next">
-                {isLastFixed ? "Save & review summary" : "Save & Next"} <ChevronRight aria-hidden="true" className="size-4" />
+                {isLastFixed ? "Save & review summary" : "Save & Next"}
               </button>
             )}
           </div>
         </div>
 
-        {/* phone / tablet: Previous · Mark · Clear (icons with labels + tooltips) · Save & Next (wide primary) */}
+        {/* phone / tablet: Previous · Mark · Clear (icons with labels + tooltips) · Save & Next (wide primary) — owner D5a */}
         <div className="flex h-[63px] items-center gap-2 lg:hidden">
           <Tooltip content="Previous" side="top">
             <button type="button" disabled={previousDisabled} onClick={goPrevious} aria-label="Previous" className={exIcon} data-cbt-phone="previous">
@@ -1622,20 +1621,20 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
             </button>
           </Tooltip>
           {isAdaptive ? (
-            <Tooltip content={currentAnswer.isMarkedForReview ? "Marked for review" : "Mark for review"} side="top">
-              <button type="button" disabled={isViewingPastStep || isStepTransitioning} aria-pressed={currentAnswer.isMarkedForReview} onClick={handleToggleReview} aria-label="Mark for review" className={exIcon} data-cbt-phone="mark">
+            <Tooltip content={currentAnswer.isMarkedForReview ? "Marked for Review" : "Mark for Review"} side="top">
+              <button type="button" disabled={isViewingPastStep || isStepTransitioning} aria-pressed={currentAnswer.isMarkedForReview} onClick={handleToggleReview} aria-label="Mark for Review" className={exIcon} data-cbt-phone="mark">
                 <Bookmark aria-hidden="true" className="size-5" />
               </button>
             </Tooltip>
           ) : (
-            <Tooltip content="Mark for review & next" side="top">
-              <button type="button" onClick={handleMarkAndNext} aria-label="Mark for review and next" className={exIcon} data-cbt-phone="mark">
+            <Tooltip content="Mark for Review & Next" side="top">
+              <button type="button" onClick={handleMarkAndNext} aria-label="Mark for Review and Next" className={exIcon} data-cbt-phone="mark">
                 <Bookmark aria-hidden="true" className="size-5" />
               </button>
             </Tooltip>
           )}
-          <Tooltip content="Clear response" side="top">
-            <button type="button" disabled={clearDisabled} onClick={executeClearResponse} aria-label="Clear response" className={exIcon} data-cbt-phone="clear">
+          <Tooltip content="Clear Response" side="top">
+            <button type="button" disabled={clearDisabled} onClick={executeClearResponse} aria-label="Clear Response" className={exIcon} data-cbt-phone="clear">
               <RotateCcw aria-hidden="true" className="size-5" />
             </button>
           </Tooltip>
@@ -1658,7 +1657,7 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
       </div>
 
       {/* Phone palette: accessible bottom sheet (Dialog: focus trap, Esc / overlay close, focus returns) — nothing is lost:
-          Instructions + Full screen at the top, then the legend with counts, filters, the grid and Submit test */}
+          Instructions + Full screen at the top, then the legend with counts, the grid and Submit test */}
       <Dialog open={isMobilePaletteOpen} onOpenChange={setIsMobilePaletteOpen} variant="sheet" title="Question palette">
         <div className="flex flex-col gap-3" data-palette-sheet="">
           <div className="grid grid-cols-2 gap-2">
@@ -1697,7 +1696,7 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
             }}
             data-submit-test-sheet=""
           >
-            <Send aria-hidden="true" className="size-4" /> Submit test
+            Submit test
           </button>
         </div>
       </Dialog>
@@ -1732,19 +1731,16 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
                   Sign in again
                 </Link>
               )}
-              <Button size="lg" className="min-h-12" onClick={() => handleSubmitAttempt(true)} data-retry-submit="">
+              <button type="button" className={exPrimary} onClick={() => handleSubmitAttempt(true)} data-retry-submit="">
                 Try submitting again
-              </Button>
+              </button>
             </>
           ) : undefined
         }
       >
         <div className="flex items-start gap-3 text-body text-cl-charcoal" data-submit-overlay={submissionState}>
-          {submissionState === "error" ? (
-            <AlertCircle aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-cl-timer-red-text" />
-          ) : (
-            <RefreshCw aria-hidden="true" className="mt-0.5 size-5 shrink-0 animate-spin text-cl-blue motion-reduce:animate-none" />
-          )}
+          {/* UI-2 (owner D10): nothing turns or moves in the console — the words say what is happening */}
+          {submissionState === "error" && <AlertCircle aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-cl-timer-red-text" />}
           <p role="status">
             {submissionState === "error"
               ? submissionError ?? "Your answers are kept. Please try again."
@@ -1774,25 +1770,26 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
 }
 
 /**
- * R7: the save status is never optimistic — "Saved" only when every answer is confirmed by the server. EXAM-UX-1: one
- * chip for every width (the text is visually hidden below 640 px; the icon + the accessible text stay).
+ * R7: the save status is never optimistic — "Saved" only when every answer is confirmed by the server. UI-2 (mockup:
+ * "saving is visible but quiet"): a small dot + the words, no icon, nothing turning (owner D10). Green = saved, blue =
+ * saving, red = not saved yet (retrying); grey = kept on this device (offline, signed out, other account) or closed —
+ * never orange (owner D11). The words are visually hidden below 640 px (the dot + the accessible text stay).
  */
 function SaveStatusChip({ status }: { status: SaveStatus }) {
-  const view: Record<SaveStatus, { icon: React.ReactNode; text: string; tone: string }> = {
-    saved: { icon: <Check aria-hidden="true" className="size-4 text-cl-state-answered" />, text: "Saved", tone: "text-cl-charcoal" },
-    saving: { icon: <RefreshCw aria-hidden="true" className="size-4 animate-spin text-cl-blue motion-reduce:animate-none" />, text: "Saving…", tone: "text-cl-charcoal" },
-    retrying: { icon: <AlertCircle aria-hidden="true" className="size-4 text-cl-state-not-answered" />, text: "Not saved — retrying", tone: "text-cl-timer-red-text" },
-    offline: { icon: <WifiOff aria-hidden="true" className="size-4 text-cl-slate" />, text: "Offline — kept on this device", tone: "text-cl-charcoal" },
-    closed: { icon: <AlertCircle aria-hidden="true" className="size-4 text-cl-slate" />, text: "Time is over — saving stopped", tone: "text-cl-charcoal" },
-    // RESIL-MOCK R2: a lost session is not time over — the answers are kept on this device (the icon is the closed one,
-    // so the exam screen's icon set is unchanged)
-    signed_out: { icon: null, text: "Signed out — kept on this device", tone: "text-cl-charcoal" },
-    wrong_account: { icon: null, text: "Other account — kept on this device", tone: "text-cl-charcoal" },
+  const view: Record<SaveStatus, { text: string; dot?: string }> = {
+    saved: { text: "Saved", dot: "ok" },
+    saving: { text: "Saving…", dot: "busy" },
+    retrying: { text: "Not saved — retrying", dot: "bad" },
+    offline: { text: "Offline — kept on this device" },
+    closed: { text: "Time is over — saving stopped" },
+    // RESIL-MOCK R2: a lost session is not time over — the answers are kept on this device
+    signed_out: { text: "Signed out — kept on this device" },
+    wrong_account: { text: "Other account — kept on this device" },
   };
   const v = view[status];
   return (
-    <div role="status" aria-live="polite" data-save-status={status} className={`flex min-h-9 items-center gap-1.5 rounded-full border border-cl-line bg-cl-white px-2.5 text-caption font-semibold ${v.tone}`}>
-      {v.icon ?? view.closed.icon}
+    <div role="status" aria-live="polite" data-save-status={status} data-dot={v.dot} className="cx-save">
+      <i aria-hidden="true" />
       <span className="sr-only sm:not-sr-only">{v.text}</span>
     </div>
   );

@@ -10,6 +10,8 @@ import { SessionUnavailable } from "@/components/auth/session-unavailable";
 import { loginRedirectPath } from "@/lib/auth/safe-redirect";
 import { NoGlassZone } from "@/components/ui/no-glass-zone";
 import { isRefusalCode, type StartRefusal } from "@/lib/mocks/rules";
+import { loadShellProfile } from "@/lib/settings/server";
+import { ExamAvatar, ExamName } from "@/components/assessment/exam-candidate";
 
 export const revalidate = 0;
 
@@ -35,6 +37,9 @@ export default async function MockTestTakePage({ params, searchParams }: Props) 
   if (authSession.state === "error") return <SessionUnavailable />;
   if (authSession.state === "none") redirect(loginRedirectPath(`/mock-tests/${id}/take`));
   const user = authSession.user;
+  // UI-2 D8: the candidate (avatar + own name) for the console top bar — streamed, never awaited here, never rejects
+  const profile = loadShellProfile(user.id);
+  const candidate = { avatar: <ExamAvatar profile={profile} />, candidateName: <ExamName profile={profile} /> };
   const supabase = await createServerSupabaseClient();
 
   // 1. Server-Authoritative Adaptive Detection
@@ -62,7 +67,7 @@ export default async function MockTestTakePage({ params, searchParams }: Props) 
 
     return (
       <NoGlassZone>
-        <MockTestPlayerClient session={adaptiveSession} />
+        <MockTestPlayerClient session={adaptiveSession} {...candidate} />
       </NoGlassZone>
     );
   }
@@ -141,7 +146,7 @@ export default async function MockTestTakePage({ params, searchParams }: Props) 
 
   return (
     <NoGlassZone>
-      <MockTestPlayerClient session={session} />
+      <MockTestPlayerClient session={session} {...candidate} />
     </NoGlassZone>
   );
 }

@@ -13,7 +13,17 @@ export interface SectionSubmitSummary {
   name: string;
   totalQuestions: number;
   answeredCount: number;
+  /** UI-2: the five palette states in this section — when every section has them, the summary is ONE section × state table */
+  counts?: Record<QuestionStatus, number>;
 }
+
+/** UI-2 (mockup): the real exam's summary columns — "Answered" includes answered & marked (it counts as answered) */
+const COLS: Array<[string, (c: Record<QuestionStatus, number>) => number]> = [
+  ["Answered", (c) => c.answered + c.marked_answered],
+  ["Not answered", (c) => c.not_answered],
+  ["Marked", (c) => c.marked],
+  ["Not visited", (c) => c.not_visited],
+];
 
 interface SubmitDialogProps {
   isOpen: boolean;
@@ -34,6 +44,8 @@ interface SubmitDialogProps {
  * Esc / "Return to test" close it, focus returns to the opener). ONE primary action ("Submit test"); counts are shown
  * neutrally (no alarm colour); a failed submission is shown here (the player reopens this dialog) with the answers kept.
  * Shared by the mock player and the live-test player (same props).
+ * UI-2 (mockup "Submit summary"): when every section carries its five state counts (the mock console), the counts and
+ * the section list become ONE section × state table, as on the real exam; otherwise (the live console) they stay.
  */
 export function SubmitDialog({
   isOpen,
@@ -54,6 +66,7 @@ export function SubmitDialog({
         { key: "not_answered", label: "Not answered", n: unansweredCount },
         { key: "marked", label: "Marked for review", n: markedCount },
       ];
+  const table = sectionsSummary.length > 0 && sectionsSummary.every((s) => s.counts);
   return (
     <Dialog
       open={isOpen}
@@ -75,7 +88,43 @@ export function SubmitDialog({
       }
     >
       <div className="flex flex-col gap-4" data-submit-dialog="">
-        <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-submit-counts="">
+        {table && (
+          <table className="cx-sum" data-submit-table="">
+            <caption className="sr-only">By section</caption>
+            <thead>
+              <tr>
+                <th scope="col">Section</th>
+                {COLS.map(([label]) => (
+                  <th key={label} scope="col">
+                    {label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {sectionsSummary.map((sec) => (
+                <tr key={sec.id}>
+                  <td>{sec.name}</td>
+                  {COLS.map(([label, n]) => (
+                    <td key={label}>{n(sec.counts!)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+            {stateCounts && sectionsSummary.length > 1 && (
+              <tfoot>
+                <tr>
+                  <td>Total</td>
+                  {COLS.map(([label, n]) => (
+                    <td key={label}>{n(stateCounts)}</td>
+                  ))}
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        )}
+
+        {!table && <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-submit-counts="">
           {counts.map((c) => (
             <div key={c.key} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface-sunken px-3 py-2">
               <dt className="flex items-center gap-2 text-body-sm font-medium text-fg">
@@ -85,9 +134,9 @@ export function SubmitDialog({
               <dd className="text-h3 font-bold text-fg tabular-nums">{c.n}</dd>
             </div>
           ))}
-        </dl>
+        </dl>}
 
-        {sectionsSummary.length > 1 && (
+        {!table && sectionsSummary.length > 1 && (
           <div className="flex flex-col gap-2">
             <h3 className="text-body-sm font-semibold text-fg">By section</h3>
             <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line text-body-sm">

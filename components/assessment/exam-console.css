@@ -1,0 +1,274 @@
+/*
+ * UI-2 EXAM CONSOLE (owner mockup "Exam console · full design", approved 31 Dec 2026): the real SSC / Banking
+ * computer-based-test look. A ROUTE stylesheet: imported only by the exam route group layout (mock + live consoles) and
+ * the exam fixture page, so the root stylesheet budget (css:/layout) does not grow. Every class is prefixed cx- (no
+ * utility names); the shared answer options and question header are restyled here, inside the exam frame only, so their
+ * code (and every other page that uses them) is unchanged. Colours come only from the design tokens (no colour literals);
+ * no yellow or orange outside the timer (owner D11). Nothing here moves: no transitions, no keyframes (owner D10).
+ */
+
+/* ---------------------------------------------------------------- top bar: candidate (avatar + name) and the test */
+.cx-who {
+  display: flex;
+  flex: 1 1 0%;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.cx-who__av {
+  display: none;
+  flex: none;
+  line-height: 0;
+}
+.cx-who__t {
+  min-width: 0;
+  flex: 1 1 0%;
+}
+.cx-who__nm {
+  display: none;
+  margin: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--color-cl-charcoal);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cx-who__ttl {
+  margin: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--color-cl-charcoal);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cx-av-ph {
+  display: block;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--color-cl-fog);
+}
+@media (min-width: 640px) {
+  .cx-who__av {
+    display: block;
+  }
+}
+@media (min-width: 1024px) {
+  .cx-who__nm {
+    display: block;
+  }
+  .cx-who__ttl {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--color-cl-slate);
+  }
+}
+
+/* ---------------------------------------------------------------- save status: a quiet dot + words */
+.cx-save {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 4px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--color-cl-slate);
+  white-space: nowrap;
+}
+.cx-save i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-cl-silver);
+}
+.cx-save[data-dot="ok"] i {
+  background: var(--color-cl-state-answered);
+}
+.cx-save[data-dot="busy"] i {
+  background: var(--color-cl-blue-soft);
+}
+.cx-save[data-dot="bad"] {
+  color: var(--color-cl-timer-red-text);
+}
+.cx-save[data-dot="bad"] i {
+  background: var(--color-cl-state-not-answered);
+}
+
+/* ---------------------------------------------------------------- notices under the top bar */
+.cx-banner {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--color-cl-line);
+  background: var(--color-cl-cloud);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--color-cl-charcoal);
+}
+.cx-banner b {
+  font-weight: 600;
+}
+.cx-banner[data-banner="signin"] {
+  background: var(--color-cl-blue-tint);
+  color: var(--color-cl-blue-deep);
+}
+.cx-banner > a,
+.cx-banner > button {
+  margin-left: auto;
+}
+
+/* ---------------------------------------------------------------- section tabs: underline, like the real console (each
+   tab fills the bar height, so its line sits on the bar's own bottom line) */
+.cx-tab {
+  height: 100%;
+  padding: 0 14px;
+  border-bottom: 2px solid transparent;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-cl-slate);
+}
+.cx-tab:hover {
+  color: var(--color-cl-charcoal);
+}
+.cx-tab[aria-selected="true"] {
+  border-bottom-color: var(--color-cl-charcoal);
+  color: var(--color-cl-charcoal);
+}
+.cx-tab__n {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-cl-slate);
+}
+
+/* ---------------------------------------------------------------- question header + answer options (shared parts) */
+[data-exam-focus] [data-qhead] > div:first-child > span:first-child {
+  width: auto;
+  height: auto;
+  background: none;
+  box-shadow: none;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-cl-charcoal);
+}
+[data-exam-focus] [data-qhead] span {
+  border-color: transparent;
+  background: none;
+  color: var(--color-cl-slate);
+}
+[data-exam-focus] [role="radio"] {
+  border: 1px solid var(--color-cl-line);
+  border-radius: 10px;
+  background: var(--color-cl-white);
+  color: var(--color-cl-charcoal);
+}
+[data-exam-focus] [role="radio"]:hover {
+  border-color: var(--color-cl-mist);
+  background: var(--color-cl-white);
+}
+[data-exam-focus] [role="radio"][aria-checked="true"] {
+  border-color: var(--color-cl-blue);
+  background: var(--color-cl-blue-tint);
+  box-shadow: inset 0 0 0 1px var(--color-cl-blue);
+}
+[data-exam-focus] [role="radio"] > span:first-child {
+  border: 2px solid var(--color-cl-mist);
+  border-radius: 50%;
+  background: var(--color-cl-white);
+  color: var(--color-cl-slate);
+}
+[data-exam-focus] [role="radio"][aria-checked="true"] > span:first-child {
+  border-color: var(--color-cl-blue);
+  background: var(--color-cl-blue);
+  color: var(--color-cl-white);
+}
+[data-exam-focus] [role="radio"] > svg {
+  color: var(--color-cl-blue);
+}
+
+/* ---------------------------------------------------------------- palette: column, legend, submit at the bottom */
+.cx-palcol {
+  background: var(--color-cl-cloud);
+}
+@media (min-width: 1024px) {
+  .cx-palcol {
+    display: flex;
+    flex-direction: column;
+  }
+}
+.cx-legend {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--color-cl-slate);
+}
+.cx-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.cx-legend li:last-child {
+  grid-column: 1 / 3;
+}
+.cx-legend b {
+  margin-left: auto;
+  font-weight: 600;
+  color: var(--color-cl-charcoal);
+  font-variant-numeric: tabular-nums;
+}
+.cx-palsubmit {
+  margin-top: auto;
+  padding-top: 12px;
+}
+.cx-palsubmit > button {
+  width: 100%;
+}
+
+/* ---------------------------------------------------------------- action bar */
+[data-exam-focus] [data-cbt="mark-next"] {
+  border-color: var(--color-cl-state-marked-tint);
+  color: var(--color-cl-state-marked);
+}
+[data-exam-focus] [data-cbt="clear"] {
+  border: 1px solid var(--color-cl-line-2);
+}
+
+/* ---------------------------------------------------------------- submit summary: one section × state table */
+.cx-sum {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+.cx-sum th,
+.cx-sum td {
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--color-cl-line);
+  text-align: center;
+}
+.cx-sum th:first-child,
+.cx-sum td:first-child {
+  text-align: left;
+}
+.cx-sum th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-cl-slate);
+}
+.cx-sum tfoot td {
+  border-bottom: 0;
+  font-weight: 600;
+}

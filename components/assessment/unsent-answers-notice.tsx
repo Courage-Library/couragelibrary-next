@@ -56,8 +56,10 @@ export function UnsentAnswersNotice({ attemptId }: { attemptId: string }) {
   }, [attemptId]);
 
   if (!message) return null;
+  // UI-2 (owner D6 + D11): the mockup's "answers did not reach us" banner in the neutral colours (never orange); the slate
+  // rule on the left marks it as the one thing to read first; the words are unchanged
   return (
-    <div role="status" data-unsent-notice="" className="mx-auto mb-4 max-w-3xl rounded-xl border border-cl-line bg-cl-cloud px-4 py-3 text-body-sm font-medium text-cl-charcoal">
+    <div role="status" data-unsent-notice="" style={{ borderLeft: "4px solid var(--color-cl-slate)" }} className="mx-auto mb-4 max-w-3xl rounded-xl border border-cl-line bg-cl-cloud px-4 py-3 text-body-sm font-medium text-cl-charcoal">
       {message}
     </div>
   );

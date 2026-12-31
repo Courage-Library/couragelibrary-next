@@ -1,17 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import { cn } from "@/lib/utils";
-import {
-  PALETTE_FILTERS,
-  PALETTE_STATES as STATES,
-  filterCounts,
-  matchesFilter,
-  paletteButtonLabel,
-  stateCounts,
-  type PaletteFilter,
-  type QuestionStatus as Status,
-} from "@/lib/assessment/palette";
+import { PALETTE_STATES as STATES, paletteButtonLabel, stateCounts, type QuestionStatus as Status } from "@/lib/assessment/palette";
 
 export type QuestionStatus = Status;
 export const PALETTE_STATES = STATES;
@@ -38,7 +29,7 @@ interface QuestionPaletteProps {
  * real exam meanings — Answered (green), Not answered (red), Not visited (outline), Marked for review (violet circle),
  * Answered & marked for review (violet circle + green dot). Colour is never the only signal: each state also has its own
  * SHAPE (square / circle / outline) and mark (✓ / – / dot), mirrored in the ONE legend, which carries the counts for the
- * current section. Filters with counts (All · Not answered · Marked); no "Go to question no." (the grid covers it).
+ * current section. No filters and no "Go to question no." (UI-2, owner D3: the grid covers it, as on the real exam).
  * 5-column grid of 48 px buttons labelled "Question 7, not answered"; the current question has a 2 px cl-blue ring with
  * a white gap and aria-current. cl-* tokens only. Shared by the mock and live players.
  */
@@ -75,11 +66,8 @@ export function PaletteSwatch({ status }: { status: QuestionStatus }) {
 }
 
 export function QuestionPalette({ questions, currentOrder, sectionName, globalTotal, globalAnswered, onSelectQuestion, className }: QuestionPaletteProps) {
-  const [filter, setFilter] = useState<PaletteFilter>("all");
   const counts = stateCounts(questions);
-  const fCounts = filterCounts(questions);
   const answered = counts.answered + counts.marked_answered;
-  const shown = questions.filter((q) => matchesFilter(q.status, filter));
 
   return (
     <div className={cn("flex flex-col gap-3", className)} data-question-palette="">
@@ -93,42 +81,19 @@ export function QuestionPalette({ questions, currentOrder, sectionName, globalTo
         </div>
       )}
 
-      {/* ONE legend, with the counts for this section (replaces the old summary cards and the bottom legend) */}
-      <ul aria-label="Legend" data-palette-legend="" className="grid grid-cols-1 gap-1 rounded-xl border border-cl-line bg-cl-white p-2.5 text-caption text-cl-charcoal">
+      {/* ONE legend, two columns as on the real exam screen, with the counts for this section (UI-2: no filters, owner D3) */}
+      <ul aria-label="Legend" data-palette-legend="" className="cx-legend">
         {PALETTE_STATES.map((s) => (
-          <li key={s.status} className="flex items-center justify-between gap-2" data-legend-state={s.status}>
-            <span className="flex items-center gap-2">
-              <PaletteSwatch status={s.status} />
-              {s.label}
-            </span>
-            <span className="font-bold tabular-nums" data-legend-count={s.status}>
-              {counts[s.status]}
-            </span>
+          <li key={s.status} data-legend-state={s.status}>
+            <PaletteSwatch status={s.status} />
+            {s.label}
+            <b data-legend-count={s.status}>{counts[s.status]}</b>
           </li>
         ))}
       </ul>
 
-      {/* Filters with counts (segmented) */}
-      <div role="group" aria-label="Show questions" data-palette-filters="" className="grid grid-cols-3 gap-1 rounded-xl bg-cl-cloud p-1">
-        {PALETTE_FILTERS.map((f) => (
-          <button
-            key={f.key}
-            type="button"
-            onClick={() => setFilter(f.key)}
-            aria-pressed={filter === f.key}
-            data-filter={f.key}
-            className={cn(
-              "focus-ring min-h-11 rounded-lg px-1.5 text-center text-caption font-semibold leading-tight",
-              filter === f.key ? "bg-cl-white text-cl-charcoal shadow-xs" : "text-cl-slate hover:text-cl-charcoal",
-            )}
-          >
-            {f.label} <span className="tabular-nums" data-filter-count={f.key}>{fCounts[f.key]}</span>
-          </button>
-        ))}
-      </div>
-
       <div className="grid grid-cols-5 gap-2 p-1" data-palette-grid="">
-        {shown.map((q) => {
+        {questions.map((q) => {
           const isCurrent = q.questionOrder === currentOrder;
           return (
             <button
@@ -150,7 +115,7 @@ export function QuestionPalette({ questions, currentOrder, sectionName, globalTo
             </button>
           );
         })}
-        {shown.length === 0 && <p className="col-span-5 py-2 text-center text-caption text-cl-slate">No questions here.</p>}
+        {questions.length === 0 && <p className="col-span-5 py-2 text-center text-caption text-cl-slate">No questions here.</p>}
       </div>
     </div>
   );

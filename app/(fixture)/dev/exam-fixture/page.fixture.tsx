@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 import type { ActiveAttemptSession, ActiveTestQuestion } from "@/services/assessment.service";
 import { MockTestPlayerClient } from "@/app/(exam)/mock-tests/[id]/take/player-client";
 import { NoGlassZone } from "@/components/ui/no-glass-zone";
+import { ExamAvatar, ExamName } from "@/components/assessment/exam-candidate";
+import "@/components/assessment/exam-console.css";
 
 /**
  * EXAM-UX-1 test fixture: the REAL exam player with a synthetic attempt, for the local page checks
@@ -13,6 +15,7 @@ import { NoGlassZone } from "@/components/ui/no-glass-zone";
  * Query: ?remaining=<seconds> (default 3600) · ?answered=<n> answered questions to start with · ?long=1 a long passage first
  *        ?underline=1 the [[u]] marks in questions 1-3 (UNDERLINE-RENDER)
  *        ?passage=1 questions 81-85 (English) are ONE reading set (PASSAGE-GROUPS P2a); the attempt opens on question 81
+ *        ?who=0 the profile read failed (UI-2: the neutral avatar circle, no name); otherwise a made-up profile
  */
 export const dynamic = "force-dynamic";
 
@@ -88,9 +91,11 @@ export default async function ExamFixturePage({ searchParams }: { searchParams: 
     resumeOrder: sp.passage === "1" ? SET_FROM : 1,
     visitedOrders: [sp.passage === "1" ? SET_FROM : 1],
   };
+  // UI-2 D8: a made-up profile (never a real one); ?who=0 = the read failed (the neutral circle, no name)
+  const profile = Promise.resolve(sp.who === "0" ? null : { username: "owl_10234", avatarChoice: null, displayName: "Asha Example" });
   return (
     <NoGlassZone>
-      <MockTestPlayerClient session={session} />
+      <MockTestPlayerClient session={session} avatar={<ExamAvatar profile={profile} />} candidateName={<ExamName profile={profile} />} />
     </NoGlassZone>
   );
 }
