@@ -2,6 +2,12 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## CA83-R4-MONTH-START (found by CA-8.4, 1 Jan 2027): CA-8-3 R-4 fails on the 1st of every month (IST) (OPEN; gate bug, not code)
+
+- `scripts/test_ca8_3.cjs` R-4 renders the dashboard card for D = yesterday and then checks that tomorrow is a `future` cell whenever tomorrow is in the same month as TODAY. On the 1st, D is in the previous month, so the card shows that month and the cell for tomorrow cannot exist.
+- Proven with a fixed clock (CA-8.4 worktree, card and calendar files unchanged from main): 30 Dec, 31 Dec and 2 Jan pass 22/22; 1 Jan and 1 Feb fail R-4 (21/22). The offline list, every push run and the nightly are red on the 1st of each month.
+- Fix (needs the owner's named OK, CA-8-3 is a pinned gate): compare tomorrow's month with D's month (`fut.slice(0, 7) === D.slice(0, 7)`), plus a fixed-clock control for a 1st of the month.
+
 ## RESIL-ACCESS (owner brief + decisions D1–D6, 2026-12-31): store redemption, honest "couldn't check access", blocked captcha, HSTS, Gemini removal, offline page (BUILT part 1, local on feat/resil-access in C:/cl-resil-access; push after RESIL-MOCK and CA-8.2 (rebase), on "release", then ONE live dispatch (payments/auth/security))
 
 - **R15 store redemption** (D1): `/api/store/redeem` runs sign-in → coins switch (409 `{code:"paused"}` while off, before any coin read) → a UUID key from the confirm button (reused on a retry) → `fn_claim_reward_item` as is (one transaction, row locks on the reward and wallet, ledger key UNIQUE). A retry with the same key returns the first claim (`replayed`). No migration. The live definition was checked read-only on 31 Dec after CI-DB-WAIT: one overload, SECURITY DEFINER, `search_path=""`, EXECUTE postgres + service_role only, body = migration 006.
