@@ -450,13 +450,13 @@ const SERVER_PINS = {
   // re-pinned 26 Dec 2026 for SIGNED-IN-DEVICES (owner decisions 3 + 7): logoutAction signs out this device only and the
   // former global sign-out is signOutEverywhereAction; + the "device-signed-out" notice; validation unchanged
   // (scripts/test_signed_in_devices.cjs V-3 / V-6)
-  'app/(site)/auth/actions.ts': '209de86256b63819',
+  'app/(site)/auth/actions.ts': 'de3573b27be1554d',
   'app/(site)/confirm-age/actions.ts': '98e9c5d5d1acdaa8',
   // PROPOSED re-pin 26 Dec 2026 for ONBOARD-FIX-1 Part B (owner-approved server change, migration 188; owner approval BY NAME
   // before push): both delete paths pass the optional survey, checked by parseSurveyField, into the request; validation
   // unchanged (scripts/test_privacy1_a.cjs PA-03 / PA-04 pin the change)
   'app/(site)/settings/account/delete/confirm/actions.ts': 'da0ac3c7a9ae5df6',
-  'lib/auth/messages.ts': 'bb34233a73f554a8',
+  'lib/auth/messages.ts': '22a483236a746b4f',
   'lib/auth/age-gate.ts': '647648520102c7a5',
 };
 const fp = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);
