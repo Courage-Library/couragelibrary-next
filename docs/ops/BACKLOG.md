@@ -11,6 +11,15 @@ Each item has an owner condition. It is not started until the architect schedule
 - **Gemini removal**: `services/ai/gemini-provider.service.ts` (key in the URL), the orchestrator and the smoke script are deleted. Five phase 3e suites are archived under `scripts/archive/phase3e/` behind a refusal guard.
 - **Offline page** (D4): `public/offline.html` + `public/sw.js`. The worker keeps only /offline.html, answers only failed page loads and stores nothing else. Registration (production over https only) is rendered from the root layout in part 2 — the site layout shape is pinned by ONBOARD-FIX-1 OF-01; until then the worker is inert. Off switch: `docs/ops/OFFLINE_PAGE.md`.
 - Gate **RESIL-ACCESS** (`scripts/test_resil_access.cjs`, offline list): 25 checks with negative controls.
+- **Pins (owner named OK 31 Dec):** SERVICE-ROLE-RPC-GRANTS +1 caller and the SECDEF allow-list reason (in advance);
+  SIGNIN-REDESIGN-1 S-5 google-signin-button 7612ee2194e6c0eb → 9fc3a6c33847f58d, turnstile-widget 1339d870e52c4e77 →
+  8a15081d631fa4c7; ADMIN-UX-9 B-01 master-lesson-page 8e64914242681aee → e354c6d13a7745d6, master-lesson.service
+  6ec740c301ff2154 → 8b8763a7b8d7ac2c. No new external script host; the scripts loaded on sign-in are unchanged.
+- **Route caps (ROUTE-JS-BUDGET, owner named OK 31 Dec), gzip bytes, `scripts/ci/route-js-budget.json`:** the R21 client
+  code (blocked-script store, Turnstile reload, Google notice, card copy) runs on the three sign-in pages. Laptop build on
+  27576a5c: login 124,398, signup 125,226, forgot-password 120,380 (+494 / +502 / +367 over). Caps: `/(auth)/auth/login/page`
+  123,904 → **124,928**; `/(auth)/auth/signup/page` 124,724 → **125,440**; `/(auth)/auth/forgot-password/page` 120,013 →
+  **120,832** (laptop size + 29 B CI drift, rounded up to the next 0.5 KiB). No other cap changed.
 - **Part 2 (waits for UI-0)**: cause #1 in the shell (a timed-out sign-in check is not "signed out"): app-shell.tsx, student shell, layout; with D3 (keep the page card, hide the shell banner via :has() when a page shows its own card) and the offline-worker registration line in `app/layout.tsx`. Rebase on UI-0 first.
 
 ## RESIL-ACCESS-FREEZE-ATOMIC (owner D1, 2026-12-31 — from RESIL-ACCESS): the streak-freeze token is added after the redemption transaction (OPEN)
