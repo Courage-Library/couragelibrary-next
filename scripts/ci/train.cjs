@@ -202,12 +202,18 @@ function resolvePureAdditions(text, { gateLinesOnly = false } = {}) {
   return blocks ? out.join('\n') : null;
 }
 
-/** pin JSON conflict from its three stages: both sides only appended to offline_added → merged text, else null — pure */
+/**
+ * pin JSON conflict from its three stages — pure. The lane (theirs) may only have appended ids to offline_added; the
+ * train / main (ours) may have changed anything (new live pins, other lanes' ids). Result: ours with the lane's new ids
+ * appended; null when the lane changed anything else, when ours dropped ids of the base's offline_added, or when ours'
+ * formatting is not the known one.
+ */
 function resolvePinJson(baseText, oursText, theirsText) {
-  const addOurs = pinOnlyOfflineAdded(baseText, oursText);
   const addTheirs = pinOnlyOfflineAdded(baseText, theirsText);
-  if (!addOurs || !addTheirs) return null;
-  const ours = JSON.parse(oursText);
+  if (!addTheirs) return null;
+  let ours, base;
+  try { ours = JSON.parse(oursText); base = JSON.parse(baseText); } catch { return null; }
+  if (!Array.isArray(ours.offline_added) || !(base.offline_added || []).every((id) => ours.offline_added.includes(id))) return null;
   if (`${JSON.stringify(ours, null, 1)}\n` !== oursText.replace(/\r\n/g, '\n')) return null; // unknown formatting: no guess
   ours.offline_added = [...ours.offline_added, ...addTheirs.filter((id) => !ours.offline_added.includes(id))];
   return `${JSON.stringify(ours, null, 1)}\n`;

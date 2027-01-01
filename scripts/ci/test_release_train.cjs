@@ -305,6 +305,10 @@ function trainPure() {
     const pin = (list) => `${JSON.stringify({ _doc: 'd', offline_added: list }, null, 1)}\n`;
     assert(t.resolvePinJson(pin(['A']), pin(['A', 'X']), pin(['A', 'Y'])) === pin(['A', 'X', 'Y']), 'pin append merged');
     assert(t.resolvePinJson(pin(['A']), pin(['X']), pin(['A', 'Y'])) === null, 'pin drop refused');
+    const pinx = (list, extra) => `${JSON.stringify({ _doc: 'd', live: extra, offline_added: list }, null, 1)}\n`;
+    assert(t.resolvePinJson(pinx(['A'], { X: 1 }), pinx(['A', 'M1', 'M2'], { X: 1, NEW: 2 }), pinx(['A', 'Y'], { X: 1 })) === pinx(['A', 'M1', 'M2', 'Y'], { X: 1, NEW: 2 }), 'main changed other keys + appended: lane id appended to main');
+    assert(t.resolvePinJson(pinx(['A'], { X: 1 }), pinx(['A'], { X: 1 }), pinx(['A', 'Y'], { X: 9 })) === null, 'the lane changed another key: refused');
+    assert(t.resolvePinJson(pinx(['A'], { X: 1 }), pinx(['M'], { X: 1 }), pinx(['A', 'Y'], { X: 1 })) === null, 'main dropped a base id: refused');
     return 'ok';
   });
   test('train', 'TR-5 D3 drop choice: affected sets, then logs naming a lane\'s files, else the last-added lane', () => {
