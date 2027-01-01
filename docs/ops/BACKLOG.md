@@ -19,6 +19,17 @@ Each item has an owner condition. It is not started until the architect schedule
   for UI-6's screenshots. No app change needed. Optional, owner's call: whether the session page should also run the
   MEMORY_LOCK access check the overview runs.
 
+## LESSON-ROUTE-HEADROOM (owner, 2027-01-02 — from UI-4 LEARN): the lesson route has ~26 B of first-load JS left; the next lesson-page change needs a headroom lane first (OPEN; own lane)
+
+UI-4 measured /learn/[...path] and /hi/learn/[...path] against their ROUTE-JS-BUDGET cap of 111,104 B (gzip, caps only go
+down). Its reader restyle fits only as a plain stylesheet scoped under [data-master-lesson] (a CSS Module's class-name
+map shipped as client JS put the page 868 B over; see UI-CSS-MAP-WEIGHT). **The task:** before any further lesson-page
+change, a lane like EXAMS-ROUTE-HEADROOM that wins back real bytes on this route (the client islands in
+lesson-reader-client.tsx / lesson-complete.tsx / lesson-quick-check, shared chunks, the lucide Icon base pulled into the
+page chunk) without raising the cap. **Done when** the route has enough headroom for the next planned change, measured
+on a real build, and the cap is lowered to the new size.
+
+
 ## LEARN-FREE-ENFORCE (owner, 2027-01-01 — from UI-4 LEARN Step 0, D13): every lesson stays free; an admin must not be able to put a lesson behind PRO (OPEN; own lane)
 
 Decision 118 (LEARN_CANONICAL.md, owner 11 Dec 2026): all lessons are free for everyone; Pro adds only the guided path
