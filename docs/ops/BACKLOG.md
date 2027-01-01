@@ -40,6 +40,10 @@ Each item has an owner condition. It is not started until the architect schedule
 - **Open after the release:** the ONE live dispatch (admin_mfa=true); re-pin TOPIC-MASTERY-197-LIVE's measured time from it;
   TM-1b (UI feed + rules editor, separate prompt); USER-TOPIC-MASTERY-RETIRE; DB-SCRIPT-QUARANTINE.
 - **TM-1b** (UI feed + TOPIC_MASTERY_RULES admin editor with audit) waits for UI-0 on main; separate owner prompt. The rules row is written only after the code that reads it is live.
+- **TM-1b → Today's Weak topics (owner, 1 Jan 2027, from UI-1 TODAY):** once topic status is real, Weak topics skips topics whose
+  status is Strong or Mastered, ranks the rest by open mistakes (today's pickWeakTopics order), and shows "Not enough data"
+  as is. If no topic remains, the section is hidden (not the EmptyState). Pin it in UI1-TODAY (with a negative control) in
+  the TM-1b change. Until then UI-1 is unchanged: the rail draws only "learned" and an empty list shows the EmptyState.
 - **USER-TOPIC-MASTERY-RETIRE** (D2): `user_topic_mastery` stays untouched (0 rows, no writer); retire it in a later migration.
 
 ## UI-0c ICON SIZES (owner D2, 2027-01-01 — from UI-0b ICONS): the area-by-area sweep to 16 / 20 / 24 px and Lucide (OPEN)

@@ -224,46 +224,14 @@ html[data-sidebar="collapsed"] .cl-ss__toggle .cl-ss__ic {
   font-size: 16px;
   font-weight: 600;
 }
-.cl-ss__sub,
 .cl-ss__cid {
   font-size: 13px;
   color: var(--color-cl-slate);
-}
-.cl-ss__sub [data-fact="exam"]:not(:last-child)::after {
-  content: " · ";
 }
 .cl-ss__chev {
   flex: none;
   margin-left: auto;
   color: var(--color-cl-silver);
-}
-/* the honest facts: hidden spots until the lazy chunk fills them (the hidden attribute must win over display rules) */
-.cl-ss__menu [hidden] {
-  display: none;
-}
-.cl-ss__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0;
-  padding: 0 10px 8px;
-}
-.cl-ss__chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: 999px;
-  background: var(--color-cl-cloud);
-  font: 600 12.5px var(--font-inter), var(--font-devanagari), sans-serif;
-  font-variant-numeric: tabular-nums;
-  color: var(--color-cl-slate);
-}
-.cl-ss__chip[data-on] {
-  color: var(--color-cl-coral-text);
-}
-.cl-ss__chip[data-on] .cl-tw__b {
-  fill: currentColor;
 }
 .cl-ss__sec {
   margin: 0;
@@ -276,10 +244,6 @@ html[data-sidebar="collapsed"] .cl-ss__toggle .cl-ss__ic {
 .cl-ss__lbl2 {
   flex: 1;
   min-width: 0;
-}
-.cl-ss__meta {
-  font-size: 13px;
-  color: var(--color-cl-slate);
 }
 .cl-ss__plan {
   margin: 12px 10px 4px;
@@ -324,7 +288,7 @@ html[data-sidebar="collapsed"] .cl-ss__toggle .cl-ss__ic {
   padding-top: 4px;
   border-top: 1px solid var(--color-cl-line);
 }
-.cl-ss__plan:not([hidden]) + .cl-ss__outf {
+.cl-ss__plan + .cl-ss__outf {
   margin: 0;
   padding-top: 0;
   border-top: 0;
@@ -367,7 +331,6 @@ html[data-sidebar="collapsed"] .cl-ss__toggle .cl-ss__ic {
   color: var(--color-cl-blue-text);
   font-weight: 600;
 }
-.cl-ss__mi[aria-current="page"] .cl-ss__meta,
 .cl-ss__mi[aria-current="page"] .cl-ss__ic {
   color: var(--color-cl-blue-text);
 }

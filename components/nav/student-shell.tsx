@@ -3,7 +3,7 @@ import Link from "next/link";
 import { logoutAction } from "@/app/(site)/auth/actions";
 import type { NavLabels } from "@/content/nav/labels";
 import { accountLinks, activeStudentKey, bottomItems, studentItems, studentTitle, tabLights, STUDENT_HOME, type AccountView, type MenuLink, type StudentFlags, type StudentItem } from "@/lib/nav/student-nav";
-import { ChartColumn, ChevronLeft, ChevronRight, CircleHelp, CreditCard, LayoutDashboard, LockKeyhole, LogOut, Settings } from "lucide-react";
+import { ChartColumn, ChevronLeft, ChevronRight, CircleHelp, CreditCard, LayoutDashboard, LogOut, Settings } from "lucide-react";
 import { CourageAvatar } from "@/components/avatar/courage-avatar";
 import type { ShellProfile } from "@/lib/settings/server";
 import { TwinIcon, type TwinName } from "@/components/icons/solid-twins";
@@ -30,12 +30,12 @@ import "@/app/nav-student.css";
  * Profile page), then Profile / Settings / Help with icons and Sign out. The language switch left the menu (the content
  * language is in Settings › Preparation).
  * UI-1 AVATAR DRAWER (owner, mockup "Avatar drawer · before / after", 1 Jan 2027): the name row IS the link to Profile
- * (chevron; the main exam before the @Courage ID), a flat row — no boxed card; no separate Profile item. Groups: Study
+ * (chevron, the @Courage ID under the name), a flat row — no boxed card; no separate Profile item. Groups: Study
  * (Current Affairs, Mistake Vault — phone only, the sidebar has them on desktop) and Account (Settings, Help & support,
  * Billing / Admin studio when they apply); the plan line; Sign out last, in red. Rows 50 px, Lucide 20 px. The current
- * page is marked like the bottom bar (aria-current: the solid twin on a light blue row). The honest facts (streak and
- * Memory Lock chips, "N due", "Today", the plan line) are in the HTML as HIDDEN spots: the enhancer loads them from a
- * lazy chunk only when the drawer opens (lib/drawer/facts.ts) — no read on any page render.
+ * page is marked like the bottom bar (aria-current: the solid twin on a light blue row). The live facts (streak and
+ * Memory Lock chips, "N due", "Today", the exam name) are NOT built here: their lazy load cost every route 21 B of
+ * webpack runtime and put one route over its cap (owner rule: then ship the layout without them; branch ui-1-drawer-facts).
  * UI-0 FOUNDATION (owner, 31 Dec 2026): phone bar = Today · Practice · Mocks · Learn (no "More"); Current Affairs and
  * Mistake Vault are the first items of the avatar SHEET on phones (hidden on desktop, where the sidebar has them); no coin
  * balance in the shell (coins wait for their own lane); the lesson page hides the phone bar (reading mode, CSS only:
@@ -124,10 +124,6 @@ function MenuIcon({ k }: { k: MenuLink["key"] }) {
 function Chevron() {
   return <Icon icon={ChevronRight} size={20} className="cl-ss__chev" />;
 }
-/** UI-1: a hidden fact spot on a row ("N due", "Today") — filled and shown by the lazy chunk only when real */
-function FactMeta({ k }: { k: "due" | "caToday" }) {
-  return <span className="cl-ss__meta" data-fact={k} hidden />;
-}
 /** UI-1: a menu link plus whether it is the current page (from the request path) */
 type ShellLink = MenuLink & { current?: boolean };
 function MenuItem({ l }: { l: ShellLink }) {
@@ -169,23 +165,28 @@ async function WhoName({ profile, fallback }: { profile: Promise<ShellProfile | 
   return (
     <>
       <b>{p?.displayName || fallback}</b>
-      {/* UI-1: the main exam (a hidden spot, filled lazily) before the @Courage ID */}
-      <span className="cl-ss__sub">
-        <span data-fact="exam" hidden />
-        {p?.username && <span className="cl-ss__cid">@{p.username}</span>}
-      </span>
+      {p?.username && <span className="cl-ss__cid">@{p.username}</span>}
     </>
   );
 }
 function WhoFallback({ name }: { name: string }) {
+  return <b>{name}</b>;
+}
+/** UI-1: "Free during early access" — only while the paywall switch is KNOWN to be off (the display read the auth pages
+ *  use for the same note: cached, bounded, unknown → hidden); streamed, no client script */
+function EarlyAccess({ on, text }: { on: Promise<boolean>; text: string }) {
   return (
-    <>
-      <b>{name}</b>
-      <span className="cl-ss__sub">
-        <span data-fact="exam" hidden />
-      </span>
-    </>
+    <Suspense fallback={null}>
+      <ResolvedEarlyAccess on={on} text={text} />
+    </Suspense>
   );
+}
+async function ResolvedEarlyAccess({ on, text }: { on: Promise<boolean>; text: string }) {
+  return (await on) ? (
+    <p className="cl-ss__plan" data-plan-line="">
+      {text}
+    </p>
+  ) : null;
 }
 
 export interface StudentShellProps {
@@ -194,6 +195,8 @@ export interface StudentShellProps {
   /** practice / payments are server flags (known); the paywall switch streams (bounded, never rejects) */
   flags: Omit<StudentFlags, "paywall">;
   paywall: Promise<boolean>;
+  /** UI-1: true only while the paywall switch is known to be off (streams, never rejects) */
+  earlyAccess?: Promise<boolean>;
   pathname: string;
   /** ONBOARD-FIX-1: the student's own avatar + Courage ID + display name (one own-row read, streamed, never rejects) */
   profile?: Promise<ShellProfile | null>;
@@ -203,8 +206,9 @@ export interface StudentShellProps {
 }
 
 const NO_PROFILE: Promise<ShellProfile | null> = Promise.resolve(null);
+const NOT_KNOWN_OFF: Promise<boolean> = Promise.resolve(false);
 
-export function StudentShell({ t, account, flags, paywall, pathname, profile = NO_PROFILE, footer, banner, children }: StudentShellProps) {
+export function StudentShell({ t, account, flags, paywall, earlyAccess = NOT_KNOWN_OFF, pathname, profile = NO_PROFILE, footer, banner, children }: StudentShellProps) {
   // the PRO chip itself streams; the item list never depends on the switch (paywall false here = no layout change)
   const f: StudentFlags = { ...flags, paywall: false };
   const items = studentItems(t, f);
@@ -280,17 +284,6 @@ export function StudentShell({ t, account, flags, paywall, pathname, profile = N
                   </span>
                 </div>
               )}
-              {/* UI-1: the two honest chips — hidden until the lazy facts say they are real (1+) */}
-              <p className="cl-ss__chips" data-fact-chips="" hidden>
-                <span className="cl-ss__chip" data-fact="streak" hidden>
-                  <TwinIcon name="flame" size={16} />
-                  <span data-fact-text="" />
-                </span>
-                <span className="cl-ss__chip" data-fact="locked" hidden>
-                  <Icon icon={LockKeyhole} size={16} />
-                  <span data-fact-text="" />
-                </span>
-              </p>
               <p className="cl-ss__sec cl-ss__sheet-only" id="cl-ss-study" aria-hidden="true">
                 {t.study}
               </p>
@@ -300,7 +293,6 @@ export function StudentShell({ t, account, flags, paywall, pathname, profile = N
                     <Link className="cl-ss__mi" href={it.href} aria-current={active === it.key ? "page" : undefined} data-student-key={it.key} data-account-item={it.key}>
                       <NavIcon icon={it.icon} size={20} />
                       <span className="cl-ss__lbl2">{it.label}</span>
-                      <FactMeta k={it.key === "mistakeVault" ? "due" : "caToday"} />
                       <Chevron />
                     </Link>
                   </li>
@@ -321,8 +313,7 @@ export function StudentShell({ t, account, flags, paywall, pathname, profile = N
                   </li>
                 ))}
               </ul>
-              {/* UI-1: "Free during early access" — only while the paywall switch is known to be off (lazy fact) */}
-              <p className="cl-ss__plan" data-fact="plan" hidden />
+              <EarlyAccess on={earlyAccess} text={t.earlyAccess} />
               {/* the existing sign-out flow, unchanged (app/(site)/auth/actions.ts) */}
               <form action={logoutAction} className="cl-ss__outf">
                 <button type="submit" className="cl-ss__out" data-sign-out="">

@@ -10,7 +10,7 @@ import { SessionUnavailableBanner } from "@/components/auth/session-unavailable"
 import { StudentShell } from "@/components/nav/student-shell";
 import { loadShellProfile } from "@/lib/settings/server";
 import { isPaymentsEnabled } from "@/config/payments";
-import { paywallOnForNav } from "@/lib/access/policy";
+import { paywallOnForNav, paywallSwitchForDisplay } from "@/lib/access/policy";
 import type { ShellFlags } from "./nav-config";
 import type { ShellAccount } from "./shell-types";
 import { PublicFooter } from "@/components/footer/public-footer";
@@ -98,6 +98,7 @@ export async function AppShell({ children }: { children: ReactNode }) {
           account={{ name: account.name, isStaff: account.isStaff, profile: account.profile, settings: account.settings }}
           flags={{ practice: flags.PRACTICE, payments: isPaymentsEnabled() }}
           paywall={paywallOnForNav()}
+          earlyAccess={paywallSwitchForDisplay().then((s) => s === "off")}
           pathname={pathname}
           profile={user ? loadShellProfile(user.id) : Promise.resolve(null)}
           footer={footer}

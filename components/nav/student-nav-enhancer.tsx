@@ -17,8 +17,6 @@ import { LANG_PREF_KEY, SIDEBAR_PREF_KEY } from "@/lib/ui/nav-prefs";
  *   - language (spec §4, client-side only): a remembered हिंदी choice opens the Hindi version of a page that has one
  *     (an hreflang="hi" alternate in <head>); elsewhere the page stays English ("Hindi where available"). The choice is
  *     made in Settings › Preparation (ONBOARD-FIX-1: the menu's language buttons are gone, so is their handler)
- *   - UI-1 avatar drawer: on open, the drawer's facts load from a LAZY chunk (./drawer-facts, import() — not part of this
- *     first script); no read happens unless the student opens the drawer
  */
 const FOCUSABLE = 'a[href], button:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 const store = {
@@ -107,11 +105,8 @@ export function StudentNavEnhancer() {
       const onToggle = () => {
         document.documentElement.toggleAttribute("data-account-open", d.open);
         toggle.setAttribute("aria-expanded", String(d.open));
-        // the first VISIBLE item (on desktop the sheet-only links are hidden); UI-1: the drawer's facts, lazily
-        if (d.open) {
-          focusables()[1]?.focus();
-          import("./drawer-facts").then((m) => m.fillFacts(panel), () => {});
-        }
+        // the first VISIBLE item (on desktop the sheet-only links are hidden)
+        if (d.open) focusables()[1]?.focus();
       };
       const onKey = (e: KeyboardEvent) => {
         if (!d.open) return;

@@ -13,19 +13,16 @@
  *   T-5  liveStreak: counts only when the last qualifying day is today (on) or yesterday (off); anything else → 0
  *   T-6  pickWeakTopics: top 3 by open mistakes, visible names and servable topics only
  *   T-7  the Full mock item is gated on >= 1 published mock (lib/exams/availability.ts, fails closed, failure not cached)
- *   T-8  drawer facts are honest: drawerFactsView gives a string only for a real, positive fact (0 / null / unknown /
- *        paywall not known off → hidden)
- *   T-9  drawer facts are lazy: the shell renders every fact spot hidden and reads nothing; the enhancer loads the facts
- *        module only with import() when the drawer opens; only the facts route imports the server loader
- *   T-10 the facts route: force-dynamic, "private, no-store" on every answer, 401 without a session, 503 on a session error
- *   T-11 the lazy filler: a failed fetch keeps every spot hidden; facts fill and show their spots; a missing fact hides
- *   T-12 the drawer layout: the name row is the Profile link (chevron, no Profile row), groups Study (Current Affairs,
+ *   T-8  the drawer builds NO live facts (owner rule: their lazy load put a route over its JS cap → layout without them;
+ *        branch ui-1-drawer-facts keeps them); the "Free during early access" line only while the paywall switch is
+ *        KNOWN to be off (paywallSwitchForDisplay, the auth pages' display read; unknown → hidden)
+ *   T-9  the drawer layout: the name row is the Profile link (chevron, no Profile row), groups Study (Current Affairs,
  *        Mistake Vault) and Account (Settings, Help & support), the plan line, Sign out last; the current row under
  *        aria-current; rows 50 px, Lucide 20 px, Sign out red
- *   T-13 styles: Today's styles in its CSS module (cl tokens only, no raw colour, no amber, no Tailwind classes in
+ *   T-10 styles: Today's styles in its CSS module (cl tokens only, no raw colour, no amber, no Tailwind classes in
  *        today-view.tsx); Lucide icons only
- *   T-14 wiring: CI offline list (+ --self-test not needed: T-15 runs in the gate)
- *   T-15 negative controls: each broken variant must fail its check
+ *   T-11 wiring: CI offline list (the negative controls run in the gate itself, T-12)
+ *   T-12 negative controls: each broken variant must fail its check
  * Run: node scripts/test_ui1_today.cjs
  */
 'use strict';
@@ -40,16 +37,12 @@ const STREAK_REL = 'lib/streak/live.ts';
 const PLAN_REL = 'lib/study-plan/plan.ts';
 const SERVER_REL = 'lib/study-plan/server.ts';
 const AVAIL_REL = 'lib/exams/availability.ts';
-const FACTS_REL = 'lib/drawer/facts.ts';
-const FACTS_SERVER_REL = 'lib/drawer/facts.server.ts';
-const ROUTE_REL = 'app/api/student/drawer-facts/route.ts';
-const FILL_REL = 'components/nav/drawer-facts.ts';
 const SS_REL = 'components/nav/student-shell.tsx';
 const SN_REL = 'lib/nav/student-nav.ts';
 const EN_REL = 'components/nav/student-nav-enhancer.tsx';
 const NAVCSS_REL = 'app/nav-student.css';
 const SRC = Object.fromEntries(
-  Object.entries({ page: PAGE_REL, view: VIEW_REL, cssm: CSSM_REL, streak: STREAK_REL, plan: PLAN_REL, server: SERVER_REL, avail: AVAIL_REL, facts: FACTS_REL, route: ROUTE_REL, fill: FILL_REL, ss: SS_REL, sn: SN_REL, en: EN_REL, navcss: NAVCSS_REL }).map(([k, rel]) => [k, read(rel)]),
+  Object.entries({ page: PAGE_REL, view: VIEW_REL, cssm: CSSM_REL, streak: STREAK_REL, plan: PLAN_REL, server: SERVER_REL, avail: AVAIL_REL, ss: SS_REL, sn: SN_REL, en: EN_REL, navcss: NAVCSS_REL }).map(([k, rel]) => [k, read(rel)]),
 );
 const code = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 const L = loadTs('content/nav/labels.ts');
@@ -234,22 +227,6 @@ function checkAvailability(src = SRC.avail, server = SRC.server) {
 test('T-7 the Full mock item needs a published mock (one source: lib/exams/availability.ts)', () => checkAvailability());
 
 // ------------------------------------------------------------------ T-8
-function checkFactsView(src = SRC.facts) {
-  const F = loadTs(FACTS_REL, src);
-  const none = F.drawerFactsView({ examTitle: null, streak: null, memoryLock: null, caPublishedToday: null, paywall: 'unknown' });
-  assert(Object.values(none).every((v) => v === null), `all unknown → ${JSON.stringify(none)}`);
-  const zero = F.drawerFactsView({ examTitle: '  ', streak: { days: 0, doneToday: false }, memoryLock: { due: 0, locked: 0 }, caPublishedToday: false, paywall: 'on' });
-  assert(Object.values(zero).every((v) => v === null), `zeros / false / paywall on → ${JSON.stringify(zero)}`);
-  const real = F.drawerFactsView({ examTitle: 'SSC CGL', streak: { days: 6, doneToday: true }, memoryLock: { due: 6, locked: 12 }, caPublishedToday: true, paywall: 'off' });
-  assert(JSON.stringify(real) === JSON.stringify({ exam: 'SSC CGL', streak: { text: '6-day streak', on: true }, locked: '12 locked', due: '6 due', caToday: 'Today', plan: 'Free during early access' }), `real facts → ${JSON.stringify(real)}`);
-  const odd = F.drawerFactsView({ examTitle: 'X', streak: { days: 2.5, doneToday: false }, memoryLock: { due: -1, locked: NaN }, caPublishedToday: null, paywall: 'unknown' });
-  assert(odd.streak === null && odd.due === null && odd.locked === null && odd.caToday === null && odd.plan === null, `odd numbers → ${JSON.stringify(odd)}`);
-  assert(Object.values(F.NO_FACTS).every((v) => v === null), 'NO_FACTS has a value');
-  return 'unknown / zero / real / odd';
-}
-test('T-8 drawer facts honest: a string only for a real, positive fact', () => checkFactsView());
-
-// ------------------------------------------------------------------ T-9
 function renderShell(pathname, o = {}) {
   const SN = loadTs(SN_REL, o.sn ?? SRC.sn);
   const stubs = { '@/app/(site)/auth/actions': { logoutAction: async () => {} }, './student-nav-enhancer': { StudentNavEnhancer: () => null }, '@/lib/nav/student-nav': SN };
@@ -257,106 +234,26 @@ function renderShell(pathname, o = {}) {
   const props = { t: L.NAV_EN, account: { name: 'Asha Verma', isStaff: false, profile: true, settings: true }, flags: { practice: true, payments: false }, paywall: Promise.resolve(false), pathname, footer: h('footer', null, 'f'), children: h('h1', null, 'Page') };
   return render(h(SS.StudentShell, props));
 }
-function checkLazy(o = {}) {
+const APPSHELL_REL = 'components/shell/app-shell.tsx';
+SRC.app = read(APPSHELL_REL);
+function checkNoFacts(o = {}) {
   const html = renderShell('/dashboard', o);
-  const spots = [...html.matchAll(/<[a-z]+ [^>]*data-fact="([a-zA-Z]+)"[^>]*>/g)];
-  const keys = [...new Set(spots.map((m) => m[1]))].sort().join(',');
-  assert(keys === 'caToday,due,exam,locked,plan,streak', `fact spots = ${keys}`);
-  const shown = spots.filter((m) => !/\bhidden=""/.test(m[0])).map((m) => m[1]);
-  assert(!shown.length, `fact spots shown before the facts load: ${shown.join(',')}`);
-  assert(/<p class="cl-ss__chips" data-fact-chips="" hidden="">/.test(html), 'the chip row is not hidden by default');
+  assert(!/data-fact|cl-ss__chip/.test(html), 'a live-fact spot / chip in the drawer (not built: owner rule, the lazy load did not fit)');
   const ss = code(o.ss ?? SRC.ss);
   const en = code(o.en ?? SRC.en);
-  assert(!/drawer-facts|lib\/drawer|fetch\(|supabase|loadDrawerFacts|loadLiveStreak/i.test(ss), 'the shell reads or imports the facts');
-  assert(!/^import [^;]*drawer-facts/m.test(en) && !/fetch\(/.test(en), 'the enhancer imports the facts statically or fetches');
-  const lazy = en.match(/if \(d\.open\) \{[\s\S]*?import\("\.\/drawer-facts"\)\.then\(\(m\) => m\.fillFacts\(panel\), \(\) => \{\}\);[\s\S]*?\}/);
-  assert(lazy && (en.match(/import\("\.\/drawer-facts"\)/g) || []).length === 1, 'the facts module must load with import() only when the drawer opens');
-  const users = ['app', 'components', 'lib', 'services'].flatMap((d) => walk(d, /\.(ts|tsx)$/)).filter((f) => /drawer\/facts\.server/.test(read(f)));
-  assert(users.join() === ROUTE_REL, `the server loader is imported by: ${users.join(', ')} (want the route only)`);
-  const fillUsers = ['app', 'components', 'lib'].flatMap((d) => walk(d, /\.(ts|tsx)$/)).filter((f) => f !== FILL_REL && /["']\.\/drawer-facts["']|components\/nav\/drawer-facts["']/.test(code(read(f))));
-  assert(fillUsers.join() === EN_REL, `the lazy module is imported by: ${fillUsers.join(', ')}`);
-  return `${spots.length} spots hidden; import() on open; loader only in the route`;
+  assert(!/fetch\(|import\(|supabase|loadLiveStreak|drawer-facts/.test(ss + en), 'the shell / enhancer reads or lazily loads facts');
+  for (const f of ['app/api/student/drawer-facts/route.ts', 'components/nav/drawer-facts.ts', 'lib/drawer/facts.ts', 'lib/drawer/facts.server.ts']) assert(!fs.existsSync(path.join(ROOT, f)), `${f} is back`);
+  // the plan line: only while the paywall switch is KNOWN to be off (the display read the auth pages use; unknown → hidden)
+  assert(/earlyAccess=\{paywallSwitchForDisplay\(\)\.then\(\(s\) => s === "off"\)\}/.test(code(o.app ?? SRC.app)), 'app shell: the plan line is not tied to "known off"');
+  assert(/const NOT_KNOWN_OFF: Promise<boolean> = Promise\.resolve\(false\);/.test(ss) && /earlyAccess = NOT_KNOWN_OFF/.test(ss), 'the plan line shows without the switch');
+  assert(/return \(await on\) \? \(\s*<p className="cl-ss__plan" data-plan-line="">\s*\{text\}\s*<\/p>\s*\) : null;/.test(ss), 'the plan line is not conditional on the switch');
+  assert(!/data-plan-line/.test(html), 'the plan line rendered before / without the switch');
+  assert(L.NAV_EN.earlyAccess === 'Free during early access', 'plan line text');
+  return 'no fact spots, no fetch / import(); plan line only when known off';
 }
-test('T-9 drawer facts lazy: hidden spots, no read in the shell, import() on open only', () => checkLazy());
+test('T-8 drawer: no live facts (their lazy load did not fit); plan line only while the paywall is known off', () => checkNoFacts());
 
-// ------------------------------------------------------------------ T-10
-function checkRoute(src = SRC.route) {
-  const c = code(src);
-  assert(/export const dynamic = "force-dynamic";/.test(c), 'route not force-dynamic');
-  assert(/const HEADERS = \{ "Cache-Control": "private, no-store" \};/.test(c), 'route cache header');
-  const answers = c.match(/NextResponse\.json\([^;]*\)/g) || [];
-  assert(answers.length >= 4 && answers.every((a) => /headers: HEADERS/.test(a)), `every answer private, no-store (${answers.length})`);
-  assert(/session\.state === "none"\) return NextResponse\.json\(NO_FACTS, \{ status: 401/.test(c) && /session\.state === "error"\) return NextResponse\.json\(NO_FACTS, \{ status: 503/.test(c), 'no session → 401, session error → 503 (no facts)');
-  assert(/export async function GET\(/.test(c) && !/export async function (POST|PUT|PATCH|DELETE)/.test(c), 'GET only');
-  assert(!/\.insert\(|\.update\(|\.upsert\(|\.delete\(|\.rpc\(/.test(code(read(FACTS_SERVER_REL))), 'the facts loader writes or calls an rpc');
-  assert(/createServerSupabaseClient\(\)/.test(c) && !/service|admin/i.test(c.replace(/SessionUnavailable/g, '')), 'the facts use the caller\'s own session (RLS)');
-  return `${answers.length} answers, all private`;
-}
-test('T-10 the facts route: force-dynamic, private no-store, 401 / 503, GET only, own session', () => checkRoute());
 
-// ------------------------------------------------------------------ T-11
-class FakeEl {
-  constructor(attrs = {}, kids = []) {
-    this.attrs = { ...attrs };
-    this.kids = kids;
-    this.textContent = '';
-    this.hidden = 'hidden' in attrs;
-  }
-  matches(sel) {
-    const m = sel.match(/^\[([a-z-]+)(?:="([^"]*)")?\]$/);
-    return !!m && m[1] in this.attrs && (m[2] === undefined || this.attrs[m[1]] === m[2]);
-  }
-  all() {
-    return this.kids.flatMap((k) => [k, ...k.all()]);
-  }
-  querySelectorAll(sel) {
-    return this.all().filter((e) => e.matches(sel));
-  }
-  querySelector(sel) {
-    return this.querySelectorAll(sel)[0] ?? null;
-  }
-  toggleAttribute(n, on) {
-    if (on) this.attrs[n] = '';
-    else delete this.attrs[n];
-  }
-}
-function panel() {
-  const mk = (k, slot) => new FakeEl({ 'data-fact': k, hidden: '' }, slot ? [new FakeEl({ 'data-fact-text': '' })] : []);
-  const els = { exam: mk('exam'), streak: mk('streak', true), locked: mk('locked', true), due: mk('due'), caToday: mk('caToday'), plan: mk('plan') };
-  const chips = new FakeEl({ 'data-fact-chips': '', hidden: '' }, [els.streak, els.locked]);
-  return { root: new FakeEl({}, [els.exam, chips, els.due, els.caToday, els.plan]), els, chips };
-}
-async function fill(src, answer) {
-  global.fetch = async () => answer;
-  const M = loadTs(FILL_REL, src);
-  const p = panel();
-  await M.fillFacts(p.root);
-  return p;
-}
-async function checkFill(src = SRC.fill) {
-  const failed = await fill(src, Promise.reject(new Error('offline')));
-  assert(Object.values(failed.els).every((e) => e.hidden) && failed.chips.hidden, 'a failed fetch shows a fact');
-  const bad = await fill(src, { ok: false, json: async () => ({ exam: 'X' }) });
-  assert(Object.values(bad.els).every((e) => e.hidden), 'a non-OK answer shows a fact');
-  const facts = { exam: 'SSC CGL', streak: { text: '6-day streak', on: true }, locked: null, due: '6 due', caToday: null, plan: 'Free during early access' };
-  const ok = await fill(src, { ok: true, json: async () => facts });
-  const e = ok.els;
-  assert(!e.exam.hidden && e.exam.textContent === 'SSC CGL', 'exam not filled');
-  assert(!e.streak.hidden && e.streak.kids[0].textContent === '6-day streak' && 'data-on' in e.streak.attrs, 'streak not filled into its slot / not on');
-  assert(e.locked.hidden && e.caToday.hidden, 'a null fact shown');
-  assert(!e.due.hidden && e.due.textContent === '6 due' && !e.plan.hidden, 'due / plan not shown');
-  assert(!ok.chips.hidden, 'chip row hidden with a streak');
-  // a fact that goes away hides its spot again (the same panel, a later open)
-  global.fetch = async () => ({ ok: true, json: async () => ({ ...facts, streak: null, due: null }) });
-  const M = loadTs(FILL_REL, src);
-  await M.fillFacts(ok.root);
-  assert(e.streak.hidden && e.due.hidden && ok.chips.hidden, 'a gone fact stays shown');
-  delete global.fetch;
-  return 'failed · non-OK · filled · gone';
-}
-test('T-11 the lazy filler: failure keeps every fact hidden; facts fill their spots; a gone fact hides', () => checkFill());
-
-// ------------------------------------------------------------------ T-12
 function checkDrawer(o = {}) {
   const html = renderShell('/dashboard', o);
   const menu = html.slice(html.indexOf('data-account-menu'), html.indexOf('</details>', html.indexOf('data-account-menu')));
@@ -364,11 +261,12 @@ function checkDrawer(o = {}) {
   const who = (menu.match(/<a [^>]*data-account-item="who"[^>]*>[\s\S]*?<\/a>/) || [''])[0];
   assert(/href="\/profile"/.test(who) && /class="cl-ss__who cl-ss__who--link"/.test(who) && /cl-ss__chev/.test(who), 'the name row is not the Profile link with a chevron');
   assert(!/data-account-item="profile"/.test(menu), 'a separate Profile row');
-  const order = [...menu.matchAll(/data-(?:student-key|account-item)="([a-zA-Z]+)"|id="cl-ss-(study|account)"|data-fact="plan"|data-sign-out=""/g)].map((m) => m[1] || m[2] || (/plan/.test(m[0]) ? 'PLAN' : 'OUT')).filter((k, i, a) => k !== a[i - 1]);
-  const want = 'who,study,currentAffairs,mistakeVault,account,settings,help,PLAN,OUT';
+  const order = [...menu.matchAll(/data-(?:student-key|account-item)="([a-zA-Z]+)"|id="cl-ss-(study|account)"|data-sign-out=""/g)].map((m) => m[1] || m[2] || 'OUT').filter((k, i, a) => k !== a[i - 1]);
+  const want = 'who,study,currentAffairs,mistakeVault,account,settings,help,OUT';
+  const iPlan = (o.ss ?? SRC.ss).indexOf('<EarlyAccess on={earlyAccess} text={t.earlyAccess} />');
+  assert(iPlan > 0 && iPlan < (o.ss ?? SRC.ss).indexOf('<form action={logoutAction} className="cl-ss__outf">') && iPlan > (o.ss ?? SRC.ss).indexOf('{links.map((l) => ('), 'the plan line is not between Account and Sign out');
   assert(order.join(',') === want, `drawer order = ${order.join(',')} (want ${want})`);
   assert(/>Study</.test(menu) && />Account</.test(menu) && />Help &amp; support</.test(menu), 'group titles / "Help & support"');
-  assert(/data-student-key="mistakeVault"[\s\S]*?data-fact="due"/.test(menu) && /data-student-key="currentAffairs"[\s\S]*?data-fact="caToday"/.test(menu), 'the due / Today spots are not on their rows');
   const rowIcons = [...menu.matchAll(/class="cl-ss__mi"[^>]*>(<svg[^>]*>)/g)].map((m) => m[1]);
   assert(rowIcons.length >= 4 && rowIcons.every((s) => /width="20" height="20"/.test(s)), `row icons not 20 px: ${rowIcons.length}`);
   const row = (page, attr) => (page.match(new RegExp(`<a [^>]*class="cl-ss__mi"[^>]*${attr}[^>]*>`)) || page.match(new RegExp(`<a [^>]*${attr}[^>]*class="cl-ss__mi"[^>]*>`)) || [''])[0];
@@ -385,9 +283,9 @@ function checkDrawer(o = {}) {
   assert(/\.cl-ss__mi\[aria-current="page"\] \{[^}]*background: var\(--color-cl-blue-tint\)/.test(css), 'current row not light blue');
   return `${want}; current rows on /mistakes + /settings; 50 px, 20 px icons, red Sign out`;
 }
-test('T-12 the drawer: name row → Profile, Study + Account groups, plan line, Sign out last, current row, 50 px', () => checkDrawer());
+test('T-9 the drawer: name row → Profile, Study + Account groups, plan line, Sign out last, current row, 50 px', () => checkDrawer());
 
-// ------------------------------------------------------------------ T-13
+
 function checkStyles(view = SRC.view, cssm = SRC.cssm) {
   const v = code(view);
   const classes = [...v.matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`\})/g)].map((m) => m[1] ?? m[2]);
@@ -402,16 +300,16 @@ function checkStyles(view = SRC.view, cssm = SRC.cssm) {
   assert(/import s from "\.\/today\.module\.css";/.test(view), 'Today styles not in its CSS module');
   return `${classes.length} class uses, ${vars.length} token uses`;
 }
-test('T-13 styles: CSS module with cl tokens only, Lucide only', () => checkStyles());
+test('T-10 styles: CSS module with cl tokens only, Lucide only', () => checkStyles());
 
-// ------------------------------------------------------------------ T-14
-test('T-14 wiring: CI offline list', () => {
+
+test('T-11 wiring: CI offline list', () => {
   const list = read('.github/workflows/ci-gates.yml') + read('scripts/ci/ci-speed1-gate-pin.json');
   assert(/^ {10}q UI1-TODAY node scripts\/test_ui1_today\.cjs \|\| fail=1$/m.test(list) && /"UI1-TODAY"/.test(list), 'not in the CI offline list + CI-SPEED-1 pin');
   return 'listed';
 });
 
-// ------------------------------------------------------------------ T-15
+
 async function expectFail(name, fn) {
   try {
     await fn();
@@ -421,7 +319,7 @@ async function expectFail(name, fn) {
   }
   return name;
 }
-test('T-15 negative controls: each broken variant is caught', async () => {
+test('T-12 negative controls: each broken variant is caught', async () => {
   const V = SRC.view;
   const cases = [
     ['every Start primary', () => checkOnePrimary({ view: mut(V, 'primary={i === first}', 'primary={true}') })],
@@ -439,16 +337,12 @@ test('T-15 negative controls: each broken variant is caught', async () => {
     ['"Level 3" back on Today', () => checkHidden({ view: mut(V, '      {/* D2: only a live streak', '      <span>Level 3</span>\n      {/* D2: only a live streak') })],
     ['the Full mock item ungated', () => checkAvailability(SRC.avail, mut(SRC.server, 'patternMinutes.length && examHasPublishedMock(availability, exam.id) ?', 'patternMinutes.length ?'))],
     ['a failed availability read answers yes', () => checkAvailability(mut(SRC.avail, 'export function examHasPublishedMock(a: ExamAvailability, examId: string): boolean {', 'export function examHasPublishedMock(a: ExamAvailability, examId: string): boolean {\n  if (!a.ok) return true;'))],
-    ['a 0-due fact shown', () => checkFactsView(mut(SRC.facts, 'due: i.memoryLock && positive(i.memoryLock.due)', 'due: i.memoryLock && i.memoryLock.due >= 0'))],
-    ['the plan line while the paywall is unknown', () => checkFactsView(mut(SRC.facts, 'plan: i.paywall === "off" ? EARLY_ACCESS_LINE : null', 'plan: i.paywall !== "on" ? EARLY_ACCESS_LINE : null'))],
-    ['a fact spot shown before the facts load', () => checkLazy({ ss: mut(SRC.ss, '<span className="cl-ss__meta" data-fact={k} hidden />', '<span className="cl-ss__meta" data-fact={k} />') })],
-    ['the facts imported statically by the enhancer', () => checkLazy({ en: mut(SRC.en, 'import { useEffect, useRef } from "react";', 'import { useEffect, useRef } from "react";\nimport { fillFacts } from "./drawer-facts";') })],
-    ['the facts loaded on every page (not on open)', () => checkLazy({ en: mut(SRC.en, 'if (d.open) {', 'import("./drawer-facts");\n        if (d.open) {') })],
-    ['the route cacheable', () => checkRoute(mut(SRC.route, '"Cache-Control": "private, no-store"', '"Cache-Control": "public, max-age=60"'))],
-    ['facts without a session', () => checkRoute(mut(SRC.route, 'session.state === "none") return NextResponse.json(NO_FACTS, { status: 401', 'session.state === "none-x") return NextResponse.json(NO_FACTS, { status: 401'))],
-    ['a failed fetch leaves the old text shown', () => checkFill(mut(SRC.fill, '    el.hidden = !text;', '    if (text) el.hidden = false;'))],
+    ['a streak chip back in the drawer', () => checkNoFacts({ ss: mut(SRC.ss, '<p className="cl-ss__sec cl-ss__sheet-only" id="cl-ss-study"', '<p className="cl-ss__chips" data-fact="streak">6-day streak</p>\n              <p className="cl-ss__sec cl-ss__sheet-only" id="cl-ss-study"') })],
+    ['facts fetched on open', () => checkNoFacts({ en: mut(SRC.en, 'if (d.open) focusables()[1]?.focus();', 'if (d.open) { focusables()[1]?.focus(); fetch("/api/student/drawer-facts"); }') })],
+    ['the plan line while the switch is unknown', () => checkNoFacts({ app: mut(SRC.app, 'earlyAccess={paywallSwitchForDisplay().then((s) => s === "off")}', 'earlyAccess={paywallSwitchForDisplay().then((s) => s !== "on")}') })],
+    ['the plan line always', () => checkNoFacts({ ss: mut(SRC.ss, 'return (await on) ? (', 'return true ? (') })],
     ['the Profile row back in the drawer', () => checkDrawer({ sn: mut(SRC.sn, '  if (a.settings) out.push(', '  if (a.profile) out.push({ key: "profile", href: "/profile", label: t.profile });\n  if (a.settings) out.push(') })],
-    ['Sign out before the plan line', () => checkDrawer({ ss: mut(SRC.ss, '<p className="cl-ss__plan" data-fact="plan" hidden />', '') })],
+    ['the plan line after Sign out', () => checkDrawer({ ss: mut(SRC.ss, '              <EarlyAccess on={earlyAccess} text={t.earlyAccess} />\n', '').replace('        </details>', '<EarlyAccess on={earlyAccess} text={t.earlyAccess} />\n        </details>') })],
     ['48 px rows', () => checkDrawer({ css: mut(SRC.navcss, 'min-height: 50px;', 'min-height: 48px;') })],
     ['a Tailwind class in today-view', () => checkStyles(mut(V, '<div data-today-big={days}>', '<div className="mt-2" data-today-big={days}>'))],
     ['a raw colour in the module', () => checkStyles(V, SRC.cssm + '\n.x { color: #ff0000; }\n')],
@@ -463,7 +357,7 @@ test('T-15 negative controls: each broken variant is caught', async () => {
 });
 
 (async () => {
-  console.log('UI1-TODAY — the Today screen and the avatar drawer: honest parts, one primary action, lazy drawer facts');
+  console.log('UI1-TODAY — the Today screen and the avatar drawer: honest parts, one primary action, the avatar drawer');
   let passed = 0;
   let failed = 0;
   for (const [name, fn] of tests) {

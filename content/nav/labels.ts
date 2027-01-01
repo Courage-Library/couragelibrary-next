@@ -36,6 +36,8 @@ export interface NavLabels {
   /** UI-1 (owner, avatar drawer 1 Jan 2027): the drawer's group labels and its help row */
   study: string;
   helpSupport: string;
+  /** UI-1 avatar drawer: the plan line, shown only while the paywall switch is known to be off */
+  earlyAccess: string;
   signOut: string;
   collapse: string;
   expand: string;
@@ -89,6 +91,7 @@ export const NAV_EN: NavLabels = {
   help: "Help",
   study: "Study",
   helpSupport: "Help & support",
+  earlyAccess: "Free during early access",
   signOut: "Sign out",
   collapse: "Collapse",
   expand: "Expand",
@@ -141,6 +144,7 @@ export const NAV_HI: NavLabels = {
   help: "मदद",
   study: "पढ़ाई",
   helpSupport: "मदद और सहायता",
+  earlyAccess: "अर्ली एक्सेस में मुफ़्त",
   signOut: "साइन आउट",
   collapse: "छोटा करें",
   expand: "बड़ा करें",
