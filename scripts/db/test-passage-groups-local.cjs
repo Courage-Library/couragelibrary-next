@@ -375,7 +375,7 @@ const check = (name, ok, detail = '') => {
     const rowsAfter = await counts();
     check('P-1 no existing row is written (questions, versions, options, answers, sources, batches unchanged); no version is linked', JSON.stringify(rowsBefore) === JSON.stringify(rowsAfter) && (await q('select count(*)::int n from public.question_versions where passage_version_id is not null'))[0].n === 0, JSON.stringify({ rowsBefore, rowsAfter }));
     const servable = await q(`select pg_get_functiondef('public.fn_qf_version_is_servable(uuid)'::regprocedure) d, (select prosecdef from pg_proc where oid = 'public.fn_qf_version_is_servable(uuid)'::regprocedure) s`);
-    check('P-1 the servable check leaves passage members and undated / stale time-sensitive questions out (196 body), still SECURITY INVOKER', /v\.passage_version_id IS NOT NULL\s+OR \(q\.time_sensitive AND \(q\.stale_after IS NULL OR q\.stale_after <= /.test(servable[0].d) && !servable[0].s, servable[0].d);
+    check('P-1 the servable check is the 174 body + the passage condition, still SECURITY INVOKER', /q\.time_sensitive OR v\.passage_version_id IS NOT NULL/.test(servable[0].d) && !servable[0].s, servable[0].d);
   } catch (e) {
     if (!e.live) check('P-1', false, e.message);
   } finally {
