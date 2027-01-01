@@ -8,7 +8,7 @@ import { DEFAULT_RULES, RULE_KEYS, RULE_LABELS, RULE_RANGES, rulesFromForm, vali
 import s from "./mastery-rules.module.css";
 
 /**
- * TOPIC-MASTERY-1b — Settings › Topic mastery rules: the 11 numbers behind the students' topic statuses (decision #112,
+ * TOPIC-MASTERY-1b — Settings › Topic mastery rules: the 11 numbers behind the students' topic statuses (decision 112,
  * fn_topic_status). The form checks the values exactly as the database does (lib/mastery/rules.ts) and the server checks
  * them again; every change is written to the admin activity log first (D5). "Use defaults" turns the stored rules off.
  * Without adaptive.configure the panel shows the values only. Every action call is wrapped: a failure is inline.

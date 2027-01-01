@@ -1,5 +1,5 @@
 /**
- * TOPIC-MASTERY-1b — THE rules of the topic status (decision #112) as admin config: the premium_system_configs row
+ * TOPIC-MASTERY-1b — THE rules of the topic status (decision 112) as admin config: the premium_system_configs row
  * TOPIC_MASTERY_RULES (domain GLOBAL). Pure (no server imports), so the editor, the server action and the offline gate
  * share it.
  *
