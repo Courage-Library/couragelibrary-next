@@ -498,7 +498,7 @@ domain, no Supabase custom domain now; D8 + D9 → built in the RESIL-ACCESS lan
   22a483236a746b4f; new gate AUTH-RESIL (`scripts/test_auth_resil.cjs`, 7 checks, 25 negative controls) in the CI
   offline list + `ci-speed1-gate-pin.json`.
 
-## AUTH-SIGNUP-ENUM (owner, 2026-12-31 — from AUTH-RESIL Step 0): sign-up answers "Something went wrong" on a provider 500 (OPEN; next small lane)
+## AUTH-SIGNUP-ENUM (owner, 2026-12-31 — from AUTH-RESIL Step 0): sign-up answers "Something went wrong" on a provider 500 (CLOSED 1 Jan 2027)
 
 During a mail outage Supabase Auth answers a NEW address's sign-up with a 500 ("Error sending confirmation email") but an
 already-registered address with the normal obfuscated success (no mail is sent), so `signupAction` shows "generic" for
@@ -511,7 +511,20 @@ for every address. Auth lane → its gates + one live dispatch.
   a 429 without a code are answered success-shaped (that limit fires only for an address a mail would go to: two sign-ups
   of one address within 60 s told a new address from an existing account). D3 the try count starts on every "check your
   e-mail" answer (the AUTH-RESIL rule). Gate: AUTH-RESIL A-8.
+- **CLOSED 1 Jan 2027:** main+prod bf42231b (push CI 53157922480 green on attempt 2 after a server-checks JS-heap OOM on
+  attempt 1; deploy 53160690238 attempt 1: staged smoke 59 / post-promotion smoke 57 passed, 19,002 KiB, startup 31 ms);
+  live dispatch 53161660880 green on attempt 1 (admin_mfa=true, 0 FAIL lines). Signup route 123,140 B of 125,440.
 
+
+## CI-BUILD-HEAP-OOM (1 Jan 2027 — from AUTH-SIGNUP-ENUM; OPEN, separate small lane; not blocking per SPEED-RULES-1)
+
+`next build` in CI dies at V8's default ~2 GB heap (`FATAL ERROR: Reached heap limit`, worker SIGABRT, run-quiet
+`diag CRASH:UNKNOWN`) while the runner still has ~12 GB free (build-diag: total 15,702 MB, min free 12,056 MB). Seen:
+push 53157922480 server-checks SC-BUILD attempt 1 on bf42231b (attempt 2 green, same commit); AUTH-RESIL dispatch
+53033103439 live-build attempt 1; TM-1a dispatch 53129985862 live-build crash on attempt 1 (cause not read). Also local:
+SC-BUILD OOM on cc1631c1 (AUTH-SIGNUP-ENUM, machine busy). To do: read the TM-1a log, then give the CI build steps an
+explicit heap (e.g. `--max-old-space-size` well under the runner's RAM) and make run-quiet report `OOM` instead of
+`CRASH:UNKNOWN` when the log holds the V8 heap-limit line.
 
 ## AUTH-429-ENUM (owner, 2027-01-01 — from AUTH-SIGNUP-ENUM Step 0, D4): reset request and code resend tell a known address by its 429 (OPEN; separate small lane)
 
