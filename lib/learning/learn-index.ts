@@ -176,7 +176,8 @@ export interface AllLessonRow {
   order: number;
 }
 
-/** Every servable lesson grouped by subject → topic (ALL mode: no exam, or "All lessons"). */
+/** Every servable lesson grouped by subject → topic (ALL mode: no exam, or "All lessons"). No topic status here (topicId
+ * null: no syllabus unit → master topic mapping in this mode), so rows keep the learned-only rail. */
 export function subjectsFromAll(rows: AllLessonRow[], status: Map<string, LessonStatus>, language: "en" | "hi"): LearnSubject[] {
   const subjects = new Map<string, { s: AllLessonRow["subject"]; topics: Map<string, { t: AllLessonRow["topic"]; rows: AllLessonRow[] }> }>();
   for (const r of rows) {
@@ -198,7 +199,7 @@ export function subjectsFromAll(rows: AllLessonRow[], status: Map<string, Lesson
             const st = status.get(r.documentId) ?? "NOT_STARTED";
             return { id: r.documentId, title: r.title, topic: t.title, href: link.href, minutes: r.minutes, status: st, hindiSoon: link.hindiSoon, countsFor: [] };
           });
-          return { key: t.id, title: t.title, state: "READY" as const, lessons, read: lessons.filter((l) => l.status === "COMPLETED").length, practice: null };
+          return { key: t.id, title: t.title, state: "READY" as const, lessons, read: lessons.filter((l) => l.status === "COMPLETED").length, practice: null, topicId: null };
         });
       return { slug: s.slug, title: s.title, topics: list, lessons: list.reduce((n, t) => n + t.lessons.length, 0), readyTopics: list.length };
     });
