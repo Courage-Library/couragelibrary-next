@@ -10,8 +10,7 @@ import { LessonComplete } from "@/components/learning/lesson-complete";
 import { FocusToggle, ReadingProgressBar, ReadingTracker } from "@/components/learning/lesson-reader-client";
 import { focusModeScript } from "@/lib/learning/focus-mode";
 import { LessonStatusIcon, STATUS_TEXT } from "@/components/learning/lesson-status";
-import { TopicRail } from "@/components/student/topic-rail";
-import l from "@/components/learning/lesson-reader.module.css";
+import "./lesson-reader.css";
 import { constructMetadata } from "@/lib/seo/metadata";
 import { generateBreadcrumbSchema } from "@/lib/seo/jsonld";
 import { jsonLdText, learningResourceSchema, lessonAlternates, PAYWALL_SELECTOR } from "@/lib/learn/seo";
@@ -38,8 +37,9 @@ import { answerQuickCheckAction, completeLessonAction, recordReadingAction } fro
  * phone sheet) and previous / next; always — reading progress bar, "On this page", reading minutes, EN / HI toggle
  * when Hindi is published, focus mode (R13), resume at the server-saved block, server-checked quick checks and a
  * completion the server decides (end + quick checks + time), then Practice (real count) and the next lesson.
- * UI-4 LEARN (owner D8–D15, 1 Jan 2027): the reader is restyled from a route-level CSS Module (lesson-reader.module.css,
- * every rule under the reader root; the shared block renderer is untouched) — flat article, long-form type, quiet blocks;
+ * UI-4 LEARN (owner D8–D15, 1 Jan 2027; plain scoped stylesheet, owner 2 Jan 2027): the reader is restyled from a plain
+ * route stylesheet (lesson-reader.css, every selector under [data-master-lesson]; not the root CSS; no CSS Module, whose
+ * class-name map would ship as client JS; the shared block renderer is untouched; hooks are data-lr attributes) — flat article, long-form type, quiet blocks;
  * "Lesson x of y" (only inside a course topic with two or more lessons) and "updated <date>" in the meta line; the compact
  * EN · हिं switch; after completion "<Topic>: learned" when every lesson of the topic is read (known only inside a course)
  * — no coin unless the lesson-coin switch is on; then ONE primary "Practice N". Server-only: no new client code.
@@ -216,12 +216,14 @@ export async function MasterLessonPageView({ segments, language, courseSlug = nu
   const endActions = (learned: boolean) => (
     <div className="flex flex-col gap-2" data-lesson-end="">
       {learned && (
-        <p className={l.learned} data-lesson-learned="">
-          <span className={l.learnedText}>
-            <span className={l.learnedTitle}>Lesson done</span>
-            <span className={l.learnedReason}>{topicName}: learned</span>
+        <p data-lesson-learned="">
+          <span data-lr="learned-text">
+            <span data-lr="learned-title">Lesson done</span>
+            <span data-lr="learned-reason">{topicName}: learned</span>
           </span>
-          <TopicRail steps={{ learned: true }} topic={topicName} />
+          <span data-lr="learned-mark" aria-hidden="true">
+            ✓
+          </span>
         </p>
       )}
       {practice && (
@@ -253,7 +255,7 @@ export async function MasterLessonPageView({ segments, language, courseSlug = nu
   return (
     // data-access-tier / data-access-locked: the central check's answer for this lesson (public — the lists show the same
     // Pro locks); LESSON-PERF-B3's live gate reads them to prove the cached anonymous answer follows an admin change
-    <div id={READER_ID} suppressHydrationWarning className={`group/reader py-8 lg:py-12 ${l.reader}`} data-master-lesson="" data-access-tier={data.lesson ? page.access : undefined} data-access-locked={data.lesson ? String(page.locked) : undefined}>
+    <div id={READER_ID} suppressHydrationWarning className="group/reader py-8 lg:py-12" data-master-lesson="" data-access-tier={data.lesson ? page.access : undefined} data-access-locked={data.lesson ? String(page.locked) : undefined}>
       {/* focus mode is restored before paint (no flash, no layout shift) */}
       <script dangerouslySetInnerHTML={{ __html: focusModeScript(READER_ID) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdText(jsonLd) }} />
@@ -295,16 +297,16 @@ export async function MasterLessonPageView({ segments, language, courseSlug = nu
             ))}
           </nav>
 
-          <article className={l.article} data-article="">
-            <header className={l.lessonHead}>
-              <p className={l.kicker}>
+          <article data-article="">
+            <header data-lr="head">
+              <p data-lr="kicker">
                 {/* COURSE-POLISH-1: "<Subject> · <Topic>" — never the internal level word */}
                 {[courseSubject ?? data.node.subjectName, data.node.topicName].filter(Boolean).join(" · ") || "Lesson"}
               </p>
-              <h1 className={l.lessonTitle}>{title}</h1>
-              {version?.meta.summary && <p className={l.summary}>{version.meta.summary}</p>}
+              <h1 data-lr="title">{title}</h1>
+              {version?.meta.summary && <p data-lr="summary">{version.meta.summary}</p>}
               {page.body && (
-                <div className={l.metaLine}>
+                <div data-lr="meta">
                   {lessonOf && <span data-lesson-of="">{lessonOf}</span>}
                   {page.minutes !== null && (
                     <span className="inline-flex items-center gap-1 text-body-sm text-fg-secondary" data-testid="lesson-minutes">
@@ -313,7 +315,7 @@ export async function MasterLessonPageView({ segments, language, courseSlug = nu
                   )}
                   {data.lesson?.hi && (
                     // UI-4 D6: the compact EN · हिं switch (only when Hindi is published); full names for screen readers
-                    <span className={l.toggle} role="group" aria-label="Lesson language" data-testid="lesson-language-toggle">
+                    <span data-lr="toggle" role="group" aria-label="Lesson language" data-testid="lesson-language-toggle">
                       <Link href={`${learnHref(data.node.hierarchyPath, "en")}${courseQuery}`} aria-current={page.shown === "en" ? "true" : undefined} lang="en" aria-label="English">
                         EN
                       </Link>
