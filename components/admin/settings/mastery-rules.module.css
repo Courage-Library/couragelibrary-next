@@ -1,0 +1,30 @@
+/* TOPIC-MASTERY-1b — the Topic mastery rules editor's layout only (route-level CSS: the root stylesheet has ~148 B left). */
+.grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+@media (min-width: 640px) {
+  .grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.num {
+  max-width: 7rem;
+  font-variant-numeric: tabular-nums;
+}

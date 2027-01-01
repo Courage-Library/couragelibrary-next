@@ -7,6 +7,8 @@ import { loadGallery } from "@/lib/media/site-media";
 import { BrandPanel } from "@/components/admin/settings/brand-panel";
 import { brandLogoFrom, squareMarkUrl } from "@/lib/brand/brand-rules";
 import { StudioPageHeader } from "@/components/admin/studio/studio-page";
+import { MasteryRulesPanel } from "@/components/admin/settings/mastery-rules-panel";
+import { getTopicMasterySettings } from "@/lib/admin/topic-mastery-settings";
 
 export const dynamic = "force-dynamic";
 
@@ -14,8 +16,8 @@ export const revalidate = 0;
 
 /**
  * Courage Studio — SETTINGS (decision #84, admin only, READ ONLY). Shows the Studio settings and where each value comes
- * from (a row in premium_system_configs, or the documented default). Changing a value is an owner / migration step —
- * this page never writes.
+ * from (a row in premium_system_configs, or the documented default). Changing a Studio value is an owner / migration
+ * step. The brand, the library photos and (TOPIC-MASTERY-1b) the Topic mastery rules are edited here, each audited.
  */
 async function currentBrand() {
   const { data } = await createAdminServerSupabaseClient().from("site_media").select("key, path, alt, width, height");
@@ -31,8 +33,8 @@ async function currentBrand() {
 }
 
 export default async function AdminSettingsPage() {
-  await requireAdminPage({ permission: "system.view", path: "/admin/system" });
-  const s = await getAdminStudioSettings();
+  const ctx = await requireAdminPage({ permission: "system.view", path: "/admin/system" });
+  const [s, mastery] = await Promise.all([getAdminStudioSettings(), getTopicMasterySettings()]);
   // exam names for EXAM_REQUIRES_BILINGUAL (the setting holds ids); an unreadable list shows the ids
   let bilingual = s.bilingualExamIds.join(", ");
   if (s.bilingualExamIds.length) {
@@ -48,12 +50,28 @@ export default async function AdminSettingsPage() {
     <div className="flex max-w-3xl flex-col gap-4">
       <StudioPageHeader
         title="Settings"
-        description="Courage Studio settings below are read only here (values are changed by the owner). The brand images and the library photos for the home page are managed here."
+        description="Courage Studio settings below are read only here (values are changed by the owner). The brand images, the library photos for the home page and the topic mastery rules are managed here."
       />
       {/* HOME-1 (131): brand assets (admin only, audited); fresh read (not the cached one) */}
       <BrandPanel current={await currentBrand()} />
       {/* HOME-1 (130): the library photos on the home page (admin only, audited) */}
       <LibraryGalleryPanel photos={await loadGallery()} />
+      {/* TOPIC-MASTERY-1b: the rules behind the students' topic statuses (adaptive.configure to edit; audited first) */}
+      {mastery.ok ? (
+        <MasteryRulesPanel
+          key={`${mastery.updatedAt ?? "none"}-${mastery.rowEnabled}`}
+          rules={mastery.rules}
+          source={mastery.source}
+          rowEnabled={mastery.rowEnabled}
+          updatedAt={mastery.updatedAt}
+          lastChangedAt={mastery.lastChangedAt}
+          canEdit={ctx.can("adaptive.configure")}
+        />
+      ) : (
+        <p role="alert" className="rounded-card border border-danger-200 bg-danger-50 px-3 py-2 text-[13px] text-danger-800" data-mastery-rules-error="">
+          The topic mastery rules could not be read. Reload the page to try again.
+        </p>
+      )}
       <ul className="flex flex-col gap-3">
         {rows.map((r) => (
           <li key={r.key} className="rounded-card border border-line bg-surface p-4">

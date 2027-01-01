@@ -12154,6 +12154,7 @@ export type Database = {
           user_id: string
         }[]
       }
+      fn_topic_status: { Args: { p_topic_ids: string[] }; Returns: Json }
       fn_transition_passage_set: {
         Args: {
           p_actor: string

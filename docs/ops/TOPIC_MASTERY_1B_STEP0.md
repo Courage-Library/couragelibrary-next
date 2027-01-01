@@ -113,3 +113,19 @@ which includes TM-1a `08e796b7`). Nothing written anywhere but this file. No dat
   address.
 - If UI-4 starts its build before TM-1b is on main, it keeps its approved no-chip plan. The switch-on then becomes a
   follow-up there, as in UI-1.
+
+## 8. Owner decisions (1 Jan 2027)
+
+D1–D6 approved as recommended:
+- D1: TM-1b ships only the helper and the editor; UI-1 and UI-4 do the switch-on.
+- D2: the helper returns status, steps, answered and accuracy.
+- D3: when the status is unknown, the lane's learned-only rail is the fallback.
+- D4: the editor uses `adaptive.configure`.
+- D5 (a) confirmed: the audit row is written first, a "failed" row is added if the save fails, and no change is ever unaudited.
+- D6 (a) confirmed: the lane writes no settings row, and the defaults apply until the owner saves in the editor on production.
+
+Other conditions:
+- Gate changes are shown as exact diffs, then STOP for a named OK.
+- If /admin/system is over its budget, STOP; no raise.
+- The helper fails closed ("unknown", never a fake status).
+- Prepush; push on "release"; ONE live dispatch.
