@@ -259,6 +259,31 @@ already-registered address with the normal obfuscated success (no mail is sent),
 one and "check your e-mail" for the other — that reveals which addresses have an account. Same rule as AUTH-RESIL D5:
 only "Supabase not reached" (network / timeout / 0 / 502 / 503) may differ from the success answer, and then identically
 for every address. Auth lane → its gates + one live dispatch.
+- **Built (owner OK 1 Jan 2027, D1–D3):** `signupAction` only. D1 not reached (network / timeout / 0 / 502 / 503) →
+  "send-failed" for every address, no count reset; 500 / 504 → the normal "check your e-mail" answer. D2 of the 429s only
+  `over_request_rate_limit` (per IP, before the address) still says "too many attempts"; `over_email_send_rate_limit` and
+  a 429 without a code are answered success-shaped (that limit fires only for an address a mail would go to: two sign-ups
+  of one address within 60 s told a new address from an existing account). D3 the try count starts on every "check your
+  e-mail" answer (the AUTH-RESIL rule). Gate: AUTH-RESIL A-8.
+
+
+## AUTH-429-ENUM (owner, 2027-01-01 — from AUTH-SIGNUP-ENUM Step 0, D4): reset request and code resend tell a known address by its 429 (OPEN; separate small lane)
+
+Supabase answers `over_email_send_rate_limit` (per address, one mail per 60 s; also the project's mail quota) only when it
+would send a mail. The reset request (`forgotPasswordAction`) and the code resend (`resendCodeAction`, both kinds) map
+every 429 to "rate-limited": a second request for the same address within 60 s says "too many attempts" for a known
+address (reset) or an unconfirmed sign-up (resend) but "check your e-mail" / "resent" for an unknown one. Fix as in
+AUTH-SIGNUP-ENUM D2: only the per-IP `over_request_rate_limit` and our own Cloudflare limiters (decided before Supabase)
+stay "rate-limited"; the per-address 429 is answered success-shaped. Changes `actions.ts` and `otp-actions.ts` (pinned
+fingerprints: named OK) and the AUTH-RESIL A-2 / A-3 expectations; auth lane → one live dispatch.
+
+
+## AUTH-TIMING-ENUM (owner, 2027-01-01 — from AUTH-SIGNUP-ENUM Step 0; LOW priority): response time tells a known address (OPEN)
+
+Supabase answers a sign-up for an address with a confirmed account (no mail sent) faster than one for a new address (a
+mail is sent before it answers); the reset request the other way round. The answers are identical, the time is not.
+Not fixable by the answer text; options are a minimum response time on the e-mail sending actions or sending mail
+asynchronously on the Supabase side. Measure first (prod anonymous timing is not allowed from a lane: fixture or owner).
 
 
 ## GATE-RESOLVER-FLAKE (owner, 2026-12-31 — from AUTH-RESIL): gate module resolvers treat any fs error as "missing" (OPEN; separate small lane)

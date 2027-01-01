@@ -2,7 +2,7 @@
 'use strict';
 /**
  * AUTH-RESIL (owner 31 Dec 2026, RESILIENCE-AUDIT R23 + R24, decisions D5 + D6) — offline gate.
- * The REAL app/(site)/auth/actions.ts (password reset request), app/(site)/auth/otp-actions.ts (code check + resend)
+ * The REAL app/(site)/auth/actions.ts (password reset request + sign-up), app/(site)/auth/otp-actions.ts (code check + resend)
  * and lib/auth/otp-attempts.ts, with Supabase, next/headers and the Workers rate-limit bindings mocked.
  *   A-1 isSendOutage: true only when Supabase was not reached (network / timeout / status 0 / 502 / 503); false for a
  *       500 (the mail-server failure Supabase gives only for an address with an account), a 504 and every other answer
@@ -16,6 +16,10 @@
  *   A-5 no refund: a code check that fails because Supabase was not reached still used its try (claim only)
  *   A-6 the text: the owner's words exactly, a form-level line on the forms, shown as sent on the code screen
  *   A-7 nothing raw: no address, IP or key in a limiter key, a counter key or a log line
+ *   A-8 sign-up (AUTH-SIGNUP-ENUM, owner D1–D3, 1 Jan 2027): not reached → the same "couldn't send" for a new and an
+ *       existing address, no count reset; a mail outage (500) / 504 / e-mail send limit for a NEW address gives exactly
+ *       the answer an existing address gets (Supabase sends it nothing), and the count starts for both; only the per-IP
+ *       request limit and the checks made before the address (weak password, captcha, sign-up closed) still say so
  * Every check has negative controls (a broken copy must fail it). Fake values only; nothing connects.
  */
 const fs = require('fs');
@@ -61,10 +65,11 @@ const UNKNOWN = 'nobody.here@example.com';
 const IP = '203.0.113.77'; // TEST-NET-3
 const st = {};
 const resetState = () => {
-  st.calls = { verify: [], resend: [], reset: [], rpc: [], limit: [], logs: [] };
+  st.calls = { verify: [], resend: [], reset: [], signup: [], rpc: [], limit: [], logs: [] };
   st.sbVerify = { data: null, error: { code: 'otp_expired', status: 403, message: 'Token has expired or is invalid' } };
   st.sbResend = () => ({ data: {}, error: null });
   st.sbReset = () => ({ data: {}, error: null });
+  st.sbSignup = () => ({ data: { user: { id: 'n', identities: [{}] }, session: null }, error: null });
   st.ip = IP;
   st.env = {};
   st.limits = null; // null → every limiter allows; else { BINDING: limit } counted per key (one 60 s window)
@@ -78,6 +83,7 @@ const userClient = () => ({
     verifyOtp: async (a) => (st.calls.verify.push(a), st.sbVerify),
     resend: async (a) => (st.calls.resend.push(a), st.sbResend(a.email)),
     resetPasswordForEmail: async (email, opts) => (st.calls.reset.push({ email, opts }), st.sbReset(email)),
+    signUp: async (a) => (st.calls.signup.push(a), st.sbSignup(a.email)),
   },
 });
 class RedirectSignal extends Error {}
@@ -202,6 +208,14 @@ const forgot = async (email) => {
     throw e;
   }
 };
+const signup = async (email, password = 'abcdefg1') => {
+  try {
+    return await fresh(FORMS).signupAction(null, fd({ fullName: 'A Student', email, password }));
+  } catch (e) {
+    if (e instanceof RedirectSignal) return { redirect: e.message };
+    throw e;
+  }
+};
 const resets = () => st.calls.rpc.filter((r) => r.p_action === 'reset').length;
 
 // errors as supabase-js reports them
@@ -271,7 +285,7 @@ test('A-2 reset request: "couldn\'t send" only when not reached, the same for ev
   await run(checkForgot);
   await fires('A-2 outage answered like a success', FORMS, mut('  if (error && isSendOutage(error)) {', '  if (error && isSendOutage(error) && Date.now() < 0) {'), checkForgot);
   await fires('A-2 a 500 says couldn\'t send', FORMS, mut('  if (error && isSendOutage(error)) {', '  if (error && (isSendOutage(error) || (error as { status?: number }).status === 500)) {'), checkForgot);
-  await fires('A-2 the answer depends on the address', FORMS, mut('    return fail("send-failed");', '    return fail((email as string).startsWith("known") ? "send-failed" : "generic");'), checkForgot);
+  await fires('A-2 the answer depends on the address', FORMS, mut('    logAuthError("password-reset-unreachable", error);\n    return fail("send-failed");', '    logAuthError("password-reset-unreachable", error);\n    return fail((email as string).startsWith("known") ? "send-failed" : "generic");'), checkForgot);
   await fires('A-2 the count starts after a failed send', FORMS, mut('    logAuthError("password-reset-unreachable", error);\n    return fail("send-failed");', '    logAuthError("password-reset-unreachable", error);\n    await resetAfterSend("recovery", email as string);\n    return fail("send-failed");'), checkForgot);
 });
 
@@ -422,6 +436,71 @@ test('A-7 nothing raw in keys or logs', async () => {
   await fires('A-7 raw address to the limiter', LIB, mut('key: emailKey(secret, email)', 'key: email'), checkRaw);
   await fires('A-7 address in the log', LIB, mut('    console.error("[auth] otp-email-limit binding missing", { which });', '    console.error("[auth] otp-email-limit binding missing", { which, email });'), checkRaw);
   await fires('A-7 e-mail key = code key', LIB, mut('hmac(secret, "otp-email", address(email))', 'hmac(secret, "otp-code\\u0000signup", address(email))'), checkRaw);
+});
+
+// ---------- A-8 sign-up (AUTH-SIGNUP-ENUM) ----------
+// What Supabase answers an address that already has a confirmed account: the obfuscated user, no mail, no error
+const EXISTING = () => ({ data: { user: { id: 'obfuscated', identities: [] }, session: null }, error: null });
+// errors Supabase gives only when it would send a mail, i.e. for a NEW (or unconfirmed) address
+const SIGNUP_AFTER_READ = [
+  { status: 500, code: 'unexpected_failure', name: 'AuthApiError', message: 'Error sending confirmation email' },
+  { status: 500, code: 'unexpected_failure', name: 'AuthApiError', message: 'smtp: dial tcp: i/o timeout' },
+  { status: 504, name: 'AuthRetryableFetchError', message: 'Gateway Timeout' },
+  { status: 429, code: 'over_email_send_rate_limit', name: 'AuthApiError', message: 'For security purposes, you can only request this after 52 seconds.' },
+  { status: 429, code: 'over_email_send_rate_limit', name: 'AuthApiError', message: 'email rate limit exceeded' },
+  { status: 429, name: 'AuthApiError', message: 'Too many requests' },
+  { status: 422, code: 'user_already_exists', name: 'AuthApiError', message: 'User already registered' },
+];
+async function checkSignup() {
+  for (const err of NOT_REACHED) {
+    st.calls.rpc = [];
+    st.sbSignup = () => ({ data: { user: null, session: null }, error: err });
+    const a = await signup(KNOWN);
+    const b = await signup(UNKNOWN);
+    assert(a.code === 'send-failed' && a.error === SEND_FAILED && !a.success, `A-8 not reached → send-failed with the owner's words (${JSON.stringify(a)})`);
+    assert(JSON.stringify(a) === JSON.stringify(b), `A-8 not reached: byte-identical for every address (${JSON.stringify([a, b])})`);
+    assert(resets() === 0, 'A-8 not reached: no code went out, so the try count does not start again');
+  }
+  const answers = [];
+  for (const err of SIGNUP_AFTER_READ) {
+    st.calls.rpc = [];
+    st.sbSignup = (email) => (email === KNOWN ? EXISTING() : { data: { user: null, session: null }, error: err });
+    const a = await signup(KNOWN);
+    const b = await signup(UNKNOWN);
+    answers.push(JSON.stringify(a), JSON.stringify(b));
+    assert(JSON.stringify(a) === JSON.stringify(b), `A-8 ${err.status} ${err.code || ''}: the new address gets the existing address's answer (${JSON.stringify([a, b])})`);
+    assert(resets() === 2, `A-8 ${err.status} ${err.code || ''}: a "check your e-mail" answer starts the count for both addresses (owner D3)`);
+  }
+  st.sbSignup = () => ({ data: { user: { id: 'n', identities: [{}] }, session: null }, error: null });
+  answers.push(JSON.stringify(await signup(UNKNOWN)));
+  assert(new Set(answers).size === 1 && answers[0].includes('"code":"check-email"'), `A-8 500 / 504 / e-mail limit / exists / success: one identical answer (${[...new Set(answers)].join(' | ')})`);
+  // decided before Supabase looks up the address: still told, and the same for every address
+  for (const [err, want] of [
+    [{ status: 429, code: 'over_request_rate_limit', name: 'AuthApiError', message: 'Request rate limit reached' }, 'rate-limited'],
+    [{ status: 422, code: 'weak_password', name: 'AuthWeakPasswordError', message: 'Password is known to be weak and easy to guess', reasons: ['pwned'] }, 'leaked-password'],
+    [{ status: 400, code: 'captcha_failed', name: 'AuthApiError', message: 'captcha protection: request disallowed' }, 'captcha-failed'],
+    [{ status: 422, code: 'signup_disabled', name: 'AuthApiError', message: 'Signups not allowed for this instance' }, 'signup-closed'],
+  ]) {
+    st.calls.rpc = [];
+    st.sbSignup = () => ({ data: { user: null, session: null }, error: err });
+    const a = await signup(KNOWN);
+    const b = await signup(UNKNOWN);
+    assert(a.code === want && JSON.stringify(a) === JSON.stringify(b), `A-8 ${err.code}: "${want}" for every address (${JSON.stringify([a, b])})`);
+    assert(resets() === 0, `A-8 ${err.code}: a refusal never starts the count`);
+  }
+  assert(st.calls.signup.length > 0 && st.calls.logs.some((l) => l.includes('sign-up-unreachable')) && st.calls.logs.some((l) => l.includes('[auth] sign-up failed')), 'A-8 both sign-up failure kinds are logged');
+  assert(!/known\.student|nobody\.here|example\.com|abcdefg1/.test(JSON.stringify([st.calls.logs, st.calls.rpc])), 'A-8 no address or password in a log line or a counter call');
+}
+test('A-8 sign-up: the same answer for a new and an existing address in every failure case', async () => {
+  await run(checkSignup);
+  await fires('A-8 outage answered like a success', FORMS, mut('    if (isSendOutage(error)) {', '    if (isSendOutage(error) && Date.now() < 0) {'), checkSignup);
+  await fires('A-8 a 500 says couldn\'t send', FORMS, mut('    if (isSendOutage(error)) {', '    if (isSendOutage(error) || error.status === 500) {'), checkSignup);
+  await fires('A-8 the old generic answer on a 500', FORMS, mut('      logAuthError("sign-up", error);\n', '      logAuthError("sign-up", error);\n      return fail("generic");\n'), checkSignup);
+  await fires('A-8 the e-mail send limit told apart', FORMS, mut('(code === "rate-limited" && error.code === "over_request_rate_limit")', 'code === "rate-limited"'), checkSignup);
+  await fires('A-8 the per-IP limit no longer told', FORMS, mut('error.code === "over_request_rate_limit"', 'error.code === "over_request_rate_limit_x"'), checkSignup);
+  await fires('A-8 the count starts after a failed send', FORMS, mut('      logAuthError("sign-up-unreachable", error);\n      return fail("send-failed");', '      logAuthError("sign-up-unreachable", error);\n      await resetAfterSend("signup", email);\n      return fail("send-failed");'), checkSignup);
+  await fires('A-8 no count on a masked failure', FORMS, mut('  await resetAfterSend("signup", email);\n  return { success', '  if (!error) await resetAfterSend("signup", email);\n  return { success'), checkSignup);
+  await fires('A-8 the answer depends on the address', FORMS, mut('      return fail("send-failed");\n    }\n    // "already registered"', '      return fail(email.startsWith("known") ? "send-failed" : "generic");\n    }\n    // "already registered"'), checkSignup);
 });
 
 // ---------- run ----------

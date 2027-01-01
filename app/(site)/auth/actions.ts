@@ -126,12 +126,21 @@ export async function signupAction(prevState: AuthState | null, formData: FormDa
   });
 
   if (error) {
+    // AUTH-SIGNUP-ENUM (owner D1, 1 Jan 2027; rule of AUTH-RESIL D5): Supabase could not be reached (network / timeout /
+    // 502 / 503), so it never saw the address: one "couldn't send" answer for every address; no code went out, no reset
+    if (isSendOutage(error)) {
+      logAuthError("sign-up-unreachable", error);
+      return fail("send-failed");
+    }
     // "already registered" must look exactly like a new sign-up (no enumeration).
     if (!isAccountExistenceError(error)) {
       const code = mapAuthError(error);
-      if (code === "rate-limited" || code === "weak-password" || code === "leaked-password" || code === "invalid-email" || code === "signup-closed" || code === "captcha-failed") return fail(code);
+      // Decided before Supabase looks up the address, so these reveal nothing. Owner D2: of the 429s only the per-IP
+      // request limit; the e-mail send limit (over_email_send_rate_limit) fires only for an address a mail would go to.
+      if ((code === "rate-limited" && error.code === "over_request_rate_limit") || code === "weak-password" || code === "leaked-password" || code === "invalid-email" || code === "signup-closed" || code === "captcha-failed") return fail(code);
       logAuthError("sign-up", error);
-      return fail("generic");
+      // Trouble after Supabase read the address (500 / 504 / e-mail send limit, e.g. a mail outage for a NEW address
+      // while an existing one gets the normal answer): success-shaped, so the answer does not depend on the address.
     }
   } else if (data?.session && data.user) {
     // Only when email confirmation is off (not our configuration): a session exists, so continue signed in.
@@ -140,7 +149,8 @@ export async function signupAction(prevState: AuthState | null, formData: FormDa
   }
 
   // Email confirmation on (our configuration): same answer for a new and for an existing address.
-  // OTP-ATTEMPT-LIMIT (186): the new code's 5 tries start again (never changes the answer)
+  // OTP-ATTEMPT-LIMIT (186): the new code's 5 tries start again (never changes the answer); owner D3: on every
+  // "check your e-mail" answer, so the count never depends on the address
   await resetAfterSend("signup", email);
   return { success: AUTH_NOTICES["check-email"].text, code: "check-email" };
 }

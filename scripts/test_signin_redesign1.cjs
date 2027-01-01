@@ -289,7 +289,7 @@ const AUTH_LOGIC_PINS = {
   // AUTH-HARDEN-1-CAPTCHA (owner 21 Dec) + PRIVACY-1 Phase A (owner-approved mockup #127, 2026-12-21: the Google nonce is
   // minted for the delete confirm screen too); merged content re-pinned on the rebase onto 9471e06f (23 Dec 2026)
   "middleware.ts": "53f5df27781ddee9",
-  "app/(site)/auth/actions.ts": "de3573b27be1554d", // SIGNED-IN-DEVICES (owner 26 Dec 2026): logoutAction local + signOutEverywhereAction (global); AUTH-RESIL (owner named OK 31 Dec 2026, D5): reset request "send-failed" only when Supabase was not reached (was 209de86256b63819)
+  "app/(site)/auth/actions.ts": "8e9e5e1286e731ce", // SIGNED-IN-DEVICES (owner 26 Dec 2026): logoutAction local + signOutEverywhereAction (global); AUTH-RESIL (owner named OK 31 Dec 2026, D5): reset request "send-failed" only when Supabase was not reached (was 209de86256b63819); AUTH-SIGNUP-ENUM (owner named OK 1 Jan 2027, D1–D3): sign-up answers identically for new and existing addresses in every failure case (was de3573b27be1554d)
   "app/(site)/auth/google-actions.ts": "f7e8c9e35928b012",
   // ONBOARD-1 (2026-12-19): the callback sends a sign-in through postLoginTarget (AGE-18 sync + setup redirect, D2)
   "app/(site)/auth/callback/route.ts": "e2ccf4378f20c965",

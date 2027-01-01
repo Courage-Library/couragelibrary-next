@@ -449,8 +449,11 @@ const SERVER_PINS = {
   // start the new code's try count after their success-shaped answer; validation unchanged (scripts/test_otp_attempt_limit.cjs L-9);
   // re-pinned 26 Dec 2026 for SIGNED-IN-DEVICES (owner decisions 3 + 7): logoutAction signs out this device only and the
   // former global sign-out is signOutEverywhereAction; + the "device-signed-out" notice; validation unchanged
-  // (scripts/test_signed_in_devices.cjs V-3 / V-6)
-  'app/(site)/auth/actions.ts': 'de3573b27be1554d',
+  // (scripts/test_signed_in_devices.cjs V-3 / V-6);
+  // re-pinned 1 Jan 2027 for AUTH-SIGNUP-ENUM (owner named OK, D1–D3): signupAction's error answers no longer depend on the
+  // address (not reached → send-failed; 500 / 504 / e-mail send limit → check-email); validation unchanged
+  // (scripts/test_auth_resil.cjs A-8) (was de3573b27be1554d)
+  'app/(site)/auth/actions.ts': '8e9e5e1286e731ce',
   'app/(site)/confirm-age/actions.ts': '98e9c5d5d1acdaa8',
   // PROPOSED re-pin 26 Dec 2026 for ONBOARD-FIX-1 Part B (owner-approved server change, migration 188; owner approval BY NAME
   // before push): both delete paths pass the optional survey, checked by parseSurveyField, into the request; validation
