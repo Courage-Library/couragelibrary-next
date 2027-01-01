@@ -8,7 +8,7 @@
  */
 import { createAdminServerSupabaseClient } from '@/lib/supabase/server';
 import { guardAdminAction } from '@/lib/auth/require-admin';
-import { runWorkersAiJson } from '@/lib/ai/workers-ai';
+import { runWorkersAiJson, workersAiConfigured } from '@/lib/ai/workers-ai';
 import {
   CA_AI_DRAFT_AUDIT_ACTION,
   CA_AI_MODEL,
@@ -157,7 +157,7 @@ export class CaMcqService {
   }
 
   /**
-   * One AI draft. Order: permission → switch → story rules → the counter row (audit, BEFORE the call; no row = no call)
+   * One AI draft. Order: permission → switch → secrets configured (else AI_NOT_CONFIGURED: no row, no call) → story rules → the counter row (audit, BEFORE the call; no row = no call)
    * → the count for today (IST) ≤ cap → the call (story text only) → schema + sanitizing. Nothing is saved: the reviewer
    * gets the draft in the form and saves it (or not).
    */
@@ -166,6 +166,7 @@ export class CaMcqService {
     if (!who) return fail('UNAUTHORIZED', 'Admin or staff privileges required.');
     const env = this.env();
     if (!caAiDraftOn(env)) return fail('AI_DRAFT_OFF', 'AI drafts are switched off. Write the question yourself.');
+    if (this.seams.ai === undefined && !workersAiConfigured(env)) return fail('AI_NOT_CONFIGURED', 'AI is not configured yet (the owner sets the Workers AI secrets). Write the question yourself.');
     const db = this.db();
     const s = await this.readStory(db, articleId);
     if ('error' in s) return fail(s.error.startsWith('READ_FAILED') ? 'READ_FAILED' : s.error, s.error);
@@ -194,6 +195,7 @@ export class CaMcqService {
 
     const r = await runWorkersAiJson(CA_AI_MODEL, buildMcqMessages({ ...s.version, summary: s.version.summary, eventDate: s.newsDate }), MCQ_JSON_SCHEMA, {
       seam: this.seams.ai,
+      env,
     });
     if (!r.ok) return fail(r.code, 'The AI did not answer. Write the question yourself, or try again.');
     const parsed = parseMcqDraft(aiReplyBody(r.body));

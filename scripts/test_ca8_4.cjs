@@ -18,7 +18,10 @@
  *        signed in; a failed read = no button; the button renders nothing until then; fn_memory_lock_add untouched
  *   S-09 the routes: admin guard current_affairs.edit; save also needs questions.add; quiz routes use the IST day
  *   S-10 the quiz audit rows use the real admin_audit_logs columns; the admin detail read never selects content_body
- *   S-11 the Workers AI binding is declared and the switch is not turned on in the repo
+ *   S-11 Workers AI over the REST API (owner Option 1, 1 Jan 2027): no "ai" binding in wrangler.jsonc; the call is
+ *        server-only, the token / account id are Worker secrets read only in lib/ai/workers-ai.ts, never logged, never in
+ *        the URL / body / a returned result; a missing secret = AI_NOT_CONFIGURED with no call and no counter row; the
+ *        switch is not turned on in the repo
  * Every rule has negative controls: the same rule on a broken copy must fail.
  * Run: node scripts/test_ca8_4.cjs
  */
@@ -521,11 +524,77 @@ async function ruleAuditAndDetail(o = {}) {
   assert(/if \(res\.error\) throw new Error\(`MAPPINGS_READ_FAILED: /.test(d), 'a failed mapping read in the detail is not an error (the drawer would wipe the stored lists)');
 }
 
-async function ruleBinding(o = {}) {
+async function ruleTransport(o = {}) {
   const w = o[WRANGLER] ?? read(WRANGLER);
-  assert(/"ai": \{ "binding": "AI" \}/.test(w), 'the Workers AI binding is not declared');
+  assert(!/"ai"\s*:/.test(code(w)), 'a Workers AI binding is declared in wrangler.jsonc (it makes populateCache open a remote session)');
   assert(!/CA_AI_DRAFT_ENABLED"?\s*:\s*"true"/.test(w), 'the AI switch is turned on in the repo (owner-only, default OFF)');
-  assert(/"CA_AI_DRAFT_ENABLED"/.test(read(MCQ)) || /CA_AI_DRAFT_ENABLED/.test(read(MCQ)), 'the switch name moved');
+  assert(!/CF_WORKERS_AI_(TOKEN|ACCOUNT_ID)/.test(w), 'the Workers AI secrets appear in wrangler.jsonc (they are Worker secrets)');
+  assert(/CA_AI_DRAFT_ENABLED/.test(read(MCQ)), 'the switch name moved');
+  const src = o[AI] ?? read(AI);
+  const c = code(src);
+  assert(/import "server-only";/.test(src) && !/getCloudflareContext|\.AI\b/.test(c), 'the AI wrapper is not server-only or still uses a binding');
+  assert(!/console\./.test(c), 'the AI wrapper logs');
+  // the secret names are read in the wrapper only (never in a page, component, route or other service)
+  const seen = [];
+  const walk = (d) => { for (const e of fs.readdirSync(path.join(ROOT, d), { withFileTypes: true })) { const r = `${d}/${e.name}`; if (e.isDirectory()) walk(r); else if (/\.(ts|tsx|js|mjs)$/.test(e.name) && r !== AI && /CF_WORKERS_AI_(TOKEN|ACCOUNT_ID)/.test(o[r] ?? read(r))) seen.push(r); } };
+  for (const d of ['app', 'components', 'lib', 'services']) walk(d);
+  assert(seen.length === 0, `the Workers AI secrets are read outside the wrapper: ${seen.join(', ')}`);
+  // behaviour, with a fake fetch and fake values (no network)
+  const M = loadSrc(AI, src);
+  const MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+  const ACCT = 'abcdef0123456789abcdef0123456789';
+  const TOKEN = 'fake-token-for-the-gate-0123456789';
+  const msgs = [{ role: 'user', content: 'story text' }];
+  const logged = [];
+  const saved = {};
+  for (const k of ['log', 'info', 'warn', 'error', 'debug']) { saved[k] = console[k]; console[k] = (...a) => logged.push(a.map(String).join(' ')); }
+  try {
+    const calls = [];
+    const okFetch = async (url, init) => (calls.push({ url, init }), { ok: true, json: async () => ({ success: true, result: GOOD_REPLY }) });
+    for (const env of [{}, { CF_WORKERS_AI_TOKEN: TOKEN }, { CF_WORKERS_AI_ACCOUNT_ID: ACCT }, { CF_WORKERS_AI_TOKEN: TOKEN, CF_WORKERS_AI_ACCOUNT_ID: 'not-an-account' }]) {
+      calls.length = 0;
+      const r = await M.runWorkersAiJson(MODEL, msgs, {}, { env, fetchImpl: okFetch });
+      assert(!r.ok && r.code === 'AI_NOT_CONFIGURED' && calls.length === 0, 'a missing or malformed secret still makes a call');
+    }
+    const env = { CF_WORKERS_AI_TOKEN: TOKEN, CF_WORKERS_AI_ACCOUNT_ID: ACCT };
+    calls.length = 0;
+    const r = await M.runWorkersAiJson(MODEL, msgs, { type: 'object' }, { env, fetchImpl: okFetch });
+    assert(r.ok && JSON.stringify(r.body) === JSON.stringify(GOOD_REPLY) && calls.length === 1, 'a configured call does not return the model result');
+    const c0 = calls[0];
+    assert(c0.url === `https://api.cloudflare.com/client/v4/accounts/${ACCT}/ai/run/${MODEL}` && c0.init.method === 'POST' && c0.init.headers.Authorization === `Bearer ${TOKEN}`, 'not the Cloudflare REST call with the Bearer token');
+    const body = JSON.parse(c0.init.body);
+    assert(!c0.init.body.includes(TOKEN) && !c0.url.includes(TOKEN) && body.response_format && body.response_format.type === 'json_schema', 'the token is in the URL / body, or JSON mode is off');
+    const fails = [
+      async () => ({ ok: false, status: 401, json: async () => ({ success: false, errors: [{ message: `bad ${TOKEN}` }] }) }),
+      async () => ({ ok: true, json: async () => ({ success: false, result: GOOD_REPLY }) }),
+      async () => { throw new Error(`network ${TOKEN}`); },
+    ];
+    for (const f of fails) {
+      const x = await M.runWorkersAiJson(MODEL, msgs, {}, { env, fetchImpl: f });
+      assert(!x.ok && x.code === 'AI_FAILED' && !JSON.stringify(x).includes(TOKEN) && !JSON.stringify(x).includes('network'), 'a failed call passes something on');
+    }
+    let aborted = false;
+    const hang = (url, init) => new Promise((_, rej) => init.signal.addEventListener('abort', () => { aborted = true; rej(new Error('aborted')); }));
+    const t = await M.runWorkersAiJson(MODEL, msgs, {}, { env, fetchImpl: hang, timeoutMs: 20 });
+    assert(!t.ok && t.code === 'AI_TIMEOUT' && aborted, 'a timed-out call is not aborted');
+    // the service: switch ON but no secrets → AI_NOT_CONFIGURED, no counter row, no call
+    const S = load(SVC, o).CaMcqService;
+    const db = fakeDb(storyTables());
+    let fetched = 0;
+    const origFetch = global.fetch;
+    global.fetch = async () => { fetched++; throw new Error('no network in the gate'); };
+    try {
+      S.seams = { sb: db, env: { CA_AI_DRAFT_ENABLED: 'true' }, now: () => NOW, actor: ACTOR };
+      const n = await S.draftWithAi(U(700));
+      assert(!n.success && n.code === 'AI_NOT_CONFIGURED' && (db.tables.admin_audit_logs || []).length === 0 && fetched === 0, 'without the secrets the draft writes a counter row or calls out');
+    } finally {
+      global.fetch = origFetch;
+      S.seams = {};
+    }
+    assert(!logged.some((l) => l.includes(TOKEN)), 'the token reached the console');
+  } finally {
+    for (const k of Object.keys(saved)) console[k] = saved[k];
+  }
 }
 
 // ------------------------------------------------------------------------------------------------ runner
@@ -621,8 +690,14 @@ async function run(name, rule, controls = []) {
     ['content_body back', DETAIL, '              question_text,\n              is_current,', '              question_text,\n              content_body,\n              is_current,'],
     ['detail read error ignored', DETAIL, 'if (res.error) throw new Error(`MAPPINGS_READ_FAILED: ', 'if (res.error) console.warn(`MAPPINGS_READ_FAILED: '],
   ]);
-  await run('S-11 the Workers AI binding is declared; the switch is not on in the repo', ruleBinding, [
-    ['binding removed', WRANGLER, '"ai": { "binding": "AI" }', '"x": {}'],
+  await run('S-11 Workers AI over REST: no binding, server-only, secrets never logged / in URL / returned, missing = no call', ruleTransport, [
+    ['binding back', WRANGLER, '"images": { "binding": "IMAGES" },', '"images": { "binding": "IMAGES" },\n  "ai": { "binding": "AI" },'],
+    ['no configured check', AI, '  if (!workersAiConfigured(env)) return null;\n', ''],
+    ['token logged', AI, '      if (!res.ok) throw new Error("AI_HTTP");', '      if (!res.ok) { console.warn("AI", token); throw new Error("AI_HTTP"); }'],
+    ['failure text passed on', AI, '  } catch {\n    // nothing', '  } catch (e) {\n    return { ok: false, code: "AI_FAILED", detail: String(e) };\n    // nothing'],
+    ['token in the URL', AI, '`${CF_API}${account}/ai/run/${model}`', '`${CF_API}${account}/ai/run/${model}?t=${token}`'],
+    ['no abort on timeout', AI, '      ctl.abort();\n', ''],
+    ['service calls without secrets', SVC, "    if (this.seams.ai === undefined && !workersAiConfigured(env)) return fail('AI_NOT_CONFIGURED',", "    if (false) return fail('AI_NOT_CONFIGURED',"],
   ]);
   console.log(`\nCA-8-4: ${passed}/${passed + failed} passed`);
   process.exit(failed ? 1 : 0);

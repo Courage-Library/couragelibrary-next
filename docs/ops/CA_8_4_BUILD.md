@@ -257,3 +257,43 @@ P2B-LIVE 6/6 (C-0); QB-KEY-1 14/14 (K-6); EXAM-INTAKE-E2-LIVE 18/18 (L-0a lists 
 MOCK-MEDIUM-LIVE 19/19; FLAGS-LIVE 4/4; PAY1-B2B and PAY1-B3 all pass.
 
 Next: prepush on the exact commit, then push on the owner's "release" and ONE live dispatch. CA_AI_DRAFT_ENABLED OFF.
+
+## 10. Prepush red → Workers AI over the REST API (owner Option 1, 1 Jan 2027)
+
+**Why.** Prepush 53085855088 (42363404): WORKER-PROBE failed at `populateCache local`. The `"ai"` binding in
+wrangler.jsonc makes wrangler's `getPlatformProxy` open a REMOTE session, which needs a Cloudflare API token
+(reproduced locally with no login: the control config starts, the `ai` config fails with "Failed to start the remote
+proxy session"; `"remote": false` is ignored). The deploy's `populateCache remote` runs the same call, and the deploy
+token has no Workers AI permission.
+
+**Change.**
+- `wrangler.jsonc`: the `ai` binding is removed (the file equals main again).
+- `lib/ai/workers-ai.ts`: `POST https://api.cloudflare.com/client/v4/accounts/<account>/ai/run/<model>` with
+  `Authorization: Bearer <token>`, same model, JSON mode, 30 s timeout that aborts the request. Server-only. The token
+  and account id come from two Worker secrets, `CF_WORKERS_AI_TOKEN` and `CF_WORKERS_AI_ACCOUNT_ID`; they are read
+  only in this file, never logged, never in the URL, the body or a returned result; a failure returns a bare code.
+- `services/ca-mcq.service.ts`: switch ON but a secret missing or malformed → `AI_NOT_CONFIGURED` ("AI is not
+  configured yet …"), before the daily counter row: no row, no call.
+- CA-8-4 S-11 (owner-named): no binding; server-only; secrets read only in the wrapper; REST URL + Bearer header;
+  token never in URL / body / result / console; missing secret = no call; timeout aborts; service without secrets =
+  no row, no call. 7 negative controls.
+- No CI or deploy file changes. `CA_AI_DRAFT_ENABLED` stays OFF.
+
+**Owner steps — do these yourself, later; never paste the token into chat or the repo.**
+1. Cloudflare dashboard → your profile (top right) → **My Profile → API Tokens → Create Token → Create Custom Token**.
+2. Token name: `courage-library-workers-ai`.
+3. Permissions: **Account → Workers AI → Read** (running a model). If the first AI draft later answers "The AI did not
+   answer", edit the token and add **Account → Workers AI → Edit** (Cloudflare's own "Workers AI" template has both).
+4. Account Resources: **Include → the Courage Library account only**. Client IP Address Filtering: leave empty
+   (Workers call out from changing addresses). TTL: optional end date.
+5. **Continue to summary → Create Token**. Copy the token once (Cloudflare shows it only now).
+6. Account ID: dashboard → **Workers & Pages** → the account ID in the right-hand column (**Copy**).
+7. Set both as Worker **secrets** (not plain variables), either:
+   - Dashboard: **Workers & Pages → the site's Worker → Settings → Variables and Secrets → Add** → Type **Secret** →
+     name `CF_WORKERS_AI_TOKEN`, paste the token → **Deploy**; again for `CF_WORKERS_AI_ACCOUNT_ID` with the account ID;
+   - or in a terminal on your machine, in the repo folder: `npx wrangler secret put CF_WORKERS_AI_TOKEN` and
+     `npx wrangler secret put CF_WORKERS_AI_ACCOUNT_ID` (paste each when asked).
+   Secrets survive every CI version upload.
+8. Only then switch `CA_AI_DRAFT_ENABLED` to `true` (§1, unchanged). Check: admin → a Critical/High story in review →
+   **Draft with AI** → a draft appears in the form. "AI is not configured yet" = a secret is missing or mistyped.
+9. To revoke or rotate: **API Tokens → the token → Roll** (or Delete), then set `CF_WORKERS_AI_TOKEN` again.
