@@ -152,6 +152,103 @@ function lock() {
     assert(!hl.canStart([], 'build', 1e9).ok && hl.canStart([], 'build', 2e9).ok && hl.canStart([], 'offline', 1e6).ok, 'memory');
     return 'ok';
   });
+  test('lock', 'HL-3 HEAVY-LOCK-RACE: a competitor created between our create and the re-count → our own lock is deleted, we retry and win later', () => {
+    const dir = tmp('heavy-race-');
+    const base = { dir, waitMin: 0.2, pollMs: 5, freeMem: () => 4 * 2 ** 30 };
+    const seen = [];
+    // a build competitor appears right after our exclusive create
+    let planted = false;
+    const rel = hl.take('LANE-A', 'build', {
+      ...base,
+      onCreated: () => { if (!planted) { planted = true; fs.writeFileSync(path.join(dir, 'LANE-B.lock'), 'lane=LANE-B\npid=1\nkind=build\n'); } },
+      log: (l) => {
+        seen.push(l);
+        if (/slot race lost/.test(l)) {
+          const files = fs.readdirSync(dir);
+          assert(!files.includes('LANE-A.lock') && files.includes('LANE-B.lock'), `at the loss: ${files}`);
+          fs.unlinkSync(path.join(dir, 'LANE-B.lock')); // the competitor finishes
+        }
+      },
+    });
+    const won = fs.readdirSync(dir);
+    rel();
+    assert(seen.some((l) => /slot race lost \(2 locks, 2 build\)/.test(l)) && won.join() === 'LANE-A.lock', `${seen.join(' | ')} · ${won}`);
+    // offline: two offline competitors appear → 3 locks > 2 → we give ours back
+    let planted2 = false;
+    const seen2 = [];
+    const rel2 = hl.take('LANE-C', 'offline', {
+      ...base,
+      onCreated: () => { if (!planted2) { planted2 = true; for (const n of ['X', 'Y']) fs.writeFileSync(path.join(dir, `${n}.lock`), `lane=${n}\npid=1\nkind=offline\n`); } },
+      log: (l) => { seen2.push(l); if (/slot race lost/.test(l)) { assert(!fs.existsSync(path.join(dir, 'LANE-C.lock')), 'own lock kept after a loss'); fs.unlinkSync(path.join(dir, 'Y.lock')); } },
+    });
+    const won2 = fs.readdirSync(dir).sort();
+    rel2();
+    fs.rmSync(dir, { recursive: true, force: true });
+    assert(seen2.some((l) => /slot race lost \(3 locks/.test(l)) && won2.join() === 'LANE-C.lock,X.lock', `${seen2.join(' | ')} · ${won2}`);
+    return 'build + offline races: own lock deleted, retry won';
+  });
+  test('lock', 'HL-4 HEAVY-LOCK-RACE: simultaneous acquirers in separate processes — never 2 builds, never 3 slots (6 rounds)', () => {
+    const dir = tmp('heavy-sim-');
+    const child = path.join(dir, 'acq.cjs');
+    const runner = path.join(dir, 'run.cjs');
+    fs.writeFileSync(child, [
+      "const fs = require('fs');",
+      `const hl = require(${JSON.stringify(path.join(__dirname, 'heavy-lock.cjs'))});`,
+      'const [d, lane, kind, startAt, holdMs, out] = process.argv.slice(2);',
+      'while (Date.now() < Number(startAt)) { /* start together */ }',
+      "const rel = hl.take(lane, kind, { dir: d, waitMin: 1, pollMs: 20, freeMem: () => 4 * 2 ** 30, log: (l) => { if (/race lost/.test(l)) fs.appendFileSync(out, `${lane} LOST 0\\n`); } });",
+      'fs.appendFileSync(out, `${lane} ACQ ${Date.now()}\\n`);',
+      'const until = Date.now() + Number(holdMs); while (Date.now() < until) { /* hold */ }',
+      'fs.appendFileSync(out, `${lane} REL ${Date.now()}\\n`);',
+      'rel();',
+    ].join('\n'));
+    fs.writeFileSync(runner, [
+      "const { spawn } = require('child_process'); const fs = require('fs'); const path = require('path');",
+      'const [d, child] = process.argv.slice(2);',
+      "const rounds = [['build', 2], ['build', 2], ['build', 3], ['offline', 3], ['offline', 3], ['offline', 4]];",
+      '(async () => {',
+      '  const res = [];',
+      '  for (let i = 0; i < rounds.length; i++) {',
+      '    const [kind, n] = rounds[i];',
+      '    const lockDir = path.join(d, `locks-${i}`); fs.mkdirSync(lockDir);',
+      '    const out = path.join(d, `out-${i}.txt`); fs.writeFileSync(out, "");',
+      '    const startAt = Date.now() + 700;',
+      '    await Promise.all(Array.from({ length: n }, (_, k) => new Promise((ok) => spawn(process.execPath, [child, lockDir, `L${k}`, kind, String(startAt), "250", out], { stdio: "ignore" }).on("exit", ok))));',
+      '    res.push({ kind, n, lines: fs.readFileSync(out, "utf8").trim().split("\\n") });',
+      '  }',
+      '  process.stdout.write(JSON.stringify(res));',
+      '})();',
+    ].join('\n'));
+    const r = spawnSync(process.execPath, [runner, dir, child], { encoding: 'utf8', timeout: 120000 });
+    fs.rmSync(dir, { recursive: true, force: true });
+    assert(r.status === 0, `runner exit ${r.status}: ${(r.stderr || '').slice(0, 300)}`);
+    let losses = 0;
+    for (const round of JSON.parse(r.stdout)) {
+      const ev = round.lines.map((l) => l.split(' ')).filter((x) => x[1] !== 'LOST').map(([lane, e, t]) => ({ lane, e, t: Number(t) }));
+      losses += round.lines.filter((l) => / LOST /.test(l)).length;
+      const acq = ev.filter((x) => x.e === 'ACQ');
+      assert(acq.length === round.n, `${round.kind}: ${acq.length} of ${round.n} acquired`);
+      // the most holders at any moment (REL sorts before ACQ at the same ms: a slot handed over is not an overlap)
+      let cur = 0; let most = 0;
+      for (const x of ev.sort((a, b) => a.t - b.t || (a.e === 'REL' ? -1 : 1))) { cur += x.e === 'ACQ' ? 1 : -1; most = Math.max(most, cur); }
+      const cap = round.kind === 'build' ? 1 : 2;
+      assert(most <= cap, `${round.kind} ×${round.n}: ${most} held at once (cap ${cap})`);
+    }
+    return `6 rounds, all acquired in turn, caps held; ${losses} race loss(es) resolved by backoff`;
+  });
+  test('lock', 'HL-5 the CLI: --status lists; --lane/--kind -- <cmd> holds the slot during the command and returns its exit code', () => {
+    const dir = tmp('heavy-cli-');
+    const env = { ...process.env, HEAVY_LOCK_DIR: dir };
+    const script = path.join(__dirname, 'heavy-lock.cjs');
+    const held = spawnSync(process.execPath, [script, '--lane', 'CLI-T', '--kind', 'offline', '--', `node -e "process.exit(require('fs').existsSync(require('path').join(process.env.HEAVY_LOCK_DIR,'CLI-T.lock'))?7:0)"`], { env, encoding: 'utf8' });
+    const st = spawnSync(process.execPath, [script, '--status'], { env, encoding: 'utf8' });
+    const bad = spawnSync(process.execPath, [script, '--lane', 'CLI-T'], { env, encoding: 'utf8' });
+    const left = fs.readdirSync(dir);
+    fs.rmSync(dir, { recursive: true, force: true });
+    assert(held.status === 7, `the lock file existed during the command → exit 7; got ${held.status}: ${held.stdout}`);
+    assert(left.length === 0 && /0\/2 slots held/.test(st.stdout) && bad.status === 2, `left ${left} · ${st.stdout} · usage exit ${bad.status}`);
+    return 'ok';
+  });
 }
 
 // ───────────────────────────── train ─────────────────────────────

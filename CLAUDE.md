@@ -32,6 +32,12 @@ live in the runbooks: `docs/ops/RELEASE_RUNBOOK.md` (push, CI, deploy) and `docs
   data-integrity, payment and auth gates always block.
 - **SPEED-RULES-1: parallel work in worktrees.** Each chat works in its own folder, a `git worktree` (e.g.
   `git worktree add ../cl-<topic> -b <branch>`). Never run two chats in one folder.
+- **HEAVY-LOCK (owner, 2026-12-28; HEAVY-LOCK-RACE 2027-01-01):** every heavy job (full offline list, next build,
+  server checks, fixture / screenshot / E2E build) runs through the shared lock script — never a hand-made lock file:
+  `node scripts/ci/heavy-lock.cjs --lane <LANE> --kind offline|build -- <command>` (`--status` shows the slots). Max 2
+  slots on the machine, at most ONE build, a build needs ≥ 1.5 GB free; it waits (checks every minute), creates its lock
+  with an exclusive create and re-counts, backing off if two lanes collided; the lock goes when the job ends. An
+  out-of-memory build is a failed run, never a pass. Never kill another lane's process. Text: `E:\cl-tools\notes\HEAVY-LOCK.md`.
 - **Release train (#141 v2, owner 2027-01-01, RELEASE-TRAIN-2):** CODE-ONLY lanes release together in a train; DB /
   migration, auth / security / RLS, payment and CI / deploy lanes (incl. `scripts/ci/**`, packages, Next / OpenNext /
   wrangler config) still release alone. A lane finishes with a `READY-TRAIN` line in its backlog entry (branch, code

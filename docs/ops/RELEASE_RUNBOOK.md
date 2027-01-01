@@ -4,6 +4,13 @@ The per-release checklists (`RELEASE_HOME_1.md`, …) add their own steps; these
 
 ## Before every push — OFFLINE-LOCAL-1 (owner process fix, 2026-11-03)
 
+**HEAVY-LOCK (owner, 2026-12-28; HEAVY-LOCK-RACE, 2027-01-01):** run every heavy job below (the offline list, a
+build, the server checks, fixture / screenshot / E2E builds) through `node scripts/ci/heavy-lock.cjs --lane <LANE>
+--kind offline|build -- <command>`, never with a hand-made lock file. It takes one of the 2 machine slots (a build also
+needs no other build and ≥ 1.5 GB free), creates its lock with an exclusive create and re-counts the folder; when two
+lanes collided it deletes its own lock and retries after a random backoff (at 14:56:14Z on 1 Jan two hand-made BUILD
+locks were taken at once: 3 heavy jobs, 2 builds). `--status` shows the slots. Gate: RELEASE-TRAIN-2 HL-1–HL-5.
+
 1. Stage every new file first (several gates scan tracked files only).
 2. Run exactly the CI offline list, parsed from the workflow:
 

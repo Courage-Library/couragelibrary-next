@@ -141,6 +141,22 @@ Each item has an owner condition. It is not started until the architect schedule
   a substitute). The 1 Jan runs on 3f6db261 hit a JS heap OOM in SC-BUILD twice → LOCAL-BUILD-HEAP. Rerun once at the
   lane's turn, with Chrome closed and ≥ 1.5 GB free.
 
+## HEAVY-LOCK-RACE (owner, 2027-01-01 — added to RELEASE-TRAIN-2): two lanes both took BUILD locks at 14:56:14Z (BUILT in RELEASE-TRAIN-2, local)
+
+- **Seen:** 3 heavy jobs with 2 builds at once — hand-made lock files are check-then-create, so two lanes that check
+  at the same moment both start.
+- **Fix:** `scripts/ci/heavy-lock.cjs` creates the lock with an exclusive create ('wx'), THEN re-lists the folder; > 2
+  locks, or > 1 build lock for a build (counting its own) → it deletes its own lock and retries after a random backoff
+  (1–5 s, growing to 30 s). A lock still being written counts as a build. Stale rule unchanged (> 90 min + dead PID).
+  New CLI for every lane: `node scripts/ci/heavy-lock.cjs --lane <LANE> --kind offline|build -- <command>` and `--status`.
+- **Proof:** RELEASE-TRAIN-2 HL-3 (a competitor planted between create and re-count: own lock deleted, retry wins; build
+  and offline) and HL-4 (separate processes started at the same instant, 6 rounds: never 2 builds, never 3 slots; the
+  local run lost and resolved 17 races). Negative control (run once, not in the gate): the same code without the
+  re-count fails HL-4 with 2 builds held at once.
+- **Rules:** CLAUDE.md HEAVY-LOCK bullet, RELEASE_RUNBOOK "Before every push", and the shared note
+  `E:\cl-tools\notes\HEAVY-LOCK.md` (owner text kept; a "How" section added). Until RELEASE-TRAIN-2 is on main the
+  note points lanes to the script in C:\cl-release-train-2.
+
 ## LOCAL-BUILD-HEAP (owner, 2027-01-01 — from RELEASE-TRAIN-2): local server-checks build runs out of JS heap at ~2 GB on the 8 GB laptop (OPEN)
 
 - **Seen:** `node scripts/ci/server-checks-local.cjs` on 3f6db261 (RELEASE-TRAIN-2), twice: SC-BUILD exit 134,
