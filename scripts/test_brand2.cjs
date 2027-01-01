@@ -135,7 +135,8 @@ async function offline() {
     // SYLLABUS-UI-1 (owner 2026-11-12): the one named exception — the exam hub (syllabus browser) at ≤ 125 kB
     // RELEASE-1 (owner 2026-12-07): the two learn routes at ≤ 112 until PERF-LEARN-TRIM sets them back to 110
     // SIGNIN-REDESIGN-1 (owner 2026-12-10): the four auth pages at ≤ 125 kB (rotating brand panel)
-    const CAP = { '/exams/[slug]': 125, '/learn/[...path]': 112, '/hi/learn/[...path]': 112, '/auth/login': 125, '/auth/signup': 125, '/auth/forgot-password': 125, '/auth/update-password': 125 };
+    // UI-0 (owner 2027-01-01): the home page at ≤ 111 kB (shared +14 B webpack runtime shift from the (focus) group)
+    const CAP = { '/': 111, '/exams/[slug]': 125, '/learn/[...path]': 112, '/hi/learn/[...path]': 112, '/auth/login': 125, '/auth/signup': 125, '/auth/forgot-password': 125, '/auth/update-password': 125 };
     assert(b.routes['/articles/[slug]'] && rows.every(([k, r]) => r.max <= (CAP[k] ?? 110) && typeof r.baseline === 'number' && r.baseline <= r.max && r.recorded), JSON.stringify(b.routes));
     return rows.map(([k, r]) => `${k} ${r.baseline}/${r.max}`).join(' · ');
   });
