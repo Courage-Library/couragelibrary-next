@@ -348,6 +348,41 @@ function trainPure() {
     assert(!/affected-gates\.cjs['"], *\[/.test(code) && !/runGates\(/.test(code), 'affected-gates never replaces the offline list in the train');
     return 'ok';
   });
+  test('train', 'TR-10 pin file: a lane that CHANGES or REMOVES an existing pin key / value is REFUSED (admission and conflict resolver); only pure lane appends to offline_added pass', () => {
+    const base = { _doc: 'pin doc', before_commit: 'a9d30b6b', expected_changes: { 'UX2A-LIVE': { passed: 18, why: 'w' } }, live: { 'X-LIVE': { job: 'live-gates (db, 1)', passed: 5 } }, offline_before: ['CI-SUPPORT', 'BRAND1'], offline_added: ['CA-8-4', 'UI0-SHELL'] };
+    const txt = (o) => `${JSON.stringify(o, null, 1)}\n`;
+    const clone = () => JSON.parse(JSON.stringify(base));
+    const mainSide = (() => { const o = clone(); o.offline_added.push('MAIN-NEW'); o.live['MAIN-LIVE'] = { job: 'j', passed: 1 }; return o; })();
+    const lanes = {
+      'changes a live passed count': (o) => { o.live['X-LIVE'].passed = 6; },
+      'removes a live pin key': (o) => { delete o.live['X-LIVE']; },
+      'changes an expected_changes value': (o) => { o.expected_changes['UX2A-LIVE'].passed = 19; },
+      'removes an expected_changes entry': (o) => { delete o.expected_changes['UX2A-LIVE']; },
+      'changes a top-level value (before_commit)': (o) => { o.before_commit = 'ffffffff'; },
+      'removes a top-level key (_doc)': (o) => { delete o._doc; },
+      'adds a new top-level key': (o) => { o.extra = 1; },
+      'removes an offline_before id': (o) => { o.offline_before = ['CI-SUPPORT']; },
+      'removes an offline_added id': (o) => { o.offline_added = ['CA-8-4']; },
+      'renames an offline_added id': (o) => { o.offline_added = ['CA-8-4', 'UI0-SHELLX']; },
+      'reorders offline_added': (o) => { o.offline_added = ['UI0-SHELL', 'CA-8-4']; },
+      'appends a duplicate id': (o) => { o.offline_added.push('CA-8-4'); },
+      'appends AND changes a live count': (o) => { o.offline_added.push('LANE-X'); o.live['X-LIVE'].passed = 6; },
+      'appends AND removes an id': (o) => { o.offline_added = ['CA-8-4', 'LANE-X']; },
+    };
+    const accepted = [];
+    for (const [name, change] of Object.entries(lanes)) {
+      const lane = clone(); change(lane);
+      if (t.pinOnlyOfflineAdded(txt(base), txt(lane)) !== null) accepted.push(`admission: ${name}`);
+      if (t.resolvePinJson(txt(base), txt(mainSide), txt(lane)) !== null) accepted.push(`resolver: ${name}`);
+    }
+    assert(!accepted.length, `wrongly accepted — ${accepted.join('; ')}`);
+    // the control: a pure append passes both, and main's own changes are kept
+    const good = clone(); good.offline_added.push('LANE-X');
+    assert((t.pinOnlyOfflineAdded(txt(base), txt(good)) || []).join() === 'LANE-X', 'control: pure append admitted');
+    const merged = JSON.parse(t.resolvePinJson(txt(base), txt(mainSide), txt(good)));
+    assert(merged.offline_added.join() === 'CA-8-4,UI0-SHELL,MAIN-NEW,LANE-X' && merged.live['MAIN-LIVE'] && merged.live['X-LIVE'].passed === 5, `control merge ${JSON.stringify(merged.offline_added)}`);
+    return `${Object.keys(lanes).length} changes / removals refused twice each (${Object.keys(lanes).length * 2}); pure append accepted`;
+  });
 }
 
 /** a real git repo: main + 5 lanes; the train must take a and b, drop c (real conflict), refuse d (DB) and e (no marker) */
