@@ -2,6 +2,18 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## EXAM-AVAILABILITY-MIGRATE (owner D8, UI-1 TODAY, 2027-01-01): one source for "exam live / has mocks / CA live" (OPEN)
+
+- **Why:** audit #7 (student UI audit, 31 Dec 2026): Today's Full mock item linked an exam with 0 published mocks. UI-1 adds
+  `lib/exams/availability.ts` (server only; exams.is_active + fn_public_mock_counts + Current Affairs published, cached 5 min,
+  tag "categories", a failed read is never cached) and Today is its first user (the Full mock item needs >= 1 published mock).
+- **Still deciding on their own:** onboarding's exam picker, `app/(public)/exams/page.tsx`, the FAQ copy
+  (`lib/landing/landing-copy.ts`), and the landing / nav data (`lib/landing/landing-page-data.ts`, same reads, own cache key).
+- **Fix:** each moves to `loadExamAvailability()` (and its helpers `isExamLive` / `examHasPublishedMock`) in its OWN lane, one
+  surface per change, screenshots before / after; no copy change beyond what the source changes. Then retire the duplicate reads.
+- **Gate:** UI1-TODAY pins Today's use; each migrating lane extends it (or adds its own check) so no surface reads
+  fn_public_mock_counts directly once moved.
+
 ## DB-SCRIPT-QUARANTINE (owner, 2027-01-01 — from TOPIC-MASTERY-1): old apply / migration-runner scripts must refuse by design (DONE 1 Jan 2027 by CI-HYGIENE-2 — owner D4 chose "retire": the 11 runners are deleted and gate DB-SCRIPT-QUARANTINE blocks any new one; see the BUILT entry of the same name further down)
 
 - **Why:** on 31 Dec 2026 the TOPIC-MASTERY-1 lane started `scripts/apply_learning_migrations_53_56.cjs` by mistake (a wrong
@@ -34,8 +46,8 @@ Each item has an owner condition. It is not started until the architect schedule
 
 - Decision 202 allows icon sizes 16 / 20 / 24 only and Lucide only. UI-0b fixed the student shell, the nav, every former
   brand-icon place and the `<Icon>` wrapper. It did not sweep the rest: gate **UI-ICONS-1** IC-8 keeps two ceilings that
-  only go down — icon uses not 16 / 20 / 24 px **≤ 411** (the Step 0 count on a9e13b50; the gate's own rule measures 398
-  there and 393 after UI-0b) and hand-drawn inline SVG icons **≤ 87** (85 after UI-0b).
+  only go down — icon uses not 16 / 20 / 24 px **≤ 393** and hand-drawn inline SVG icons **≤ 85** (the values the gate
+  enforces: OFF_SIZE_MAX / HAND_DRAWN_MAX, measured after UI-0b; 398 / 87 on main a9e13b50, the Step 0 count there 411).
 - Step 0 list (file:line, component, px): `docs/ops/UI_0B_ICONS_STEP0.md`. Counts for any commit:
   `node scripts/test_ui_icons1.cjs --counts-at <ref>`. Lower each ceiling to the measured count when an area lands.
 - Sweep area by area with 360 + 1440 screenshots: 12 / 13 / 14 → 16, 18 / 22 → 20. **Decide there** the empty-state art

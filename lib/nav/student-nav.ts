@@ -81,7 +81,7 @@ export interface AccountView {
 }
 
 export interface MenuLink {
-  key: "results" | "mistakeVault" | "profile" | "settings" | "help" | "billing" | "admin";
+  key: "results" | "mistakeVault" | "settings" | "help" | "billing" | "admin";
   href: string;
   label: string;
   /**
@@ -94,15 +94,16 @@ export interface MenuLink {
 }
 
 /**
- * The avatar menu (desktop) / sheet (phone). Desktop: Profile, Settings, Help, Billing, Admin studio (the
- * sidebar already has Mistake Vault); the sheet adds My results (when a list exists) and Mistake Vault first.
- * Language and Sign out are rendered by the component (a switch and the existing sign-out form).
+ * The avatar menu (desktop) / sheet (phone). Desktop: Settings, Help, Billing, Admin studio (the sidebar already has
+ * Mistake Vault); the sheet adds My results (when a list exists). Sign out is rendered by the component (the existing
+ * sign-out form). UI-1 AVATAR DRAWER (owner, 1 Jan 2027): no separate "Profile" item — the drawer's name row is the
+ * link to the Profile page (only while profiles are on: AccountView.profile).
  */
 export function accountLinks(t: NavLabels, a: AccountView, f: StudentFlags, sheet: boolean): MenuLink[] {
   const out: MenuLink[] = [];
   if (sheet && RESULTS_ROUTE) out.push({ key: "results", href: RESULTS_ROUTE, label: t.myResults });
-  // ONBOARD-1 Phase C v3 (owner 24 Dec 2026): Profile · Settings · Help · Sign out — "Study preferences" removed
-  if (a.profile) out.push({ key: "profile", href: "/profile", label: t.profile });
+  // ONBOARD-1 Phase C v3 (owner 24 Dec 2026): Settings · Help · Sign out — "Study preferences" removed; UI-1: Profile is
+  // the name row
   if (a.settings) out.push({ key: "settings", href: "/settings", label: t.settings });
   out.push({ key: "help", href: "/help", label: t.help });
   if (f.payments) out.push({ key: "billing", href: "/billing", label: t.billing });

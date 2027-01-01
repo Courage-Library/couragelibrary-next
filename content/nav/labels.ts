@@ -33,6 +33,9 @@ export interface NavLabels {
   language: string;
   languageNote: string;
   help: string;
+  /** UI-1 (owner, avatar drawer 1 Jan 2027): the drawer's group labels and its help row */
+  study: string;
+  helpSupport: string;
   signOut: string;
   collapse: string;
   expand: string;
@@ -84,6 +87,8 @@ export const NAV_EN: NavLabels = {
   language: "Language",
   languageNote: "Hindi where available",
   help: "Help",
+  study: "Study",
+  helpSupport: "Help & support",
   signOut: "Sign out",
   collapse: "Collapse",
   expand: "Expand",
@@ -134,6 +139,8 @@ export const NAV_HI: NavLabels = {
   language: "भाषा",
   languageNote: "जहाँ उपलब्ध हो, हिंदी",
   help: "मदद",
+  study: "पढ़ाई",
+  helpSupport: "मदद और सहायता",
   signOut: "साइन आउट",
   collapse: "छोटा करें",
   expand: "बड़ा करें",

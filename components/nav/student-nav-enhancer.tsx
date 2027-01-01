@@ -14,9 +14,11 @@ import { LANG_PREF_KEY, SIDEBAR_PREF_KEY } from "@/lib/ui/nav-prefs";
  *     behind does not scroll while a phone sheet is open
  *   - the active item + the top-bar title after client-side navigation (a phone tab lists the keys that light it in
  *     data-student-keys, UI-0: Mistake Vault lights Today on phones)
- *   - language (spec §4, client-side only): EN | हिंदी remembered; on a page with a Hindi version (an hreflang="hi"
- *     alternate in <head>) choosing हिंदी opens it, and later visits of such pages open the Hindi version; elsewhere the
- *     page stays English ("Hindi where available")
+ *   - language (spec §4, client-side only): a remembered हिंदी choice opens the Hindi version of a page that has one
+ *     (an hreflang="hi" alternate in <head>); elsewhere the page stays English ("Hindi where available"). The choice is
+ *     made in Settings › Preparation (ONBOARD-FIX-1: the menu's language buttons are gone, so is their handler)
+ *   - UI-1 avatar drawer: on open, the drawer's facts load from a LAZY chunk (./drawer-facts, import() — not part of this
+ *     first script); no read happens unless the student opens the drawer
  */
 const FOCUSABLE = 'a[href], button:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 const store = {
@@ -57,9 +59,7 @@ export function StudentNavEnhancer() {
     const t = shell.querySelector<HTMLElement>("[data-student-title]");
     if (t) t.textContent = title;
     shell.querySelectorAll<HTMLDetailsElement>("[data-account-menu]").forEach((d) => (d.open = false));
-    const pref = store.get(LANG_PREF_KEY) === "hi" ? "hi" : "en";
-    shell.querySelectorAll<HTMLButtonElement>("[data-lang-choice]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.langChoice === pref)));
-    if (pref === "hi" && !/^\/hi(\/|$)/.test(pathname)) {
+    if (store.get(LANG_PREF_KEY) === "hi" && !/^\/hi(\/|$)/.test(pathname)) {
       const hi = alternate("hi");
       if (hi && new URL(hi).pathname !== pathname) router.replace(new URL(hi).pathname);
     }
@@ -107,8 +107,11 @@ export function StudentNavEnhancer() {
       const onToggle = () => {
         document.documentElement.toggleAttribute("data-account-open", d.open);
         toggle.setAttribute("aria-expanded", String(d.open));
-        // the first VISIBLE item (on desktop the sheet-only links are hidden)
-        if (d.open) focusables()[1]?.focus();
+        // the first VISIBLE item (on desktop the sheet-only links are hidden); UI-1: the drawer's facts, lazily
+        if (d.open) {
+          focusables()[1]?.focus();
+          import("./drawer-facts").then((m) => m.fillFacts(panel), () => {});
+        }
       };
       const onKey = (e: KeyboardEvent) => {
         if (!d.open) return;
@@ -131,37 +134,22 @@ export function StudentNavEnhancer() {
         if (d.open && !d.contains(e.target as Node)) close(false);
       };
       const onBackdrop = () => close();
-      const onLang = (e: Event) => {
-        const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-lang-choice]");
-        if (!b) return;
-        const lang = b.dataset.langChoice === "hi" ? "hi" : "en";
-        store.set(LANG_PREF_KEY, lang);
-        panel.querySelectorAll<HTMLButtonElement>("[data-lang-choice]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-        const target = alternate(lang);
-        const here = location.pathname;
-        if (target && new URL(target).pathname !== here) {
-          close(false);
-          router.push(new URL(target).pathname);
-        }
-      };
       toggle.setAttribute("aria-haspopup", "dialog");
       toggle.setAttribute("aria-expanded", "false");
       d.addEventListener("toggle", onToggle);
       d.addEventListener("keydown", onKey);
-      panel.addEventListener("click", onLang);
       backdrop?.addEventListener("click", onBackdrop);
       document.addEventListener("pointerdown", onDocDown);
       return () => {
         d.removeEventListener("toggle", onToggle);
         d.removeEventListener("keydown", onKey);
-        panel.removeEventListener("click", onLang);
         backdrop?.removeEventListener("click", onBackdrop);
         document.removeEventListener("pointerdown", onDocDown);
         document.documentElement.removeAttribute("data-account-open");
       };
     });
     return () => offs.forEach((off) => off());
-  }, [router]);
+  }, []);
 
   return <span ref={ref} hidden data-student-nav-enhancer="" />;
 }

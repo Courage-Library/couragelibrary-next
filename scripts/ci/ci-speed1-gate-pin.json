@@ -219,7 +219,8 @@
   "FS-STRICT",
   "DATE-BOUNDARY",
   "DB-SCRIPT-QUARANTINE",
-  "TOPIC-MASTERY-1B"
+  "TOPIC-MASTERY-1B",
+  "UI1-TODAY"
  ],
  "offline_before": [
   "CI-SUPPORT",

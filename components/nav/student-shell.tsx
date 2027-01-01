@@ -3,7 +3,7 @@ import Link from "next/link";
 import { logoutAction } from "@/app/(site)/auth/actions";
 import type { NavLabels } from "@/content/nav/labels";
 import { accountLinks, activeStudentKey, bottomItems, studentItems, studentTitle, tabLights, STUDENT_HOME, type AccountView, type MenuLink, type StudentFlags, type StudentItem } from "@/lib/nav/student-nav";
-import { ChartColumn, ChevronLeft, CircleHelp, CreditCard, LayoutDashboard, LogOut, Settings, User } from "lucide-react";
+import { ChartColumn, ChevronLeft, ChevronRight, CircleHelp, CreditCard, LayoutDashboard, LockKeyhole, LogOut, Settings } from "lucide-react";
 import { CourageAvatar } from "@/components/avatar/courage-avatar";
 import type { ShellProfile } from "@/lib/settings/server";
 import { TwinIcon, type TwinName } from "@/components/icons/solid-twins";
@@ -29,6 +29,13 @@ import "@/app/nav-student.css";
  * the shell never waits; a neutral circle until it arrives); the menu opens with avatar + name + @Courage ID (a link to the
  * Profile page), then Profile / Settings / Help with icons and Sign out. The language switch left the menu (the content
  * language is in Settings › Preparation).
+ * UI-1 AVATAR DRAWER (owner, mockup "Avatar drawer · before / after", 1 Jan 2027): the name row IS the link to Profile
+ * (chevron; the main exam before the @Courage ID), a flat row — no boxed card; no separate Profile item. Groups: Study
+ * (Current Affairs, Mistake Vault — phone only, the sidebar has them on desktop) and Account (Settings, Help & support,
+ * Billing / Admin studio when they apply); the plan line; Sign out last, in red. Rows 50 px, Lucide 20 px. The current
+ * page is marked like the bottom bar (aria-current: the solid twin on a light blue row). The honest facts (streak and
+ * Memory Lock chips, "N due", "Today", the plan line) are in the HTML as HIDDEN spots: the enhancer loads them from a
+ * lazy chunk only when the drawer opens (lib/drawer/facts.ts) — no read on any page render.
  * UI-0 FOUNDATION (owner, 31 Dec 2026): phone bar = Today · Practice · Mocks · Learn (no "More"); Current Affairs and
  * Mistake Vault are the first items of the avatar SHEET on phones (hidden on desktop, where the sidebar has them); no coin
  * balance in the shell (coins wait for their own lane); the lesson page hides the phone bar (reading mode, CSS only:
@@ -101,8 +108,6 @@ function BarItem({ it, current }: { it: StudentItem; current: boolean }) {
 function MenuIcon({ k }: { k: MenuLink["key"] }) {
   const c = "cl-ss__ic";
   switch (k) {
-    case "profile":
-      return <Icon icon={User} size={20} className={c} />;
     case "settings":
       return <Icon icon={Settings} size={20} className={c} />;
     case "help":
@@ -115,9 +120,20 @@ function MenuIcon({ k }: { k: MenuLink["key"] }) {
       return null;
   }
 }
-function MenuItem({ l }: { l: MenuLink }) {
+/** UI-1: the row's chevron (decorative) */
+function Chevron() {
+  return <Icon icon={ChevronRight} size={20} className="cl-ss__chev" />;
+}
+/** UI-1: a hidden fact spot on a row ("N due", "Today") — filled and shown by the lazy chunk only when real */
+function FactMeta({ k }: { k: "due" | "caToday" }) {
+  return <span className="cl-ss__meta" data-fact={k} hidden />;
+}
+/** UI-1: a menu link plus whether it is the current page (from the request path) */
+type ShellLink = MenuLink & { current?: boolean };
+function MenuItem({ l }: { l: ShellLink }) {
   const icon = <MenuIcon k={l.key} />;
   if (l.document) {
+    // a full page load into the admin workspace (ADMIN-SHELL-NESTED): never current here, no chevron
     return (
       <a className="cl-ss__mi" href={l.href} data-account-item={l.key} data-full-load="">
         {icon}
@@ -126,9 +142,10 @@ function MenuItem({ l }: { l: MenuLink }) {
     );
   }
   return (
-    <Link className="cl-ss__mi" href={l.href} data-account-item={l.key}>
+    <Link className="cl-ss__mi" href={l.href} aria-current={l.current ? "page" : undefined} data-account-item={l.key}>
       {icon}
-      {l.label}
+      <span className="cl-ss__lbl2">{l.label}</span>
+      <Chevron />
     </Link>
   );
 }
@@ -152,7 +169,21 @@ async function WhoName({ profile, fallback }: { profile: Promise<ShellProfile | 
   return (
     <>
       <b>{p?.displayName || fallback}</b>
-      {p?.username && <span className="cl-ss__cid">@{p.username}</span>}
+      {/* UI-1: the main exam (a hidden spot, filled lazily) before the @Courage ID */}
+      <span className="cl-ss__sub">
+        <span data-fact="exam" hidden />
+        {p?.username && <span className="cl-ss__cid">@{p.username}</span>}
+      </span>
+    </>
+  );
+}
+function WhoFallback({ name }: { name: string }) {
+  return (
+    <>
+      <b>{name}</b>
+      <span className="cl-ss__sub">
+        <span data-fact="exam" hidden />
+      </span>
     </>
   );
 }
@@ -181,8 +212,12 @@ export function StudentShell({ t, account, flags, paywall, pathname, profile = N
   const active = activeStudentKey(pathname);
   const lit = (it: StudentItem) => !!active && tabLights(it.key).split(",").includes(active);
   const title = studentTitle(t, pathname, f);
-  const links = accountLinks(t, account, f, false);
-  const sheetOnly = accountLinks(t, account, f, true).filter((l) => !links.some((x) => x.key === l.key));
+  // UI-1: the Account rows' current page, from the request path (the enhancer keeps the nav rows in step after a client
+  // navigation; the drawer itself closes on every route change)
+  const here = (pathname.split(/[?#]/)[0] || "/").replace(/\/+$/, "") || "/";
+  const mark = (l: MenuLink): ShellLink => ({ ...l, label: l.key === "help" ? t.helpSupport : l.label, current: !l.document && (here === l.href || here.startsWith(`${l.href}/`)) });
+  const links = accountLinks(t, account, f, false).map(mark);
+  const sheetOnly = accountLinks(t, account, f, true).filter((l) => !links.some((x) => x.key === l.key)).map(mark);
 
   return (
     <div className="cl-ss" data-student-shell="">
@@ -227,29 +262,46 @@ export function StudentShell({ t, account, flags, paywall, pathname, profile = N
               <span className="cl-ss__grab" aria-hidden="true" />
               {account.profile ? (
                 <Link className="cl-ss__who cl-ss__who--link" href="/profile" data-account-item="who">
-                  <ShellAvatar profile={profile} size={48} />
+                  <ShellAvatar profile={profile} size={44} />
                   <span className="cl-ss__whotx">
-                    <Suspense fallback={<b>{account.name}</b>}>
+                    <Suspense fallback={<WhoFallback name={account.name} />}>
                       <WhoName profile={profile} fallback={account.name} />
                     </Suspense>
                   </span>
+                  <Chevron />
                 </Link>
               ) : (
                 <div className="cl-ss__who">
-                  <ShellAvatar profile={profile} size={48} />
+                  <ShellAvatar profile={profile} size={44} />
                   <span className="cl-ss__whotx">
-                    <Suspense fallback={<b>{account.name}</b>}>
+                    <Suspense fallback={<WhoFallback name={account.name} />}>
                       <WhoName profile={profile} fallback={account.name} />
                     </Suspense>
                   </span>
                 </div>
               )}
-              <ul className="cl-ss__links">
+              {/* UI-1: the two honest chips — hidden until the lazy facts say they are real (1+) */}
+              <p className="cl-ss__chips" data-fact-chips="" hidden>
+                <span className="cl-ss__chip" data-fact="streak" hidden>
+                  <TwinIcon name="flame" size={16} />
+                  <span data-fact-text="" />
+                </span>
+                <span className="cl-ss__chip" data-fact="locked" hidden>
+                  <Icon icon={LockKeyhole} size={16} />
+                  <span data-fact-text="" />
+                </span>
+              </p>
+              <p className="cl-ss__sec cl-ss__sheet-only" id="cl-ss-study" aria-hidden="true">
+                {t.study}
+              </p>
+              <ul className="cl-ss__links cl-ss__sheet-only" aria-labelledby="cl-ss-study">
                 {bar.sheet.map((it) => (
                   <li key={it.key} className="cl-ss__sheet-only">
                     <Link className="cl-ss__mi" href={it.href} aria-current={active === it.key ? "page" : undefined} data-student-key={it.key} data-account-item={it.key}>
                       <NavIcon icon={it.icon} size={20} />
-                      {it.label}
+                      <span className="cl-ss__lbl2">{it.label}</span>
+                      <FactMeta k={it.key === "mistakeVault" ? "due" : "caToday"} />
+                      <Chevron />
                     </Link>
                   </li>
                 ))}
@@ -258,12 +310,19 @@ export function StudentShell({ t, account, flags, paywall, pathname, profile = N
                     <MenuItem l={l} />
                   </li>
                 ))}
+              </ul>
+              <p className="cl-ss__sec" id="cl-ss-account" aria-hidden="true">
+                {t.account}
+              </p>
+              <ul className="cl-ss__links" aria-labelledby="cl-ss-account">
                 {links.map((l) => (
                   <li key={l.key}>
                     <MenuItem l={l} />
                   </li>
                 ))}
               </ul>
+              {/* UI-1: "Free during early access" — only while the paywall switch is known to be off (lazy fact) */}
+              <p className="cl-ss__plan" data-fact="plan" hidden />
               {/* the existing sign-out flow, unchanged (app/(site)/auth/actions.ts) */}
               <form action={logoutAction} className="cl-ss__outf">
                 <button type="submit" className="cl-ss__out" data-sign-out="">

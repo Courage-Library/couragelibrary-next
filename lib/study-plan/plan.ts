@@ -134,6 +134,20 @@ export function pickWeakTopic(
   return ranked[0] ?? null;
 }
 
+/** UI-1 TODAY (D5): the Weak topics rows — exactly pickWeakTopic's ranking and filters, the first `max` topics */
+export function pickWeakTopics(
+  openByTopic: ReadonlyMap<string, number>,
+  visibleNames: ReadonlyMap<string, string>,
+  servable: ReadonlyMap<string, number>,
+  max = 3,
+): Array<{ id: string; name: string; openMistakes: number }> {
+  return [...openByTopic.entries()]
+    .filter(([id, n]) => n > 0 && visibleNames.has(id) && (servable.get(id) ?? 0) > 0)
+    .map(([id, n]) => ({ id, name: visibleNames.get(id) as string, openMistakes: n }))
+    .sort((a, b) => b.openMistakes - a.openMistakes || a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+    .slice(0, Math.max(0, max));
+}
+
 /** the weak-topic candidates worth a servable check (most open mistakes first, visible names only) */
 export function weakTopicCandidates(openByTopic: ReadonlyMap<string, number>, visibleNames: ReadonlyMap<string, string>, max = 5): string[] {
   return [...openByTopic.entries()]

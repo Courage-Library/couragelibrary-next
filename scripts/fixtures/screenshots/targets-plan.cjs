@@ -1,5 +1,5 @@
 /**
- * DAILY-STUDY-PLAN Phase 1 screenshot targets (owner #127): the dashboard card and the /plan page in the six plan states
+ * DAILY-STUDY-PLAN Phase 1 screenshot targets (owner decision 127): Today's plan section and the /plan page in the six plan states
  * (fake Supabase, data/study-plan.cjs, 127.0.0.1 only). Each target switches the fixture's state before its shot; the
  * shots read only (no Start link is followed, nothing is saved).
  * Run: node scripts/fixtures/screenshots/run-screens.cjs --label after --build --data study-plan --targets targets-plan.cjs --out <dir outside the repo>
@@ -14,7 +14,7 @@ const shot = (state, page) => ({
   path: page,
   signedIn: true,
   setup: async () => fixture.setPlanState(state),
-  el: page === '/dashboard' ? '[data-plan-card]' : undefined,
+  el: page === '/dashboard' ? '[data-today-plan]' : undefined, // UI-1: Today's own plan rows (the card is gone)
 });
 
 module.exports = {

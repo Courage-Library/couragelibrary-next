@@ -199,17 +199,15 @@ html[data-sidebar="collapsed"] .cl-ss__toggle .cl-ss__ic {
 .cl-ss__grab {
   display: none;
 }
+/* UI-1 AVATAR DRAWER (owner, 1 Jan 2027): a flat name row that is the link to Profile (no boxed card, no divider) */
 .cl-ss__who {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 4px 6px 12px;
-  margin-bottom: 4px;
-  border-bottom: 1px solid var(--color-cl-line);
+  gap: 12px;
+  padding: 6px 10px 12px;
 }
 .cl-ss__who--link {
   border-radius: 12px;
-  padding: 8px 6px 12px;
   color: inherit;
   text-decoration: none;
 }
@@ -218,15 +216,76 @@ html[data-sidebar="collapsed"] .cl-ss__toggle .cl-ss__ic {
 }
 .cl-ss__whotx {
   display: flex;
+  flex: 1;
   flex-direction: column;
   min-width: 0;
 }
 .cl-ss__whotx b {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
 }
+.cl-ss__sub,
 .cl-ss__cid {
   font-size: 13px;
+  color: var(--color-cl-slate);
+}
+.cl-ss__sub [data-fact="exam"]:not(:last-child)::after {
+  content: " · ";
+}
+.cl-ss__chev {
+  flex: none;
+  margin-left: auto;
+  color: var(--color-cl-silver);
+}
+/* the honest facts: hidden spots until the lazy chunk fills them (the hidden attribute must win over display rules) */
+.cl-ss__menu [hidden] {
+  display: none;
+}
+.cl-ss__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0 10px 8px;
+}
+.cl-ss__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--color-cl-cloud);
+  font: 600 12.5px var(--font-inter), var(--font-devanagari), sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-cl-slate);
+}
+.cl-ss__chip[data-on] {
+  color: var(--color-cl-coral-text);
+}
+.cl-ss__chip[data-on] .cl-tw__b {
+  fill: currentColor;
+}
+.cl-ss__sec {
+  margin: 0;
+  padding: 14px 10px 4px;
+  font: 600 11.5px var(--font-inter), var(--font-devanagari), sans-serif;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--color-cl-slate);
+}
+.cl-ss__lbl2 {
+  flex: 1;
+  min-width: 0;
+}
+.cl-ss__meta {
+  font-size: 13px;
+  color: var(--color-cl-slate);
+}
+.cl-ss__plan {
+  margin: 12px 10px 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-cl-line);
+  font-size: 12.5px;
   color: var(--color-cl-slate);
 }
 .cl-ss__links {
@@ -238,15 +297,15 @@ html[data-sidebar="collapsed"] .cl-ss__toggle .cl-ss__ic {
 .cl-ss__out {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
   width: 100%;
-  min-height: 48px;
+  min-height: 50px;
   padding: 0 10px;
   border: 0;
   border-radius: 10px;
   background: transparent;
   color: var(--color-cl-charcoal);
-  font: 500 14px var(--font-inter), var(--font-devanagari), sans-serif;
+  font: 500 15px var(--font-inter), var(--font-devanagari), sans-serif;
   text-decoration: none;
   text-align: left;
   cursor: pointer;
@@ -255,15 +314,20 @@ html[data-sidebar="collapsed"] .cl-ss__toggle .cl-ss__ic {
   background: var(--color-cl-cloud);
 }
 .cl-ss__out {
-  color: var(--color-cl-coral-text);
+  color: var(--color-cl-red-text);
 }
 .cl-ss__out:hover {
-  background: var(--color-cl-coral-tint);
+  background: var(--color-cl-red-tint);
 }
 .cl-ss__outf {
   margin: 4px 0 0;
   padding-top: 4px;
   border-top: 1px solid var(--color-cl-line);
+}
+.cl-ss__plan:not([hidden]) + .cl-ss__outf {
+  margin: 0;
+  padding-top: 0;
+  border-top: 0;
 }
 /* bottom bar (< 1024 px) */
 .cl-ss__bar {
@@ -296,9 +360,16 @@ html[data-sidebar="collapsed"] .cl-ss__toggle .cl-ss__ic {
 .cl-ss__tab[aria-current="page"] {
   color: var(--color-cl-blue-text);
 }
+/* UI-1: the drawer's current page, marked like the bottom bar — the solid twin on a light blue row */
 .cl-ss__mi[aria-current="page"] {
+  --cl-tw-hole: var(--color-cl-blue-tint);
+  background: var(--color-cl-blue-tint);
   color: var(--color-cl-blue-text);
   font-weight: 600;
+}
+.cl-ss__mi[aria-current="page"] .cl-ss__meta,
+.cl-ss__mi[aria-current="page"] .cl-ss__ic {
+  color: var(--color-cl-blue-text);
 }
 
 /* UI-0b ICONS (owner decision 202, option B): nav icons are Lucide outlines in the item colour (slate); the current item
@@ -429,7 +500,7 @@ html[data-sidebar="collapsed"] .cl-ss__toggle .cl-ss__ic {
     right: 0;
     top: calc(100% + 6px);
     z-index: 40;
-    width: 260px;
+    width: 288px;
     padding: 8px;
     border: 1px solid var(--color-cl-line);
     border-radius: 14px;

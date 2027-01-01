@@ -1,0 +1,231 @@
+/*
+ * UI-1 TODAY — the Today screen (mockup "Courage UI v1 · Today (home)", owner D1–D9 1 Jan 2027). A CSS Module: loaded
+ * only by /dashboard (never the root stylesheet: 148 B headroom, UI-ROOT-CSS-HEADROOM). Design tokens only; no gradient,
+ * no glow, no amber; one Space Blue action per screen (the first open plan item's Start).
+ */
+.page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 20px 18px 40px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "head" "plan" "ca" "weak";
+  column-gap: 32px;
+}
+.head {
+  grid-area: head;
+}
+.plan {
+  grid-area: plan;
+}
+.weak {
+  grid-area: weak;
+}
+.ca {
+  grid-area: ca;
+  margin-top: 22px;
+}
+.ca:empty {
+  display: none;
+}
+@media (min-width: 1024px) {
+  .page {
+    padding: 28px 28px 48px;
+  }
+  .grid {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas: "head ca" "plan ca" "weak ca";
+  }
+  .grid:has(> .ca:empty) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "head" "plan" "weak";
+  }
+  .ca {
+    margin-top: 0;
+    align-self: start;
+  }
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* header: exam label (+ Change) and the streak chip */
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.exam {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  min-width: 0;
+  font: 600 14px var(--font-inter), var(--font-devanagari), sans-serif;
+  color: var(--color-cl-charcoal);
+}
+.exam a,
+.link {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--color-cl-blue-text);
+  text-decoration: none;
+}
+.exam a:hover,
+.link:hover {
+  text-decoration: underline;
+}
+.exam a:focus-visible,
+.link:focus-visible,
+.start:focus-visible {
+  outline: 2px solid var(--color-cl-blue);
+  outline-offset: 2px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--color-cl-cloud);
+  font: 600 12.5px var(--font-inter), sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-cl-charcoal);
+}
+.chipOn {
+  color: var(--color-cl-coral-text);
+}
+
+/* the one big number */
+.big {
+  margin: 0;
+  font: 300 46px/1 var(--font-poppins), var(--font-inter), sans-serif;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-cl-charcoal);
+}
+.big small {
+  margin-left: 6px;
+  font: 400 14px var(--font-inter), var(--font-devanagari), sans-serif;
+  letter-spacing: 0;
+  color: var(--color-cl-slate);
+}
+.sub {
+  margin: 6px 0 0;
+  font-size: 13.5px;
+  color: var(--color-cl-slate);
+}
+.note {
+  margin: 14px 0 0;
+  padding: 11px 14px;
+  border: 1px solid var(--color-cl-blue-line);
+  border-radius: 14px;
+  background: var(--color-cl-blue-tint);
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--color-cl-charcoal);
+}
+
+/* Today's plan */
+.progress {
+  height: 4px;
+  margin: 6px 0 2px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--color-cl-line);
+}
+.progress i {
+  display: block;
+  height: 100%;
+  background: var(--color-cl-blue);
+}
+.items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 10px 0;
+  border-top: 1px solid var(--color-cl-line);
+}
+.items > .item:first-child {
+  border-top: 0;
+}
+.num {
+  flex: none;
+  width: 20px;
+  text-align: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-cl-slate);
+}
+.tick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--color-cl-result-green);
+  color: var(--color-cl-white);
+}
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.title {
+  font: 600 14.5px/1.35 var(--font-inter), var(--font-devanagari), sans-serif;
+  color: var(--color-cl-charcoal);
+}
+.meta {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--color-cl-slate);
+}
+.done .title {
+  color: var(--color-cl-slate);
+  text-decoration: line-through;
+  text-decoration-color: var(--color-cl-mist);
+}
+.start {
+  flex: none;
+}
+.doneNote {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-cl-line);
+  border-radius: 14px;
+}
+.doneNote p {
+  flex: 1;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--color-cl-slate);
+}
+.doneNote b {
+  display: block;
+  font-size: 14px;
+  color: var(--color-cl-charcoal);
+}

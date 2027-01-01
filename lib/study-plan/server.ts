@@ -20,9 +20,20 @@ import { addDays, istDay, istDayStart, queueCap } from "@/lib/memory-lock/schedu
 import { learnHref } from "@/lib/learn/paths";
 import { servableTopicCounts } from "@/lib/practice/server";
 import { ExamCourseService } from "@/services/learning/course.service";
-import { buildTodayPlan, daysToExam, pickWeakTopic, weakTopicCandidates, type PlanInput, type TodayPlan } from "./plan";
+import { loadExamAvailability, examHasPublishedMock } from "@/lib/exams/availability";
+import { buildTodayPlan, daysToExam, pickWeakTopic, pickWeakTopics, practiceSetSize, weakTopicCandidates, DEFAULT_DAILY_MINUTES, type PlanInput, type TodayPlan } from "./plan";
 
-export type PlanResult = { kind: "plan"; plan: TodayPlan; examDate: ExamDateView } | { kind: "no-exam" } | { kind: "error" };
+/**
+ * UI-1 TODAY (owner D5): the Weak topics rows — the same ranking as the plan's weak topic (most open mistakes, visible
+ * names only, servable for the exam), top 3. `learned` is the topic rail's only drawn step until TM-1b: every published
+ * lesson of the topic COMPLETED (true) / not all (false) / no published lesson or the read failed (null = not drawn).
+ */
+export type WeakTopicRow = { id: string; name: string; openMistakes: number; href: string; learned: boolean | null };
+export type PlanResult =
+  | { kind: "plan"; plan: TodayPlan; examDate: ExamDateView; weakTopics: WeakTopicRow[]; examCount: number }
+  | { kind: "no-exam" }
+  | { kind: "error" };
+const WEAK_TOPICS_SHOWN = 3;
 
 const OPEN_MISTAKE_ROWS = 2000;
 const ATTEMPT_ROWS = 200;
@@ -114,7 +125,7 @@ export async function loadTodayPlan(supabase: AppSupabaseClient, userId: string,
 
     const admin = createAdminServerSupabaseClient();
     const weekday = istWeekday(today);
-    const [cyclesRes, patternRes, namesRes, templatesRes, quizRes, course] = await Promise.all([
+    const [cyclesRes, patternRes, namesRes, templatesRes, quizRes, course, availability] = await Promise.all([
       supabase.from("exam_cycles").select("exam_id, status, cycle_year, created_at, exam_window_start, exam_window_end, dates_tentative").eq("exam_id", exam.id),
       supabase.from("exam_patterns").select("duration_minutes, exam_cycles!inner(exam_id)").eq("exam_cycles.exam_id", exam.id).eq("is_active", true),
       // the session read: a hidden / QA topic answers no row (never shown)
@@ -130,6 +141,8 @@ export async function loadTodayPlan(supabase: AppSupabaseClient, userId: string,
       admin.from("mock_tests").select("id, duration_minutes").eq("slug", `ca-daily-${today}`).eq("status", "published").limit(1),
       // the exam course's own "continue / next lesson" (null when the course is not live); a failed read throws
       ExamCourseService.getCourse(exam.slug),
+      // UI-1 D8: THE availability source — a Full mock item only when the exam has ≥ 1 published mock (audit #7)
+      loadExamAvailability(),
     ]);
 
     // exam date: official (wins) → own → none — the Study plan screen's rules
@@ -151,7 +164,16 @@ export async function loadTodayPlan(supabase: AppSupabaseClient, userId: string,
     // the weak topic: visible names only, then the practice module's servable check for this exam
     const cands = weakTopicCandidates(openByTopic, visibleNames);
     const servable = cands.length ? await servableTopicCounts(supabase, cands, exam.id) : new Map<string, number>();
-    const weakTopic = pickWeakTopic(new Map(cands.map((id) => [id, openByTopic.get(id) ?? 0])), visibleNames, servable);
+    const candCounts = new Map(cands.map((id) => [id, openByTopic.get(id) ?? 0]));
+    const weakTopic = pickWeakTopic(candCounts, visibleNames, servable);
+    const weakRanked = pickWeakTopics(candCounts, visibleNames, servable, WEAK_TOPICS_SHOWN);
+    const learned = await learnedSteps(supabase, userId, weakRanked.map((t) => t.id));
+    const setSize = practiceSetSize(onboarding.dailyMinutes && onboarding.dailyMinutes > 0 ? onboarding.dailyMinutes : DEFAULT_DAILY_MINUTES);
+    const weakTopics: WeakTopicRow[] = weakRanked.map((t) => ({
+      ...t,
+      href: `/practice/session?${new URLSearchParams({ topic: t.id, exam: exam.slug, n: String(setSize) }).toString()}`,
+      learned: learned.get(t.id) ?? null,
+    }));
 
     // lessons: the course's continue / next lesson; else the newest lesson being read anywhere
     const reading = progress.filter((p) => p.status === "READING");
@@ -204,11 +226,39 @@ export async function loadTodayPlan(supabase: AppSupabaseClient, userId: string,
       quizDoneToday,
       dailyMock: dm ? { id: dm.id, title: dm.title, minutes: Number(dm.duration_minutes) || 0, questions: Number(dm.total_questions) || 0 } : null,
       dailyMockDoneToday,
-      fullMock: patternMinutes.length ? { minutes: Math.max(...patternMinutes) } : null,
+      fullMock: patternMinutes.length && examHasPublishedMock(availability, exam.id) ? { minutes: Math.max(...patternMinutes) } : null,
       otherMockDoneToday,
     };
-    return { kind: "plan", plan: buildTodayPlan(input), examDate };
+    return { kind: "plan", plan: buildTodayPlan(input), examDate, weakTopics, examCount: onboarding.examSlugs.length };
   } catch {
     return { kind: "error" };
+  }
+}
+
+/**
+ * UI-1 D5: the rail's "learned" step for the weak topics — 2 own-row reads (published NODE_LESSON documents of the topics,
+ * then the student's COMPLETED progress on them). Optional: a failed read leaves every step undrawn (null), it never
+ * fails the plan. TM-1b replaces this with fn_topic_status (197), which also counts the active subtopics' lessons.
+ */
+async function learnedSteps(supabase: AppSupabaseClient, userId: string, topicIds: string[]): Promise<Map<string, boolean | null>> {
+  const out = new Map<string, boolean | null>();
+  if (!topicIds.length) return out;
+  try {
+    const docsRes = await supabase.from("learning_documents").select("id, node_id").in("node_id", topicIds).eq("document_type", "NODE_LESSON").eq("status", "PUBLISHED").limit(500);
+    if (docsRes.error || !Array.isArray(docsRes.data)) return out;
+    const docs = docsRes.data.filter((d): d is { id: string; node_id: string } => typeof d?.id === "string" && typeof d?.node_id === "string");
+    if (docs.length >= 500) return out; // cut short → unknown, never a guess
+    const doneRes = docs.length
+      ? await supabase.from("user_lesson_progress").select("document_id").eq("user_id", userId).eq("status", "COMPLETED").in("document_id", docs.map((d) => d.id))
+      : { data: [] as Array<{ document_id: string }>, error: null };
+    if (doneRes.error || !Array.isArray(doneRes.data)) return out;
+    const done = new Set(doneRes.data.map((r) => r.document_id));
+    for (const id of topicIds) {
+      const mine = docs.filter((d) => d.node_id === id);
+      out.set(id, mine.length ? mine.every((d) => done.has(d.id)) : null);
+    }
+    return out;
+  } catch {
+    return out;
   }
 }
