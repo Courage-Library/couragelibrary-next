@@ -5,6 +5,8 @@ import { PrimaryButton } from "@/components/student/buttons";
 import { SectionHead } from "@/components/student/row-list";
 import { EmptyState } from "@/components/student/states";
 import { TopicRail } from "@/components/student/topic-rail";
+import { StatusChip } from "@/components/student/status-chip";
+import { getTopicMastery, type TopicMastery } from "@/lib/mastery/topic-status";
 import { LearnSearch } from "@/components/learning/learn-search";
 import l from "@/components/learning/learn-ui.module.css";
 import { constructMetadata } from "@/lib/seo/metadata";
@@ -16,8 +18,10 @@ import { LEARN_ALL, loadLearnIndex } from "@/services/learning/learn-index.servi
  * UI-4 LEARN (owner D1–D15, 1 Jan 2027; mockup "Courage UI v1 · Learn"): register rows, not cards. The tab lists
  * "Continue reading" and the subjects; a subject opens its screen on this same route (?subject=, server-rendered) with
  * every topic in syllabus order — a topic with a lesson shows its lessons and the one rail step with data ("learned" =
- * every lesson read), a topic without one says "Lesson coming soon" with its real "Practice N". No mastery status until it
- * exists (TM-1b); every lesson is free (no lock, no Pro tag). The search is the only client island. English UI (R9).
+ * every lesson read), a topic without one says "Lesson coming soon" with its real "Practice N". TM-1b (owner 2 Jan 2027):
+ * on the subject screen, one getTopicMastery call for its topics → StatusChip + TopicRail from fn_topic_status; a status
+ * it cannot vouch for ("unknown": signed out, an error, no topic id) keeps the learned-only rail (fails closed, nothing
+ * invented). Every lesson is free (no lock, no Pro tag). The search is the only client island. English UI (R9).
  */
 export const dynamic = "force-dynamic";
 
@@ -54,7 +58,9 @@ function LessonRows({ topic }: { topic: LearnTopic }) {
 }
 
 /** One topic of the subject screen: one lesson = the whole row opens it; several = the topic line, then its lessons. */
-function TopicItem({ topic }: { topic: LearnTopic }) {
+function TopicItem({ topic, mastery }: { topic: LearnTopic; mastery?: Readonly<TopicMastery> }) {
+  const known = mastery && mastery.status !== "unknown" && mastery.steps ? mastery : null;
+  const chip = known ? <StatusChip status={known.status === "unknown" ? null : known.status} /> : null;
   if (topic.state === "COMING_SOON") {
     return (
       <li className={`${l.item} ${l.soon}`} data-learn-soon-topic="">
@@ -63,6 +69,7 @@ function TopicItem({ topic }: { topic: LearnTopic }) {
             <span className={l.lineTitle}>{topic.title}</span>
             <span className={l.lineMeta}>Lesson coming soon</span>
           </span>
+          {chip}
           {topic.practice && (
             <Link href={topic.practice.href} className={l.practice} data-learn-practice="">
               {practiceShortLabel(topic.practice.count)}
@@ -72,7 +79,12 @@ function TopicItem({ topic }: { topic: LearnTopic }) {
       </li>
     );
   }
-  const rail = <TopicRail steps={{ learned: topicLearned(topic) }} topic={topic.title} />;
+  const rail = (
+    <>
+      {chip}
+      <TopicRail steps={known ? known.steps : { learned: topicLearned(topic) }} topic={topic.title} />
+    </>
+  );
   const only = topic.lessons.length === 1 ? topic.lessons[0] : null;
   return (
     <li className={l.item} data-learn-topic="">
@@ -100,7 +112,7 @@ function TopicItem({ topic }: { topic: LearnTopic }) {
   );
 }
 
-function SubjectScreen({ subject, backHref, backLabel }: { subject: LearnSubject; backHref: string; backLabel: string }) {
+function SubjectScreen({ subject, backHref, backLabel, mastery }: { subject: LearnSubject; backHref: string; backLabel: string; mastery: ReadonlyMap<string, Readonly<TopicMastery>> | null }) {
   return (
     <section aria-labelledby="learn-subject-h" data-learn-subject-panel={subject.slug}>
       <Link href={backHref} className={l.crumb} data-learn-crumb="">
@@ -112,7 +124,7 @@ function SubjectScreen({ subject, backHref, backLabel }: { subject: LearnSubject
       <p className={l.lead}>{subjectLine(subject)}</p>
       <ul className={l.rows} aria-label={`${subject.title} topics`}>
         {subject.topics.map((t) => (
-          <TopicItem key={t.key} topic={t} />
+          <TopicItem key={t.key} topic={t} mastery={t.topicId ? mastery?.get(t.topicId.toLowerCase()) : undefined} />
         ))}
       </ul>
     </section>
@@ -123,6 +135,9 @@ export default async function LearnPage({ searchParams }: Props) {
   const sp = await searchParams;
   const view = await loadLearnIndex(first(sp.exam), first(sp.subject));
   const query = (first(sp.q) || "").slice(0, 80);
+  // TM-1b: one status read for the subject screen (its topics, well under the 200-id limit); the tab and visitors read none
+  const ids = view.subject ? view.subject.topics.map((t) => t.topicId).filter((x): x is string => !!x) : [];
+  const mastery = view.signedIn && ids.length ? await getTopicMastery(ids) : null;
   const all = `/learn?${new URLSearchParams({ exam: LEARN_ALL })}`;
   const examHref = (slug: string) => `/learn?${new URLSearchParams({ exam: slug })}`;
   const examKey = view.exam ? view.exam.slug : LEARN_ALL;
@@ -190,7 +205,7 @@ export default async function LearnPage({ searchParams }: Props) {
       ) : (
         <LearnSearch subjects={view.subjects} allLessonsHref={view.mode === "ALL" ? null : all} initialQuery={query}>
           {view.subject ? (
-            <SubjectScreen subject={view.subject} backHref={view.exam ? examHref(view.exam.slug) : view.exams.length ? all : "/learn"} backLabel={view.exam ? view.exam.title : "All lessons"} />
+            <SubjectScreen subject={view.subject} backHref={view.exam ? examHref(view.exam.slug) : view.exams.length ? all : "/learn"} backLabel={view.exam ? view.exam.title : "All lessons"} mastery={mastery} />
           ) : (
             <>
               {c && (

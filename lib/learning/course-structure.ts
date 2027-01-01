@@ -30,6 +30,8 @@ export interface CourseTopic {
   lessons: CourseLesson[];
   completed: number;
   practice: { href: string; count: number; label: string } | null;
+  /** UI-4 + TM-1b: the master topic the row's status describes — the one its Practice targets (most servable questions) */
+  topicId: string | null;
 }
 
 export interface CourseSubject {
@@ -170,6 +172,7 @@ export function buildCourseStructure(input: {
       lessons,
       completed: lessons.filter((l) => l.status === "COMPLETED").length,
       practice: best ? practiceAction(best.topicId, best.count) : null,
+      topicId: best?.topicId ?? null,
     };
     s.topics.push(topic);
     s.totals.topics++;

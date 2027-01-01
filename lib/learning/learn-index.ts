@@ -62,6 +62,8 @@ export interface LearnTopic {
   lessons: LearnLesson[];
   read: number;
   practice: { href: string; count: number } | null;
+  /** UI-4 + TM-1b: the master topic id for the row's StatusChip / TopicRail (getTopicMastery); null = no status read */
+  topicId: string | null;
 }
 
 export interface LearnSubject {
@@ -152,6 +154,7 @@ export function subjectsFromCourse(
         lessons,
         read: lessons.filter((l) => l.status === "COMPLETED").length,
         practice: t.practice && t.practice.count > 0 ? { href: t.practice.href, count: t.practice.count } : null,
+        topicId: t.topicId ?? null,
       });
     }
     if (!topics.length) continue;
