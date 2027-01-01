@@ -1223,7 +1223,6 @@
     "authenticated"
    ],
    "search_path": "\"\"",
-   "pending_migration": "20261231000197_topic_mastery_status.sql",
    "reason": "client entrypoint (TOPIC-MASTERY-1, migration 197, owner 31 Dec 2026): READ-ONLY per-topic status (decision #112) and topic-rail steps for the signed-in student; own check: auth.uid() (NOT_SIGNED_IN without one); every personal-table read filtered by the caller (practice_answers, test_attempts, user_mistake_vault, user_lesson_progress); STABLE, no write; at most 200 topic ids; authenticated only"
   }
  }

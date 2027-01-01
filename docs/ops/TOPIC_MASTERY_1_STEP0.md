@@ -231,3 +231,11 @@ LIVE-ISOLATION evidence line (`_qa-mock.cjs:103 → 106`, owner OK 1 Jan 2027).
 **Next (in order):** CA-8.4's DB window closed → CI-DB-WAIT → backup → TLS check → `--pre` → dry run → STOP for
 "go DB" → apply → verify → remove the pending marker → "release" → one live dispatch. TM-1b (UI feed + admin editor)
 waits for UI-0 on main.
+
+### 11.x Applied (1 Jan 2027)
+
+Migration 197 was applied to the project database at 10:09:18Z, after UI-0's push and deploy, with CI idle, a fresh verified
+backup (`pre-197-topic-mastery-apply-2027-01-01T10-07-38-resilient`) and a clean TLS check. Verified on the project:
+md5(pg_get_functiondef) 6ab0bdc4914bbb6b792bf2f27798c0d9 (equal to the local copy), SECDEF 163 / 80 / 80 (SECDEF-RATCHET 8/8),
+anon and service_role refused (42501), TOPIC-MASTERY-197-LIVE post-apply 28/28 (p95 realistic 6.7 ms, heavy 41.6 ms).
+The allow-list's pending_migration marker is removed.

@@ -16,11 +16,17 @@ Each item has an owner condition. It is not started until the architect schedule
   scripts (applied migrations go through `scripts/db/apply-migration.cjs` only).
 - **Gate:** an offline check (like CA-PREPUBLISH) that every such script carries the guard, with negative controls.
 
-## TOPIC-MASTERY-1 (owner Step 0 approval, D1–D7, 2026-12-31): real per-topic status for the topic rail (TM-1a BUILT, local on feat/topic-mastery-1a)
+## TOPIC-MASTERY-1 (owner Step 0 approval, D1–D7, 2026-12-31): real per-topic status for the topic rail (TM-1a: 197 APPLIED 1 Jan 2027 10:09Z; released with it)
 
 - **TM-1a**: migration 197 `fn_topic_status(p_topic_ids uuid[])` — read-only, signed-in student only, nothing on the submit or result paths; gate TOPIC-MASTERY-197-LIVE (35 checks, 6 negative controls). Realistic p95 7–22 ms (31.9 ms at 32 concurrent sessions), heavy 37–48 ms alone. Report: `docs/ops/TOPIC_MASTERY_1_STEP0.md` §11.
 - **Owner 1 Jan 2027:** named OK on cd077978 (allow-list +1, 11 mirror gates, "not team" audit row) and the LIVE-ISOLATION line; CA75-RESILIENCE edit refused → reverted, 197 above 195 in L-0a; undrawn steps don't block Mastered (confirmed); no load test on the project DB.
-- **Waits for:** CA-8.4's DB window closed → CI-DB-WAIT → backup → TLS → `--pre` → dry run → "go DB" → apply → "release" → ONE live dispatch.
+- **197 APPLIED 1 Jan 2027 10:09:18Z** (owner conditional "go DB" + "release", after UI-0's push 53119946770 + deploy 53122386426): backup
+  `pre-197-topic-mastery-apply-2027-01-01T10-07-38-resilient` verified 100%, TLS clean, CI idle; project md5(pg_get_functiondef)
+  6ab0bdc4914bbb6b792bf2f27798c0d9 = local; SECDEF-RATCHET live 8/8 (163 / 80 / 80); anon / service_role → 42501;
+  TOPIC-MASTERY-197-LIVE post-apply 28/28 (22 s; p95 realistic 6.7 ms, heavy 41.6 ms); pending_migration marker removed.
+  Pre-apply: rebased on 54d746d3, offline 289/289, local copy 35/35, --pre 35/35, dry run OK.
+- **Open after the release:** the ONE live dispatch (admin_mfa=true); re-pin TOPIC-MASTERY-197-LIVE's measured time from it;
+  TM-1b (UI feed + rules editor, separate prompt); USER-TOPIC-MASTERY-RETIRE; DB-SCRIPT-QUARANTINE.
 - **TM-1b** (UI feed + TOPIC_MASTERY_RULES admin editor with audit) waits for UI-0 on main; separate owner prompt. The rules row is written only after the code that reads it is live.
 - **USER-TOPIC-MASTERY-RETIRE** (D2): `user_topic_mastery` stays untouched (0 rows, no writer); retire it in a later migration.
 
