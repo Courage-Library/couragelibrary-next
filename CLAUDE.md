@@ -16,7 +16,7 @@ live in the runbooks: `docs/ops/RELEASE_RUNBOOK.md` (push, CI, deploy) and `docs
   (`node scripts/ci/prepush.cjs --lane <lane>`: it runs the worker build and WORKER-SIZE / WORKER-SIZE-RATCHET as the
   deploy measures them, then deletes the branch). A red run means stop and report; never push main over a red one.
 - **Changed database function → its live gates run locally first.** Find them with
-  `grep -l "fn_name" scripts/live/*.cjs scripts/*.cjs` and run each one (`--pre` if the migration is not applied yet).
+  `grep -l "fn_name" scripts/live/*.cjs scripts/*.cjs scripts/db/*.cjs` and run each one (`--pre` if the migration is not applied yet).
 - Live runs queue automatically (live-queue job); never cancel a queued or running live run; leave the database alone during a live run.
 - **Time-cap flake:** a gate that hits its time cap (exit 124) with **0 FAIL lines** gets one automatic retry. A FAIL
   line, or a second timeout of the same gate, means stop and report.

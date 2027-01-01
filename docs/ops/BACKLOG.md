@@ -133,6 +133,24 @@ Each item has an owner condition. It is not started until the architect schedule
   (58 → 59). Real counts are re-reported after the rebase onto CI-HYGIENE-2.
 - **Not proven yet:** no gate map exists until the first `--build-map` on main after this release; the first real train
   is the proof of the train side.
+- **CHANGED-FN-GREP-SCRIPTS-DB (from CA-8.4; owner confirmed in chat 1 Jan 2027, wording only):** the changed-function
+  grep in CLAUDE.md and RELEASE_RUNBOOK (item 3, the PINNED-GATES-1 migration-list grep and its two function greps) and
+  the MIGRATION_RUNBOOK §4 EARLIER-GATES wording now also search `scripts/db/*.cjs` (PASSAGE-GROUPS-P1/P2A/P2B-LIVE live
+  there); the migration-list grep and §4 added on the owner's second OK (1 Jan 2027).
+- **Local server checks (owner, 1 Jan 2027):** must pass 10/10 locally before the push (push CI is the second check, not
+  a substitute). The 1 Jan runs on 3f6db261 hit a JS heap OOM in SC-BUILD twice → LOCAL-BUILD-HEAP. Rerun once at the
+  lane's turn, with Chrome closed and ≥ 1.5 GB free.
+
+## LOCAL-BUILD-HEAP (owner, 2027-01-01 — from RELEASE-TRAIN-2): local server-checks build runs out of JS heap at ~2 GB on the 8 GB laptop (OPEN)
+
+- **Seen:** `node scripts/ci/server-checks-local.cjs` on 3f6db261 (RELEASE-TRAIN-2), twice: SC-BUILD exit 134,
+  "Reached heap limit Allocation failed - JavaScript heap out of memory" in the Next.js build worker at ~2,020 MB heap;
+  build-diag free memory start 2,492 / min 368 MB and start 2,584 / min 404 MB (total 7,502 MB). Another lane's build
+  had just finished; Chrome was open.
+- **Consider:** `--max-old-space-size=3072` for the LOCAL build only, and only when ≥ 3 GB is free (the script sets the
+  build's own NODE_OPTIONS today, so it needs an opt-in flag there; CI stays as it is). An OOM build stays a failed run
+  (HEAVY-LOCK point 5), never a pass.
+
 
 ## RESIL-ACCESS (owner brief + decisions D1–D6, 2026-12-31): store redemption, honest "couldn't check access", blocked captcha, HSTS, Gemini removal, offline page (BUILT part 1, local on feat/resil-access in C:/cl-resil-access; push after RESIL-MOCK and CA-8.2 (rebase), on "release", then ONE live dispatch (payments/auth/security))
 

@@ -19,7 +19,7 @@ The per-release checklists (`RELEASE_HOME_1.md`, …) add their own steps; these
    them, search for the function name:
 
    ```bash
-   grep -l "fn_name" scripts/live/*.cjs scripts/*.cjs
+   grep -l "fn_name" scripts/live/*.cjs scripts/*.cjs scripts/db/*.cjs
    ```
 
    Run each gate it lists. If the migration is not applied yet, use `--pre`.
@@ -120,14 +120,14 @@ skipped it because its name contains "LIVE".
     the database or security and run the dispatch.
   - **PINNED-GATES-1 (owner, 2026-12-06): before any migration's live dispatch**, search the live gates for pinned
     migration lists and pinned function definitions, and update them **in the same release**:
-    `grep -ln "<NNN>_\|0001<NN>\|OWN = \[\|LATER = \[" scripts/live/*.cjs scripts/*.cjs` (lists of allowed / later
-    migrations) and, for every function the migration re-creates, `grep -ln "<fn_name>" scripts/live/*.cjs scripts/*.cjs`
+    `grep -ln "<NNN>_\|0001<NN>\|OWN = \[\|LATER = \[" scripts/live/*.cjs scripts/*.cjs scripts/db/*.cjs` (lists of allowed / later
+    migrations) and, for every function the migration re-creates, `grep -ln "<fn_name>" scripts/live/*.cjs scripts/*.cjs scripts/db/*.cjs`
     then look for `md5(pg_get_functiondef` / `MD5_` pins. Measure the new md5 on LOCAL-PG after the migration (check
     first that LOCAL-PG's pre-migration md5 equals production's). Why: dispatch 47619119969 failed EXAM-INTAKE-E2-LIVE
     L-0a because its migration allowlist did not know 158; 159 would have tripped two read-model md5 pins next.
      **Also gates that recount a function's output themselves** (owner, 2026-12-06): when the migration changes what a
      function returns (a filter, a count rule), search for gates that compute the same figure independently and compare
-     it with the function's output: `grep -ln "<fn_name>" scripts/live/*.cjs scripts/*.cjs`, then in those files
+     it with the function's output: `grep -ln "<fn_name>" scripts/live/*.cjs scripts/*.cjs scripts/db/*.cjs`, then in those files
      `grep -n "count(\*).*FROM public.questions\|canonical_taxonomy_nodes t WHERE\|published_questions\|totals\."`
      (counts on questions / topics compared with read-model output). Update their independent rule in the same release;
      each comparison must compare a count > 0 (a fixture inside the gate's rolled-back transaction, or a real figure) and
