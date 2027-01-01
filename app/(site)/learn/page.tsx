@@ -1,21 +1,28 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { Container } from "@/components/ui/layout";
-import { ButtonLink } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
-import { LearnIndexClient } from "@/components/learning/learn-index-client";
+import { Plus } from "lucide-react";
+import { PrimaryButton } from "@/components/student/buttons";
+import { SectionHead } from "@/components/student/row-list";
+import { EmptyState } from "@/components/student/states";
+import { TopicRail } from "@/components/student/topic-rail";
+import { LearnSearch } from "@/components/learning/learn-search";
+import l from "@/components/learning/learn-ui.module.css";
 import { constructMetadata } from "@/lib/seo/metadata";
+import { lessonLine, plural, practiceShortLabel, subjectLine, topicLearned, topicLine, type LearnSubject, type LearnTopic } from "@/lib/learning/learn-index";
 import { LEARN_ALL, loadLearnIndex } from "@/services/learning/learn-index.service";
 
 /**
  * LEARN-CANONICAL L2 (decision 118) — the Learn tab: one place for every lesson, exam → subject → topic → lesson.
- * Only what exists: the master lessons, the student's own reading progress and "Lesson coming soon" where a topic has
- * no lesson yet. Every lesson is free (no lock, no Pro tag). English UI (R9); one solid primary per screen.
+ * UI-4 LEARN (owner D1–D15, 1 Jan 2027; mockup "Courage UI v1 · Learn"): register rows, not cards. The tab lists
+ * "Continue reading" and the subjects; a subject opens its screen on this same route (?subject=, server-rendered) with
+ * every topic in syllabus order — a topic with a lesson shows its lessons and the one rail step with data ("learned" =
+ * every lesson read), a topic without one says "Lesson coming soon" with its real "Practice N". No mastery status until it
+ * exists (TM-1b); every lesson is free (no lock, no Pro tag). The search is the only client island. English UI (R9).
  */
 export const dynamic = "force-dynamic";
 
 interface Props {
-  searchParams: Promise<{ exam?: string | string[]; q?: string | string[] }>;
+  searchParams: Promise<{ exam?: string | string[]; q?: string | string[]; subject?: string | string[] }>;
 }
 
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
@@ -26,91 +33,204 @@ export const metadata: Metadata = constructMetadata({
   canonicalUrl: "/learn",
 });
 
+function LessonRows({ topic }: { topic: LearnTopic }) {
+  return (
+    <ul className={l.nested}>
+      {topic.lessons.map((x) => (
+        <li key={x.id}>
+          <Link href={x.href} className={l.line} data-learn-lesson="" data-learn-status={x.status}>
+            <span className={l.lineText}>
+              <span className={l.lineTitle}>{x.title}</span>
+              <span className={l.lineMeta}>{lessonLine(x)}</span>
+            </span>
+            <span className={l.chev} aria-hidden="true">
+              ›
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** One topic of the subject screen: one lesson = the whole row opens it; several = the topic line, then its lessons. */
+function TopicItem({ topic }: { topic: LearnTopic }) {
+  if (topic.state === "COMING_SOON") {
+    return (
+      <li className={`${l.item} ${l.soon}`} data-learn-soon-topic="">
+        <div className={l.line}>
+          <span className={l.lineText}>
+            <span className={l.lineTitle}>{topic.title}</span>
+            <span className={l.lineMeta}>Lesson coming soon</span>
+          </span>
+          {topic.practice && (
+            <Link href={topic.practice.href} className={l.practice} data-learn-practice="">
+              {practiceShortLabel(topic.practice.count)}
+            </Link>
+          )}
+        </div>
+      </li>
+    );
+  }
+  const rail = <TopicRail steps={{ learned: topicLearned(topic) }} topic={topic.title} />;
+  const only = topic.lessons.length === 1 ? topic.lessons[0] : null;
+  return (
+    <li className={l.item} data-learn-topic="">
+      {only ? (
+        <Link href={only.href} className={l.line} data-learn-lesson="" data-learn-status={only.status}>
+          <span className={l.lineText}>
+            <span className={l.lineTitle}>{topic.title}</span>
+            <span className={l.lineMeta}>{[only.title !== topic.title ? only.title : null, lessonLine(only)].filter(Boolean).join(" · ")}</span>
+          </span>
+          <span className={l.lineEnd}>{rail}</span>
+        </Link>
+      ) : (
+        <>
+          <div className={l.line}>
+            <span className={l.lineText}>
+              <span className={l.lineTitle}>{topic.title}</span>
+              <span className={l.lineMeta}>{topicLine(topic)}</span>
+            </span>
+            <span className={l.lineEnd}>{rail}</span>
+          </div>
+          <LessonRows topic={topic} />
+        </>
+      )}
+    </li>
+  );
+}
+
+function SubjectScreen({ subject, backHref, backLabel }: { subject: LearnSubject; backHref: string; backLabel: string }) {
+  return (
+    <section aria-labelledby="learn-subject-h" data-learn-subject-panel={subject.slug}>
+      <Link href={backHref} className={l.crumb} data-learn-crumb="">
+        Learn <span aria-hidden="true">›</span> {backLabel}
+      </Link>
+      <h2 id="learn-subject-h" className={l.title}>
+        {subject.title}
+      </h2>
+      <p className={l.lead}>{subjectLine(subject)}</p>
+      <ul className={l.rows} aria-label={`${subject.title} topics`}>
+        {subject.topics.map((t) => (
+          <TopicItem key={t.key} topic={t} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export default async function LearnPage({ searchParams }: Props) {
   const sp = await searchParams;
-  const view = await loadLearnIndex(first(sp.exam));
+  const view = await loadLearnIndex(first(sp.exam), first(sp.subject));
   const query = (first(sp.q) || "").slice(0, 80);
   const all = `/learn?${new URLSearchParams({ exam: LEARN_ALL })}`;
   const examHref = (slug: string) => `/learn?${new URLSearchParams({ exam: slug })}`;
+  const examKey = view.exam ? view.exam.slug : LEARN_ALL;
+  const subjectHref = (slug: string) => `/learn?${new URLSearchParams({ exam: examKey, subject: slug })}`;
+  const c = view.continueLesson;
 
   return (
-    <Container className="flex flex-col gap-5 py-8 lg:py-12" data-learn-index="" data-learn-mode={view.mode}>
-      <header className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-h1 font-bold text-fg">Learn</h1>
-          {view.exams.length >= 2 && (
-            <nav aria-label="Your exams" className="flex flex-wrap gap-2" data-learn-exams="">
-              {view.exams.map((e) => (
-                <Link
-                  key={e.slug}
-                  href={examHref(e.slug)}
-                  aria-current={view.exam?.slug === e.slug ? "page" : undefined}
-                  className="focus-ring inline-flex min-h-12 items-center rounded-full border border-line bg-surface px-4 text-body-sm font-semibold text-fg-secondary aria-[current=page]:border-transparent aria-[current=page]:bg-primary-50 aria-[current=page]:text-primary-800"
-                >
-                  {e.title}
-                </Link>
-              ))}
-            </nav>
-          )}
+    <div className={l.page} data-learn-index="" data-learn-mode={view.mode}>
+      <header className={l.head}>
+        <div className={l.titleRow}>
+          <h1 className={l.title}>Learn</h1>
         </div>
-        <p className="text-body-lg text-fg-secondary">
+        {view.exams.length >= 1 && (
+          <nav aria-label="Your exams" className={l.chips} data-learn-exams="">
+            {view.exams.map((e) => (
+              <Link key={e.slug} href={examHref(e.slug)} aria-current={view.exam?.slug === e.slug ? "page" : undefined} className={l.chip}>
+                {e.title}
+              </Link>
+            ))}
+            {view.addExamHref && (
+              <Link href={view.addExamHref} className={l.chip} data-learn-add-exam="">
+                <Plus aria-hidden="true" size={16} />
+                Add exam
+              </Link>
+            )}
+          </nav>
+        )}
+        <p className={l.lead}>
           {view.exam ? `Short lessons for the topics in ${view.exam.title}. Free for everyone.` : "Short lessons for every topic, by subject. Free for everyone."}
         </p>
       </header>
 
       {view.mode === "ALL" && view.chooseExamHref && (
-        <section className="flex flex-col gap-2 rounded-card border border-line bg-surface p-4" data-learn-choose-exam="">
-          <h2 className="text-body-lg font-semibold text-fg">Pick your exam to see its lessons in order</h2>
-          <p className="text-body text-fg-secondary">Until then, here are all lessons by subject.</p>
-          <ButtonLink href={view.chooseExamHref} variant="primary" size="lg" className="mt-1 min-h-12 self-start">
-            Choose exam
-          </ButtonLink>
+        <section className={l.note} data-learn-choose-exam="">
+          <h2 className={l.noteTitle}>Pick your exam to see its lessons in order</h2>
+          <p className={l.noteText}>Until then, here are all lessons by subject.</p>
+          <span>
+            <PrimaryButton href={view.chooseExamHref}>Choose exam</PrimaryButton>
+          </span>
         </section>
       )}
 
       {view.mode === "ALL" && !view.chooseExamHref && view.exams[0] && (
-        <Link href={examHref(view.exams[0].slug)} className="focus-ring inline-flex min-h-12 items-center self-start rounded-control text-body-sm font-semibold text-primary-700" data-learn-back-to-exam="">
-          ← {view.exams[0].title} lessons
+        <Link href={examHref(view.exams[0].slug)} className={l.link} data-learn-back-to-exam="">
+          ‹ {view.exams[0].title} lessons
         </Link>
       )}
 
       {view.mode === "PARTIAL" && view.exam && (
-        <section className="flex flex-col gap-1 rounded-card border border-line bg-surface p-4" data-learn-partial="">
-          <h2 className="text-body-lg font-semibold text-fg">{view.exam.title} lessons are being written</h2>
-          <p className="text-body text-fg-secondary">The full course opens soon. Lessons below already cover topics in {view.exam.title}.</p>
-        </section>
-      )}
-
-      {view.continueLesson && (
-        <section className="flex flex-wrap items-center gap-4 rounded-card border border-line bg-surface p-4" data-learn-continue="">
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="text-body-sm text-fg-secondary">Continue reading</span>
-            <span className="text-body-lg font-semibold text-fg">{view.continueLesson.title}</span>
-            <span className="text-body-sm text-fg-secondary">
-              {view.continueLesson.subject} · {view.continueLesson.topic}
-            </span>
-          </span>
-          <ButtonLink href={view.continueLesson.href} variant={view.chooseExamHref ? "secondary" : "primary"} size="lg" className="min-h-12">
-            Continue
-          </ButtonLink>
+        <section className={l.note} data-learn-partial="">
+          <h2 className={l.noteTitle}>{view.exam.title} lessons are being written</h2>
+          <p className={l.noteText}>The full course opens soon. Lessons below already cover topics in {view.exam.title}.</p>
         </section>
       )}
 
       {view.mode === "EMPTY" && view.exam ? (
         <EmptyState
           title={`No lessons for ${view.exam.title} yet`}
-          description="Lessons for this exam are being written. Lessons for other exams may already cover some of its topics."
-          action={
-            <ButtonLink href={all} variant="secondary" size="lg" className="min-h-12">
-              See all lessons
-            </ButtonLink>
-          }
+          when="Lessons for this exam are being written. Lessons for other exams may already cover some of its topics."
+          action={{ href: all, label: "See all lessons" }}
+          headingLevel={2}
         />
       ) : view.subjects.length === 0 ? (
-        <EmptyState title="No lessons yet" description="The first lessons are being written." />
+        <EmptyState title="No lessons yet" when="The first lessons are being written." headingLevel={2} />
       ) : (
-        <LearnIndexClient subjects={view.subjects} allLessonsHref={view.mode === "ALL" ? null : all} initialQuery={query} />
+        <LearnSearch subjects={view.subjects} allLessonsHref={view.mode === "ALL" ? null : all} initialQuery={query}>
+          {view.subject ? (
+            <SubjectScreen subject={view.subject} backHref={view.exam ? examHref(view.exam.slug) : view.exams.length ? all : "/learn"} backLabel={view.exam ? view.exam.title : "All lessons"} />
+          ) : (
+            <>
+              {c && (
+                <section aria-labelledby="learn-continue-h" data-learn-continue="">
+                  <SectionHead id="learn-continue-h" title="Continue reading" />
+                  <Link href={c.href} className={l.line}>
+                    <span className={l.lineText}>
+                      <span className={l.lineTitle}>{c.title}</span>
+                      <span className={l.lineMeta}>
+                        {[c.subject, c.topic !== c.title ? c.topic : null, c.minutesLeft ? `${c.minutesLeft} min left` : null, c.percent ? `${c.percent}% read` : null].filter(Boolean).join(" · ")}
+                      </span>
+                    </span>
+                    <span className={l.go}>Resume</span>
+                  </Link>
+                </section>
+              )}
+              <section aria-labelledby="learn-subjects-h">
+                <SectionHead id="learn-subjects-h" title="Subjects" />
+                <ul className={l.rows}>
+                  {view.subjects.map((s) => (
+                    <li key={s.slug} className={l.item}>
+                      <Link href={subjectHref(s.slug)} className={l.line} data-learn-subject={s.slug}>
+                        <span className={l.lineText}>
+                          <span className={l.lineTitle}>{s.title}</span>
+                          <span className={l.lineMeta}>
+                            {[subjectLine(s), s.lessons > 0 ? plural(s.lessons, "lesson") : null].filter(Boolean).join(" · ")}
+                          </span>
+                        </span>
+                        <span className={l.chev} aria-hidden="true">
+                          ›
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            </>
+          )}
+        </LearnSearch>
       )}
-    </Container>
+    </div>
   );
 }

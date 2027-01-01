@@ -10,6 +10,9 @@
  *     topics, else "No lessons for <exam> yet"
  *   - "Counts for" only for a lesson whose topic is in another of the student's OWN exams
  *   - Hindi medium → the Hindi lesson when it is published, else the English one with "Hindi coming soon"
+ * UI-4 LEARN (owner D1–D15, 1 Jan 2027, "calm study desk"): subjects are rows that open the subject screen
+ * (?subject=, server-rendered); a topic is "learned" only when every lesson in it is read (the one rail step with data
+ * until TM-1b); no mastery status; "Continue reading" says how far the saved position is.
  */
 import type { LessonStatus } from "@/lib/learning/course-view";
 import type { CourseStructure } from "@/lib/learning/course-structure";
@@ -87,8 +90,12 @@ export interface LearnIndexView {
   /** shown in ALL mode when the student has no exam (null otherwise) */
   chooseExamHref: string | null;
   subjects: LearnSubject[];
+  /** UI-4 D1: the subject screen (?subject=<slug> naming one of `subjects`), else null = the Learn tab itself */
+  subject: LearnSubject | null;
+  /** UI-4 D7: "+ add exam" (Settings › My exams) while the student has 1–2 exams; null otherwise */
+  addExamHref: string | null;
   totals: { lessons: number; read: number };
-  continueLesson: { href: string; title: string; subject: string; topic: string } | null;
+  continueLesson: { documentId: string; href: string; title: string; subject: string; topic: string; percent?: number; minutesLeft?: number } | null;
 }
 
 const STATUS_RANK: Record<LessonStatus, number> = { NOT_STARTED: 0, READING: 1, COMPLETED: 2 };
@@ -199,7 +206,42 @@ export function continueFrom(subjects: LearnSubject[], reading: { document_id: s
   const where = new Map<string, { l: LearnLesson; subject: string }>();
   for (const s of subjects) for (const t of s.topics) for (const l of t.lessons) where.set(l.id, { l, subject: s.title });
   const newest = [...reading].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).map((r) => where.get(r.document_id)).find((x) => x && x.l.status === "READING");
-  return newest ? { href: newest.l.href, title: newest.l.title, subject: newest.subject, topic: newest.l.topic } : null;
+  return newest ? { documentId: newest.l.id, href: newest.l.href, title: newest.l.title, subject: newest.subject, topic: newest.l.topic } : null;
+}
+
+/** UI-4 D1: the subject the URL names (one of this page's subjects); anything else = the Learn tab. */
+export function pickSubject(subjects: LearnSubject[], slug: string | null | undefined): LearnSubject | null {
+  return (slug && subjects.find((s) => s.slug === slug)) || null;
+}
+
+/**
+ * UI-4 D5: how far the saved block is — percent of the blocks up to and including it, and the reading minutes of the
+ * blocks after it. Null (no numbers) when the block is not in the lesson, or when it is the last block.
+ */
+export function readingPosition(blocks: unknown[], lastBlockId: string | null | undefined, minutesOf: (blocks: unknown[]) => number | null): { percent: number; minutesLeft: number } | null {
+  const ids = blocks.map((b) => (b && typeof b === "object" ? (b as { id?: unknown }).id : null));
+  const i = lastBlockId ? ids.indexOf(lastBlockId) : -1;
+  if (i < 0 || i >= ids.length - 1) return null;
+  const left = minutesOf(blocks.slice(i + 1));
+  if (left === null || !Number.isFinite(left)) return null;
+  return { percent: Math.min(99, Math.max(1, Math.round(((i + 1) / ids.length) * 100))), minutesLeft: Math.max(1, Math.round(left)) };
+}
+
+/** UI-4 D2: a topic is learned only when it has lessons and every one of them is read. */
+export const topicLearned = (t: LearnTopic) => t.lessons.length > 0 && t.lessons.every((l) => l.status === "COMPLETED");
+
+/** UI-4 D9: "6 topics · 3 with a lesson · 1 read" — counts only what exists ("read" = learned topics). */
+export function subjectLine(s: LearnSubject): string {
+  const learned = s.topics.filter(topicLearned).length;
+  if (s.readyTopics === 0) return `${plural(s.topics.length, "topic")} · lessons coming soon`;
+  return [plural(s.topics.length, "topic"), s.readyTopics < s.topics.length ? `${s.readyTopics} with a lesson` : null, learned > 0 ? `${learned} read` : null].filter(Boolean).join(" · ");
+}
+
+/** A lesson row's quiet line: its status word, minutes, and the tags (topic when asked). */
+export function lessonLine(l: LearnLesson, showTopic = false): string {
+  return [showTopic ? l.topic : null, LEARN_STATUS_TEXT[l.status], l.minutes !== null ? `${l.minutes} min` : null, l.countsFor.length ? `Counts for: ${l.countsFor.join(", ")}` : null, l.hindiSoon ? "Hindi coming soon" : null]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** For each lesson, the student's other exams whose course has it (only the student's own exams; never the current one). */

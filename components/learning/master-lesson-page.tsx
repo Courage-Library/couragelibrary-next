@@ -10,6 +10,8 @@ import { LessonComplete } from "@/components/learning/lesson-complete";
 import { FocusToggle, ReadingProgressBar, ReadingTracker } from "@/components/learning/lesson-reader-client";
 import { focusModeScript } from "@/lib/learning/focus-mode";
 import { LessonStatusIcon, STATUS_TEXT } from "@/components/learning/lesson-status";
+import { TopicRail } from "@/components/student/topic-rail";
+import l from "@/components/learning/lesson-reader.module.css";
 import { constructMetadata } from "@/lib/seo/metadata";
 import { generateBreadcrumbSchema } from "@/lib/seo/jsonld";
 import { jsonLdText, learningResourceSchema, lessonAlternates, PAYWALL_SELECTOR } from "@/lib/learn/seo";
@@ -36,7 +38,19 @@ import { answerQuickCheckAction, completeLessonAction, recordReadingAction } fro
  * phone sheet) and previous / next; always — reading progress bar, "On this page", reading minutes, EN / HI toggle
  * when Hindi is published, focus mode (R13), resume at the server-saved block, server-checked quick checks and a
  * completion the server decides (end + quick checks + time), then Practice (real count) and the next lesson.
+ * UI-4 LEARN (owner D8–D15, 1 Jan 2027): the reader is restyled from a route-level CSS Module (lesson-reader.module.css,
+ * every rule under the reader root; the shared block renderer is untouched) — flat article, long-form type, quiet blocks;
+ * "Lesson x of y" (only inside a course topic with two or more lessons) and "updated <date>" in the meta line; the compact
+ * EN · हिं switch; after completion "<Topic>: learned" when every lesson of the topic is read (known only inside a course)
+ * — no coin unless the lesson-coin switch is on; then ONE primary "Practice N". Server-only: no new client code.
  */
+
+/** "12 Dec 2026" in India time (the lesson's publish date). */
+const IST_DATE = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" });
+const updatedText = (iso: string | null | undefined) => {
+  const d = iso ? new Date(iso) : null;
+  return d && Number.isFinite(d.getTime()) ? `updated ${IST_DATE.format(d)}` : null;
+};
 
 
 export async function masterLessonMetadata(segments: string[], language: "en" | "hi"): Promise<Metadata> {
@@ -155,6 +169,12 @@ export async function MasterLessonPageView({ segments, language, courseSlug = nu
   // OFFICIAL-SECTION-NAMES-1: inside an exam course the subject reads as that exam's section name (the course subject
   // title); the shared /learn page (no course) keeps the master name
   const courseSubject = course && lessonId ? course.subjects.find((sub) => sub.topics.some((t) => t.lessons.some((l) => l.documentId === lessonId)))?.title ?? null : null;
+  // UI-4 D10 / D12: this lesson's topic inside the course — "Lesson x of y" (two or more lessons) and whether the topic is learned
+  // once this lesson is read (every OTHER lesson of the topic already read); unknown outside a course → not claimed
+  const courseTopic = course && lessonId ? course.subjects.flatMap((sub) => sub.topics).find((t) => t.lessons.some((x) => x.documentId === lessonId)) ?? null : null;
+  const topicIndex = courseTopic && lessonId ? courseTopic.lessons.findIndex((x) => x.documentId === lessonId) : -1;
+  const lessonOf = courseTopic && courseTopic.lessons.length > 1 && topicIndex >= 0 ? `Lesson ${topicIndex + 1} of ${courseTopic.lessons.length}` : null;
+  const topicLearnedAfter = !!courseTopic && courseTopic.lessons.every((x) => x.documentId === lessonId || x.status === "COMPLETED");
   const practice = practiceAction(data.node.topicId, practiceCount);
   const courseQuery = course ? `?${new URLSearchParams({ course: course.exam.slug })}` : "";
 
@@ -192,8 +212,18 @@ export async function MasterLessonPageView({ segments, language, courseSlug = nu
 
   // LEARN-CANONICAL L2 (decision 118): the lesson ends with ONE clear action — "Practice N on this topic" (the real count,
   // at most 10) — and the next lesson of the course as a link
-  const after = (
+  const topicName = courseTopic?.title ?? data.node.topicName ?? data.node.name;
+  const endActions = (learned: boolean) => (
     <div className="flex flex-col gap-2" data-lesson-end="">
+      {learned && (
+        <p className={l.learned} data-lesson-learned="">
+          <span className={l.learnedText}>
+            <span className={l.learnedTitle}>Lesson done</span>
+            <span className={l.learnedReason}>{topicName}: learned</span>
+          </span>
+          <TopicRail steps={{ learned: true }} topic={topicName} />
+        </p>
+      )}
       {practice && (
         <ButtonLink href={practice.href} variant="primary" size="lg" className="min-h-12 self-start" data-testid="lesson-practice">
           {lessonEndPracticeLabel(practice.count)}
@@ -206,6 +236,7 @@ export async function MasterLessonPageView({ segments, language, courseSlug = nu
       )}
     </div>
   );
+  const after = endActions(false);
 
   const onThisPage = (testId: string) => (
     <ul className="flex flex-col" data-testid={testId}>
@@ -222,7 +253,7 @@ export async function MasterLessonPageView({ segments, language, courseSlug = nu
   return (
     // data-access-tier / data-access-locked: the central check's answer for this lesson (public — the lists show the same
     // Pro locks); LESSON-PERF-B3's live gate reads them to prove the cached anonymous answer follows an admin change
-    <div id={READER_ID} suppressHydrationWarning className="group/reader py-8 lg:py-12" data-master-lesson="" data-access-tier={data.lesson ? page.access : undefined} data-access-locked={data.lesson ? String(page.locked) : undefined}>
+    <div id={READER_ID} suppressHydrationWarning className={`group/reader py-8 lg:py-12 ${l.reader}`} data-master-lesson="" data-access-tier={data.lesson ? page.access : undefined} data-access-locked={data.lesson ? String(page.locked) : undefined}>
       {/* focus mode is restored before paint (no flash, no layout shift) */}
       <script dangerouslySetInnerHTML={{ __html: focusModeScript(READER_ID) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdText(jsonLd) }} />
@@ -247,12 +278,12 @@ export async function MasterLessonPageView({ segments, language, courseSlug = nu
                 <Link href={`/exams/${course.exam.slug}/course`} className="focus-ring inline-flex min-h-12 items-center font-medium hover:text-fg">
                   {course.exam.title} course
                 </Link>
-                <span aria-hidden="true">/</span>
+                <span aria-hidden="true">›</span>
               </span>
             )}
             {data.breadcrumbs.map((b, i) => (
               <span key={i} className="inline-flex items-center gap-2">
-                {i > 0 && <span aria-hidden="true">/</span>}
+                {i > 0 && <span aria-hidden="true">›</span>}
                 {b.href && i < data.breadcrumbs.length - 1 ? (
                   <Link href={b.href} className="focus-ring inline-flex min-h-12 items-center font-medium hover:text-fg">
                     {b.name}
@@ -264,41 +295,34 @@ export async function MasterLessonPageView({ segments, language, courseSlug = nu
             ))}
           </nav>
 
-          <article className="flex flex-col gap-6 rounded-card border border-line bg-surface p-4 sm:p-8" data-article="">
-            <header className="flex flex-col gap-3 border-b border-line pb-6">
-              <p className="text-body-sm font-semibold text-fg-secondary">
+          <article className={l.article} data-article="">
+            <header className={l.lessonHead}>
+              <p className={l.kicker}>
                 {/* COURSE-POLISH-1: "<Subject> · <Topic>" — never the internal level word */}
                 {[courseSubject ?? data.node.subjectName, data.node.topicName].filter(Boolean).join(" · ") || "Lesson"}
               </p>
-              <h1 className="text-h1 font-bold text-fg">{title}</h1>
-              {version?.meta.summary && <p className="text-body-lg text-fg-secondary">{version.meta.summary}</p>}
+              <h1 className={l.lessonTitle}>{title}</h1>
+              {version?.meta.summary && <p className={l.summary}>{version.meta.summary}</p>}
               {page.body && (
-                <div className="flex flex-wrap items-center gap-3">
+                <div className={l.metaLine}>
+                  {lessonOf && <span data-lesson-of="">{lessonOf}</span>}
                   {page.minutes !== null && (
                     <span className="inline-flex items-center gap-1 text-body-sm text-fg-secondary" data-testid="lesson-minutes">
                       <Clock aria-hidden="true" className="size-4" /> {page.minutes} min read
                     </span>
                   )}
                   {data.lesson?.hi && (
-                    <span className="inline-flex rounded-control border border-line" role="group" aria-label="Lesson language" data-testid="lesson-language-toggle">
-                      <Link
-                        href={`${learnHref(data.node.hierarchyPath, "en")}${courseQuery}`}
-                        aria-current={page.shown === "en" ? "true" : undefined}
-                        lang="en"
-                        className="focus-ring inline-flex min-h-12 items-center px-3 text-body-sm font-medium text-fg aria-[current=true]:bg-primary-50 aria-[current=true]:text-primary-800"
-                      >
-                        English
+                    // UI-4 D6: the compact EN · हिं switch (only when Hindi is published); full names for screen readers
+                    <span className={l.toggle} role="group" aria-label="Lesson language" data-testid="lesson-language-toggle">
+                      <Link href={`${learnHref(data.node.hierarchyPath, "en")}${courseQuery}`} aria-current={page.shown === "en" ? "true" : undefined} lang="en" aria-label="English">
+                        EN
                       </Link>
-                      <Link
-                        href={`${learnHref(data.node.hierarchyPath, "hi")}${courseQuery}`}
-                        aria-current={page.shown === "hi" ? "true" : undefined}
-                        lang="hi"
-                        className="focus-ring inline-flex min-h-12 items-center border-l border-line px-3 text-body-sm font-medium text-fg aria-[current=true]:bg-primary-50 aria-[current=true]:text-primary-800"
-                      >
-                        हिंदी
+                      <Link href={`${learnHref(data.node.hierarchyPath, "hi")}${courseQuery}`} aria-current={page.shown === "hi" ? "true" : undefined} lang="hi" aria-label="हिंदी">
+                        हिं
                       </Link>
                     </span>
                   )}
+                  {updatedText(data.lesson?.publishedAt) && <span data-lesson-updated="">{updatedText(data.lesson?.publishedAt)}</span>}
                   <span className="ml-auto">
                     <FocusToggle rootId={READER_ID} icon={<Focus aria-hidden="true" className="size-4" />} />
                   </span>
@@ -354,7 +378,7 @@ export async function MasterLessonPageView({ segments, language, courseSlug = nu
                   <LessonBlocksRenderer blocks={page.body.blocks} links={page.body.links} Math={KatexMath} check={{ documentId: lessonId, language: page.shown ?? "en", answered: page.answered, answer: answerQuickCheckAction }} />
                 </div>
                 {progress ? (
-                  <LessonComplete documentId={lessonId} language={page.shown ?? "en"} pagePath={pagePath} completed={progress === "COMPLETED"} evidence={page.evidence} completeAction={completeLessonAction} after={after} doneIcon={<CheckCircle2 aria-hidden="true" className="size-5" />} coinIcon={<Coins aria-hidden="true" className="size-5" />} />
+                  <LessonComplete documentId={lessonId} language={page.shown ?? "en"} pagePath={pagePath} completed={progress === "COMPLETED"} evidence={page.evidence} completeAction={completeLessonAction} after={endActions(topicLearnedAfter)} doneIcon={<CheckCircle2 aria-hidden="true" className="size-5" />} coinIcon={<Coins aria-hidden="true" className="size-5" />} />
                 ) : (
                   <div className="flex flex-col gap-4 border-t border-line pt-6">
                     <p className="text-body text-fg-secondary">
@@ -434,9 +458,10 @@ export async function MasterLessonPageView({ segments, language, courseSlug = nu
       </div>
 
       {course && lessonId && (
-        // phones: Previous / Outline / Next — above the student bottom nav when signed in, else at the bottom edge
+        // phones: Previous / Outline / Next — at the bottom edge; above the student bottom nav only when it shows (UI-0 reading
+        // mode hides it whenever the lesson has a body)
         <div
-          className={`sticky z-20 mt-6 flex items-center gap-1 border-t border-line bg-surface px-2 lg:hidden ${signedIn ? "bottom-[calc(4rem+1px+env(safe-area-inset-bottom))]" : "bottom-0 pb-[env(safe-area-inset-bottom)]"}`}
+          className={`sticky z-20 mt-6 flex items-center gap-1 border-t border-line bg-surface px-2 lg:hidden ${signedIn && !page.body ? "bottom-[calc(4rem+1px+env(safe-area-inset-bottom))]" : "bottom-0 pb-[env(safe-area-inset-bottom)]"}`}
           data-testid="lesson-bottom-bar"
         >
           <PrevLink lesson={nb.prev} />

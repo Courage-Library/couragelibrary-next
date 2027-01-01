@@ -8,6 +8,8 @@
  *   - every lesson (no exam, or "All lessons"): fn_servable_node_lessons (master lessons only — the canonical store),
  *     QA test content never listed (an unreadable flag counts as test content), cached with the "learn" tag
  *   - the signed-in student's own reading progress (user_lesson_progress, own rows by RLS)
+ *   - UI-4 LEARN (owner D5, 1 Jan 2027): for "Continue reading" only, the published blocks of that ONE lesson — how far
+ *     the saved position is ("62% read · 4 min left"); a failed read shows the row without the numbers
  * Access: every lesson is free (decision 118) — the tab never renders a lock or a Pro tag.
  * A failed read of one exam drops that exam (the page still renders); a failed read of the lesson list throws (the page
  * shows its error state, never an empty list cached as "no lessons").
@@ -26,6 +28,8 @@ import { buildCourseStructure, type CourseLesson } from "@/lib/learning/course-s
 import {
   chooseExamHref,
   continueFrom,
+  pickSubject,
+  readingPosition,
   countsForMap,
   statusMap,
   subjectsFromAll,
@@ -42,7 +46,7 @@ import { loadTopicCanon } from "@/services/learning/topic-canon.service";
 export const LEARN_ALL = "all";
 const MAX_EXAMS = 3;
 
-type ProgressRow = { document_id: string; status: string; updated_at: string };
+type ProgressRow = { document_id: string; status: string; updated_at: string; last_block_id?: string | null };
 
 async function loadAllLessonsUncached(): Promise<AllLessonRow[]> {
   const admin = createAdminServerSupabaseClient();
@@ -97,12 +101,39 @@ const loadAllLessons = (): Promise<AllLessonRow[]> => unstable_cache(loadAllLess
 
 async function progressRows(supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>, ids: string[]): Promise<ProgressRow[]> {
   if (!ids.length) return [];
-  const { data } = await supabase.from("user_lesson_progress").select("document_id, status, updated_at").in("document_id", ids);
+  const { data } = await supabase.from("user_lesson_progress").select("document_id, status, updated_at, last_block_id").in("document_id", ids);
   return (data || []) as ProgressRow[];
 }
 
-/** The Learn tab for the current session. `examParam`: ?exam=<slug> (one of the student's own exams) or "all". */
-export async function loadLearnIndex(examParam: string | null | undefined): Promise<LearnIndexView> {
+/** UI-4 D5: how far the saved position is in that lesson's published blocks (its language from the link); null = no numbers. */
+async function withPosition(view: LearnIndexView, progress: ProgressRow[]): Promise<LearnIndexView> {
+  const c = view.continueLesson;
+  const last = c ? progress.find((p) => p.document_id === c.documentId)?.last_block_id : null;
+  if (!c || !last) return view;
+  try {
+    const { data } = await createAdminServerSupabaseClient()
+      .from("document_versions")
+      .select("blocks")
+      .eq("document_id", c.documentId)
+      .eq("language", c.href.startsWith("/hi/") ? "hi" : "en")
+      .eq("is_current", true)
+      .eq("is_published", true)
+      .eq("review_status", "PUBLISHED")
+      .eq("content_format", "BLOCKS")
+      .maybeSingle();
+    const row = (Array.isArray(data) ? data[0] : data) as { blocks?: unknown } | null | undefined;
+    const pos = readingPosition(Array.isArray(row?.blocks) ? row.blocks : [], last, readingMinutes);
+    return pos ? { ...view, continueLesson: { ...c, ...pos } } : view;
+  } catch {
+    return view;
+  }
+}
+
+/**
+ * The Learn tab for the current session. `examParam`: ?exam=<slug> (one of the student's own exams) or "all";
+ * `subjectParam`: ?subject=<slug> (UI-4 D1: the subject screen, server-rendered on the same route).
+ */
+export async function loadLearnIndex(examParam: string | null | undefined, subjectParam: string | null | undefined = null): Promise<LearnIndexView> {
   const supabase = await createServerSupabaseClient();
   const [session, language] = await Promise.all([getAccess(), userContentLanguage()]);
   const signedIn = session.state === "user";
@@ -113,12 +144,14 @@ export async function loadLearnIndex(examParam: string | null | undefined): Prom
   const mine = datas.filter((d): d is CourseData => !!d);
   const exams: LearnExam[] = mine.map((d) => ({ slug: d.exam.slug, title: d.exam.title }));
   const current = examParam === LEARN_ALL ? null : (mine.find((d) => d.exam.slug === examParam) ?? mine[0] ?? null);
+  // UI-4 D7: "+ add exam" next to the exam chips while the student has fewer than 3 exams (Settings › My exams)
+  const addExamHref = signedIn && slugs.length > 0 && slugs.length < MAX_EXAMS && isOnboardingEnabled() ? chooseExamHref(true, true) : null;
 
   if (!current) {
     const rows = await loadAllLessons();
     const progress = signedIn ? await progressRows(supabase, rows.map((r) => r.documentId)) : [];
     const subjects = subjectsFromAll(rows, statusMap(progress), language);
-    return {
+    return withPosition({
       mode: "ALL",
       exam: null,
       exams,
@@ -127,9 +160,11 @@ export async function loadLearnIndex(examParam: string | null | undefined): Prom
       // "Choose exam" only for a student without an exam (not for one who opened "All lessons")
       chooseExamHref: slugs.length ? null : chooseExamHref(signedIn, isOnboardingEnabled()),
       subjects,
+      subject: pickSubject(subjects, subjectParam),
+      addExamHref,
       totals: totalsOf(subjects),
       continueLesson: continueFrom(subjects, progress.filter((p) => p.status === "READING")),
-    };
+    }, progress);
   }
 
   const live = await isCourseLive(current.exam.id).catch(() => false);
@@ -144,7 +179,7 @@ export async function loadLearnIndex(examParam: string | null | undefined): Prom
     mine.map((d) => ({ slug: d.exam.slug, title: d.exam.title, documentIds: d.lessons.map((l) => l.documentId) })),
   );
   const subjects = subjectsFromCourse(structure, { partial: !live, language, countsFor });
-  return {
+  return withPosition({
     mode: live ? "COURSE" : subjects.length ? "PARTIAL" : "EMPTY",
     exam: { slug: current.exam.slug, title: current.exam.title },
     exams,
@@ -152,7 +187,9 @@ export async function loadLearnIndex(examParam: string | null | undefined): Prom
     signedIn,
     chooseExamHref: null,
     subjects,
+    subject: pickSubject(subjects, subjectParam),
+    addExamHref,
     totals: totalsOf(subjects),
     continueLesson: continueFrom(subjects, progress.filter((p) => p.status === "READING")),
-  };
+  }, progress);
 }

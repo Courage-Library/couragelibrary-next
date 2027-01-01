@@ -1,0 +1,140 @@
+/*
+ * UI-4 LEARN (owner D8 / D12 / D15, 1 Jan 2027; mockup "Courage UI v1 · Learn", "calm study desk") — the lesson reader
+ * (reading mode). A CSS Module loaded only by the lesson pages (/learn/… and /hi/learn/…), never the root stylesheet
+ * (gate UI0-ROOT-CSS); no client code. Every rule sits under .reader, the lesson page's root: the lesson blocks are styled
+ * from OUTSIDE the shared block renderer, so the admin editors and /articles keep their look. Design tokens only; no
+ * gradient, no glow, no hover lift (gate UI0-NO-EMOJI-GRADIENT).
+ */
+
+.reader .article {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.reader .lessonHead {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--color-cl-line);
+}
+.reader .kicker {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--color-cl-slate);
+}
+.reader .lessonTitle {
+  margin: 0;
+  font: 600 22px/1.3 var(--font-poppins), var(--font-devanagari), sans-serif;
+  color: var(--color-cl-charcoal);
+}
+.reader .summary {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--color-cl-slate);
+}
+.reader .metaLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 13px;
+  color: var(--color-cl-slate);
+}
+.reader .toggle {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--color-cl-line);
+  border-radius: 8px;
+}
+.reader .toggle a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 10px;
+  font: 600 12.5px var(--font-inter), var(--font-devanagari), sans-serif;
+  color: var(--color-cl-slate);
+  text-decoration: none;
+}
+.reader .toggle a:focus-visible {
+  outline: 2px solid var(--color-cl-blue);
+  outline-offset: 2px;
+}
+.reader .toggle a + a {
+  border-left: 1px solid var(--color-cl-line);
+}
+.reader .toggle a[aria-current="true"] {
+  background: var(--color-cl-blue-tint);
+  color: var(--color-cl-blue-text);
+}
+
+/* long-form body at 1.7 line height (mockup: 15.5 px; 16 px keeps the stylesheet's set of sizes) — from outside the
+   shared block renderer */
+.reader [data-lesson-blocks] p,
+.reader [data-lesson-blocks] li {
+  font-size: 16px;
+  line-height: 1.7;
+}
+.reader [data-lesson-blocks] h2 {
+  margin-top: 28px;
+  font: 600 19px/1.35 var(--font-poppins), var(--font-devanagari), sans-serif;
+}
+.reader [data-lesson-blocks] h3 {
+  margin-top: 20px;
+  font: 600 16px/1.4 var(--font-poppins), var(--font-devanagari), sans-serif;
+}
+/* quiet blocks: formula, worked example, summary (flat cloud surface, no card shadow) */
+.reader [data-lesson-blocks] > [data-block-id] > figure,
+.reader [data-lesson-blocks] section[aria-label="Solved example"],
+.reader [data-lesson-blocks] section[aria-label="Revision summary"] {
+  border: 1px solid var(--color-cl-line);
+  border-radius: 12px;
+  background: var(--color-cl-cloud);
+  box-shadow: none;
+}
+.reader [data-lesson-blocks] section[aria-label="Solved example"] {
+  background: var(--color-cl-white);
+}
+/* the common trap: a left rule instead of a filled red card (red means "wrong answer" elsewhere) */
+.reader [data-lesson-blocks] > [data-block-id] > aside {
+  border: 0;
+  border-left: 3px solid var(--color-cl-slate);
+  border-radius: 0 3px 3px 0;
+  background: var(--color-cl-cloud);
+}
+.reader [data-lesson-blocks] section[aria-label="Revision summary"]::before {
+  content: "Key points";
+  display: block;
+  margin-bottom: 6px;
+  font: 600 12px var(--font-inter), var(--font-devanagari), sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-cl-slate);
+}
+
+/* lesson end: what was earned (real data only) then ONE primary action */
+.reader .learned {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-cl-line);
+  border-radius: 14px;
+  background: var(--color-cl-white);
+}
+.reader .learnedText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.reader .learnedTitle {
+  font: 600 14px var(--font-inter), var(--font-devanagari), sans-serif;
+  color: var(--color-cl-charcoal);
+}
+.reader .learnedReason {
+  font-size: 12.5px;
+  color: var(--color-cl-slate);
+}
