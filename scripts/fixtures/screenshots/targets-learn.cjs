@@ -18,6 +18,8 @@ const PROD_ENV = {
   SUPPORT_TICKETS_ENABLED: 'true',
   PAYMENTS_ENABLED: 'false',
   PRO_ENABLED: 'false',
+  // the heap the CI server-checks build step uses (CI-HYGIENE-2 D3): the fixture build hit the default heap limit twice
+  NODE_OPTIONS: '--max-old-space-size=4096',
 };
 
 // before UI-4 a subject is a client pill on /learn; after it is ?subject= (the pill does not exist then)
