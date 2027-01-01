@@ -198,7 +198,7 @@ test('K-7 negative controls: every doctored copy is caught', () => {
     'key also in worker-probe': checkCiWorkflow(ci.replace(/\n {2}worker-probe:\n((?:.*\n)*?) {4}env:\n/, (m) => m + envLine)),
     'key missing in server-checks': checkCiWorkflow(ci.split(envLine).join('')),
     'other value in server-checks': checkCiWorkflow(ci.replace(envLine, `      ${KEY_NAME}: ${Buffer.alloc(32, 7).toString('base64')}\n`)),
-    'step-level override in server-checks': checkCiWorkflow(ci.replace("NODE_OPTIONS: --stack-trace-limit=100\n", `NODE_OPTIONS: --stack-trace-limit=100\n          ${KEY_NAME}: x\n`)),
+    'step-level override in server-checks': checkCiWorkflow(ci.replace("NODE_OPTIONS: --stack-trace-limit=100 --max-old-space-size=4096\n", `NODE_OPTIONS: --stack-trace-limit=100 --max-old-space-size=4096\n          ${KEY_NAME}: x\n`)),
     'proof step removed': checkCiWorkflow(ci.replace(/--assert-ci-build=\.next/g, '--noop')),
   };
   assert(jobs['worker-probe'] && ci.includes(envLine) && ci.includes(scEnv), 'negative-control anchors not found');

@@ -451,7 +451,7 @@ jobs:
         # CI-FLAKE-1: full stacks; on a failure the crashed route, node / next / cpus / memory (min free while building)
         # and a sanitized copy of the log for the failure-only artifact below
         env:
-          NODE_OPTIONS: --stack-trace-limit=100
+          NODE_OPTIONS: --stack-trace-limit=100 --max-old-space-size=4096
         run: node scripts/ci/run-quiet.cjs --id SC-BUILD --timeout 900 --crash-message --build-diag --keep-log "$RUNNER_TEMP/build-diag" -- npm run build
       - name: CI-FLAKE-1 — sanitized build log (failure only; scanned lines redacted, no env)
         if: failure()
@@ -548,6 +548,8 @@ jobs:
         run: test -z "${NODE_TLS_REJECT_UNAUTHORIZED:-}"
       - name: Build the worker as the deploy does (S1 + A, short path, split; summary only)
         if: needs.scope.outputs.code == 'true'
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: |
           node scripts/ci/opennext-route-manifests.cjs --apply
           B="$HOME/w"

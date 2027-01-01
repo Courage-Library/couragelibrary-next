@@ -371,9 +371,26 @@ JavaScript heap out of memory` at ~2,020 MB (build-diag CRASH:UNKNOWN; runner fr
 rerun built and went green. **BUILT (owner D3):** the four identical "Production build (summary only)" steps in
 `ci-gates.yml` (live-build + the three cache-miss fallbacks in the live jobs, which CI-COST-1 F3-2/F3-3 keep identical)
 run with `NODE_OPTIONS: --stack-trace-limit=100 --max-old-space-size=4096`; CI-COST-1's `BUILD_STEP` literal re-pinned
-(owner named OK). The server-checks build and the worker builds (deploy / prepush) are unchanged. build-diag
-(`run-quiet.cjs` crashToken) now names a V8 heap OOM `CRASH:HeapOutOfMemory` (+ one self-test row). Proof: the one live
-dispatch after the push (live-build runs only there).
+(owner named OK). build-diag (`run-quiet.cjs` crashToken) now names a V8 heap OOM `CRASH:HeapOutOfMemory` (+ one
+self-test row). Proof: the one live dispatch after the push (live-build runs only there).
+
+**Merged here: CI-BUILD-HEAP (from UI-0b ICONS, 1 Jan 2027; its note f99d3019 on docs/ui-0b-backlog-build-oom).** Push run
+53141512827 (cd6a0000) attempt 1: server-checks SC-BUILD exit 1, a V8 heap crash at ~2,018 MB ("Ineffective mark-compacts
+near heap limit", a Next.js build worker got SIGABRT) with 12 GB free on the runner; attempt 2 (failed job only) green,
+deploy 53144303207 green. The same crash hit 2 of 3 local builds of cd6a0000 and 1 of 2 of 6b9e1611 (exit 134) — every
+build sits near the 2 GB default. **D3 widened (owner, 1 Jan 2027):** the server-checks build (`SC-BUILD`) gets the same
+`--max-old-space-size=4096`, and the two OpenNext worker-probe builds (`ci-gates.yml` worker-probe and `prepush.yml`,
+"Build the worker as the deploy does") get a step-level `NODE_OPTIONS: --max-old-space-size=4096`. Pin touched:
+ROUTE-BUDGET-STABLE-KEY K-7 control "step-level override in server-checks" anchors on the SC-BUILD NODE_OPTIONS line;
+re-anchored at `ci-server-action-key.cjs:201` to the new line (owner named OK, 1 Jan 2027). Not changed: the laptop's
+`server-checks-local.cjs` (7.5 GB machine needs its own limit) — open.
+
+## DEPLOY-BUILD-HEAP (owner, 2027-01-01 — from CI-HYGIENE-2): the deploy workflow's OpenNext build keeps the default heap (OPEN; act only if it OOMs)
+
+`cloudflare-deploy.yml` "Build (OpenNext for Cloudflare) at a short path" is deliberately NOT changed by CI-HYGIENE-2
+(owner). Add `NODE_OPTIONS: --max-old-space-size=4096` to that step (step-level `env:`, as in the two probe builds) only
+if a deploy build ever runs out of heap (`CRASH:HeapOutOfMemory` / "JavaScript heap out of memory" in the deploy log).
+DEPLOY-GATE-1 pins that workflow's build step: check it in the same change.
 
 ## DB-SCRIPT-QUARANTINE (owner, 2027-01-01 — from TOPIC-MASTERY-1): old apply / migration-runner scripts must refuse by design (BUILT 1 Jan 2027 in CI-HYGIENE-2, local on ci/ci-hygiene-2; ships on "release")
 
