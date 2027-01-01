@@ -62,18 +62,29 @@ const pop = async (page, vp, out) => {
   await page.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
 };
 
+// the nav itself as an element shot (full-page captures leave out the fixed phone bar): phone bar / desktop sidebar
+const navShot = async (page, vp, out) => {
+  const sel = vp === 'phone' ? '[data-student-bar]' : '.cl-ss__side';
+  try {
+    await page.locator(sel).first().screenshot({ path: path.join(out.dir, `${out.name}-${vp}-nav.png`), timeout: 8000 });
+  } catch (e) {
+    const info = await page.evaluate((s) => ({ url: location.pathname, found: document.querySelectorAll(s).length, shell: !!document.querySelector('[data-student-shell]') }), sel);
+    console.log(`  nav shot skipped ${out.name}-${vp}: ${JSON.stringify(info)} ${String(e.message).split('\n')[0]}`);
+  }
+};
+
 const s = (name, p, extra = {}) => ({ name, path: p, signedIn: true, ...extra });
 
 module.exports = {
   env: PROD_ENV,
   pages: [
-    s('icons-today', '/dashboard'),
-    s('icons-practice', '/practice'),
-    s('icons-mocks', '/mock-tests'),
-    s('icons-learn', '/learn'),
+    s('icons-today', '/dashboard', { steps: navShot }),
+    s('icons-practice', '/practice', { steps: navShot }),
+    s('icons-mocks', '/mock-tests', { steps: navShot }),
+    s('icons-learn', '/learn', { steps: navShot }),
     s('icons-sheet', '/dashboard', { steps: sheet, viewportOnly: true }),
-    s('icons-mistakes', '/mistakes'),
-    s('icons-current-affairs', '/current-affairs'),
+    s('icons-mistakes', '/mistakes', { steps: navShot }),
+    s('icons-current-affairs', '/current-affairs', { steps: navShot }),
     s('icons-plan', '/plan'),
     s('icons-pop', '/practice', { steps: pop, viewportOnly: true }),
     { name: 'icons-login', path: '/auth/login' },
