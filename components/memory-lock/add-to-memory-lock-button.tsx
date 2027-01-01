@@ -5,7 +5,8 @@
  * the server says Memory Lock is on (MEMORY_LOCK_ENABLED). Fixed result copy; the state is announced politely.
  */
 import { useState, useTransition } from "react";
-import { BrandIcon } from "@/components/icons/brand-icon";
+import { LockKeyhole } from "lucide-react";
+import { Icon } from "@/components/icons/icon";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { MEMORY_LOCK } from "@/content/memory-lock";
@@ -27,7 +28,7 @@ export function AddToMemoryLockButton({ questionId, className, iconOnly = false 
       <span className="relative inline-flex" data-add-memory-lock="">
         <Tooltip content={label} side="top">
           <button type="button" aria-label={label} aria-pressed={done} disabled={pending || done} onClick={add} className={className}>
-            <BrandIcon name="memory-lock" size={18} />
+            <Icon icon={LockKeyhole} size={20} />
           </button>
         </Tooltip>
         <span role="status" className="sr-only">
@@ -49,7 +50,7 @@ export function AddToMemoryLockButton({ questionId, className, iconOnly = false 
           })
         }
       >
-        <BrandIcon name="memory-lock" size={18} className="-mx-px" />
+        <Icon icon={LockKeyhole} size={16} />
         {done ? MEMORY_LOCK.added : MEMORY_LOCK.add}
       </Button>
       <span role="status" className="text-body-sm text-fg-secondary">

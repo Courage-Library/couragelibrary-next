@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { ChevronRight, Mail, ShoppingBag } from "lucide-react";
+import { Archive, ChevronRight, ClipboardCheck, LockKeyhole, Mail, Newspaper, ShoppingBag, type LucideIcon } from "lucide-react";
 import type { FooterCopy } from "@/content/footer";
 import { SocialIcon } from "@/components/footer/social-icon";
 import { FooterListings } from "@/components/footer/footer-listings";
@@ -9,7 +9,7 @@ import { FOOTER_ROUTES, footerColumns, trustLine, type FooterCategory, type Foot
 import { isMemoryLockEnabled } from "@/lib/memory-lock/flag";
 import { isCoinsEnabled } from "@/lib/coins/flag";
 import { CoinIconLarge } from "@/components/coins/coin-large";
-import { BrandIconStatic } from "@/components/icons/brand-icon-static";
+import { Icon } from "@/components/icons/icon";
 import type { NavFeatures } from "@/lib/nav/visitor-nav";
 
 /**
@@ -141,10 +141,10 @@ export function PublicFooter({ t, categories, band, paymentsEnabled, year = new 
   );
 }
 
+/** UI-0b ICONS (decision 202): each footer item's Lucide icon, 16 px outline, server-rendered */
+const ITEM_ICON: Record<FooterIcon, LucideIcon> = { mocks: ClipboardCheck, "current-affairs": Newspaper, "mistake-vault": Archive, "memory-lock": LockKeyhole, store: ShoppingBag };
 function ItemIcon({ name }: { name: FooterIcon }) {
-  if (name === "store") return <ShoppingBag aria-hidden="true" className="cl-ft__ic" strokeWidth={1.75} />;
-  // the brand icon, idle (outline) — server-rendered, no client JavaScript
-  return <BrandIconStatic name={name} size={18} className="cl-ft__ic cl-ft__bi" />;
+  return <Icon icon={ITEM_ICON[name]} size={16} className="cl-ft__ic" />;
 }
 
 function Column({ c, t }: { c: FooterColumn; t: FooterCopy }) {

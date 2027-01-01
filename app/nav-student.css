@@ -38,13 +38,9 @@
   flex: none;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.75; /* BRAND-ICONS-1: utility icons match the brand icons */
+  stroke-width: 2; /* UI-0b ICONS: Lucide's own 2 px stroke */
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-.cl-ss__ic--sm {
-  width: 18px;
-  height: 18px;
 }
 
 /* sidebar */
@@ -305,6 +301,24 @@ html[data-sidebar="collapsed"] .cl-ss__toggle .cl-ss__ic {
   font-weight: 600;
 }
 
+/* UI-0b ICONS (owner decision 202, option B): nav icons are Lucide outlines in the item colour (slate); the current item
+   shows the solid twin (components/icons/solid-twins.tsx) in Space Blue — body filled, inner strokes in the surface colour */
+.cl-tw {
+  flex: none;
+}
+[aria-current="page"] > .cl-tw {
+  color: var(--color-cl-blue);
+}
+[aria-current="page"] > .cl-tw .cl-tw__b {
+  fill: currentColor;
+}
+[aria-current="page"] > .cl-tw .cl-tw__h {
+  stroke: var(--cl-tw-hole, var(--color-cl-white));
+}
+.cl-ss__it[aria-current="page"] {
+  --cl-tw-hole: var(--color-cl-blue-tint);
+}
+
 /* phone + tablet (< 1024 px): top bar 58 px, bottom bar, avatar SHEET */
 @media (max-width: 1023.98px) {
   .cl-ss__col {
@@ -458,6 +472,10 @@ html[data-sidebar="collapsed"] .cl-ss__toggle .cl-ss__ic {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* UI-0b: the current item's twin pops in (scale .82 to 1, 220 ms); none under reduced motion */
+  [aria-current="page"] > .cl-tw {
+    animation: cl-tw-pop 220ms var(--ease-standard);
+  }
   .cl-ss__it,
   .cl-ss__mi,
   .cl-ss__tab,
@@ -472,5 +490,13 @@ html[data-sidebar="collapsed"] .cl-ss__toggle .cl-ss__ic {
   from {
     transform: translateY(12px);
     opacity: 0;
+  }
+}
+@keyframes cl-tw-pop {
+  from {
+    transform: scale(0.82);
+  }
+  to {
+    transform: scale(1);
   }
 }

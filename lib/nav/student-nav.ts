@@ -1,6 +1,5 @@
 import type { NavLabels } from "@/content/nav/labels";
 import { LEARN_INDEX_READY } from "@/lib/nav/visitor-nav";
-import type { BrandIconName } from "@/lib/icons/brand-icon-data";
 
 /**
  * NAV-1 Stage B — pure rules of the student navigation (docs/design/NAV_V1_SPEC.md §2–§4), gated by scripts/test_nav1.cjs.
@@ -18,8 +17,8 @@ import type { BrandIconName } from "@/lib/icons/brand-icon-data";
  */
 
 export type StudentKey = "home" | "practice" | "mocks" | "currentAffairs" | "results" | "mistakeVault" | "learn";
-/** BRAND-ICONS-1: the nav shows THE brand icon of each meaning (components/icons/brand-icon.tsx) */
-export type StudentIcon = Extract<BrandIconName, "home" | "practice" | "mocks" | "current-affairs" | "results" | "mistake-vault" | "learn">;
+/** the meaning of each nav item; UI-0b ICONS: the shell draws its Lucide twin (components/nav/student-shell.tsx NAV_TWIN) */
+export type StudentIcon = "home" | "practice" | "mocks" | "current-affairs" | "results" | "mistake-vault" | "learn";
 
 export interface StudentItem {
   key: StudentKey;

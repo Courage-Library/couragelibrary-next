@@ -3,8 +3,8 @@ import type { LandingCopy } from "@/content/landing-page/types";
 import { LANDING_CATEGORIES, LANDING_FACTS, LANDING_LIBRARY_FACTS, LANDING_ROUTES as R } from "@/content/landing-page/facts";
 import { LandingIcon, Tick, type LandingIconKey } from "./icons";
 import { TryQuestion, type TryQuestionItem } from "./try-question";
-import { BrandIconStatic } from "@/components/icons/brand-icon-static";
-import type { BrandIconName } from "@/lib/icons/brand-icon-data";
+import { Archive, BookOpen, CalendarCheck, ChartColumn, ClipboardCheck, SquarePen, type LucideIcon } from "lucide-react";
+import { Icon } from "@/components/icons/icon";
 import type { LandingNumbers } from "@/lib/landing/landing-page-data";
 import type { GalleryPhoto } from "@/lib/media/photo-rules";
 import type { StartAction } from "@/lib/landing/landing-copy";
@@ -58,7 +58,8 @@ export interface LandingV2Data {
   paymentsOn: boolean;
 }
 
-const STEP_ICONS: BrandIconName[] = ["learn", "practice", "mocks", "results", "mistake-vault", "todays-mock"];
+/** UI-0b ICONS (decision 202): the six loop steps' Lucide icons (learn, practice, mocks, results, Mistake Vault, today's mock) */
+const STEP_ICONS: LucideIcon[] = [BookOpen, SquarePen, ClipboardCheck, ChartColumn, Archive, CalendarCheck];
 const PROMISE_ICONS: Array<{ k: LandingIconKey; tone: string }> = [
   { k: "shield", tone: "violet" },
   { k: "check", tone: "ocean" },
@@ -224,7 +225,7 @@ function HeroVisual({ t }: { t: LandingCopy }) {
       </div>
       <div className="lp-float">
         <span className="lp-float__ic">
-          <BrandIconStatic name="mistake-vault" size={20} />
+          <Icon icon={Archive} size={20} />
         </span>
         <span>
           <b>{x.floatTitle}</b>
@@ -416,7 +417,7 @@ function How({ t }: { t: LandingCopy }) {
             <li key={s.title} className={i === 5 ? "lp-loop__c lp-loop__c--last" : "lp-loop__c"} data-loop-step={i + 1}>
               <div className="lp-loop__tp">
                 <span className="lp-loop__ic">
-                  <BrandIconStatic name={STEP_ICONS[i]} size={26} />
+                  <Icon icon={STEP_ICONS[i]} size={24} />
                 </span>
                 <span className="lp-loop__num" aria-hidden="true">
                   {i + 1}

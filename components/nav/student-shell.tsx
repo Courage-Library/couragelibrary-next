@@ -3,10 +3,10 @@ import Link from "next/link";
 import { logoutAction } from "@/app/(site)/auth/actions";
 import type { NavLabels } from "@/content/nav/labels";
 import { accountLinks, activeStudentKey, bottomItems, studentItems, studentTitle, tabLights, STUDENT_HOME, type AccountView, type MenuLink, type StudentFlags, type StudentItem } from "@/lib/nav/student-nav";
-import { ChevronLeft, CircleHelp, CreditCard, LayoutDashboard, LogOut, Settings, User } from "lucide-react";
+import { ChartColumn, ChevronLeft, CircleHelp, CreditCard, LayoutDashboard, LogOut, Settings, User } from "lucide-react";
 import { CourageAvatar } from "@/components/avatar/courage-avatar";
 import type { ShellProfile } from "@/lib/settings/server";
-import { BrandIcon } from "@/components/icons/brand-icon";
+import { TwinIcon, type TwinName } from "@/components/icons/solid-twins";
 import { Icon } from "@/components/icons/icon";
 import { StudentNavEnhancer } from "./student-nav-enhancer";
 // UI-0: the shell owns its stylesheet (route-level, loaded with the (site) layout) — it is no longer in the root CSS
@@ -21,8 +21,10 @@ import "@/app/nav-student.css";
  * StudentNavEnhancer adds the collapse toggle, focus handling, the active item after client navigation and the language
  * preference. It shows only the signed-in user's own name (from the session the shell already read). Sign out = the
  * existing sign-out form (logoutAction), unchanged. Colours: cl-* tokens only (app/nav.css).
- * BRAND-ICONS-1: the nav meanings are THE brand icons (active style on the aria-current item only); More / help /
- * collapse / sign out are Lucide utility icons via <Icon>.
+ * UI-0b ICONS (owner decision 202): the nav meanings are Lucide icons drawn from the one twins file
+ * (components/icons/solid-twins.tsx) — outline, and the solid twin in Space Blue with a small pop on the aria-current item
+ * only (app/nav-student.css); help / collapse / account / sign out are Lucide utility icons via <Icon>. Sizes: phone bar 24,
+ * sidebar and avatar sheet 20.
  * ONBOARD-FIX-1 (settings mockup v4, owner 25 Dec 2026): ONE avatar everywhere — the student's Courage animal (streamed:
  * the shell never waits; a neutral circle until it arrives); the menu opens with avatar + name + @Courage ID (a link to the
  * Profile page), then Profile / Settings / Help with icons and Sign out. The language switch left the menu (the content
@@ -58,11 +60,25 @@ async function ResolvedProChip({ paywall }: { paywall: Promise<boolean> }) {
   return (await paywall) ? <span className="cl-ss__pro" data-pro-chip="">PRO</span> : null;
 }
 
+/** UI-0b: each nav meaning → its Lucide twin (Results has no route yet: a plain Lucide outline icon, no twin) */
+const NAV_TWIN: Record<Exclude<StudentItem["icon"], "results">, TwinName> = {
+  home: "house",
+  practice: "square-pen",
+  mocks: "clipboard-check",
+  learn: "book-open",
+  "current-affairs": "newspaper",
+  "mistake-vault": "archive",
+};
+function NavIcon({ icon, size }: { icon: StudentItem["icon"]; size: 20 | 24 }) {
+  if (icon === "results") return size === 24 ? <Icon icon={ChartColumn} size={24} /> : <Icon icon={ChartColumn} size={20} />;
+  return <TwinIcon name={NAV_TWIN[icon]} size={size} />;
+}
+
 function SideItem({ it, current, paywall }: { it: StudentItem; current: boolean; paywall: Promise<boolean> }) {
   return (
     <li>
       <Link className="cl-ss__it" href={it.href} aria-current={current ? "page" : undefined} data-student-key={it.key} title={it.label}>
-        <BrandIcon name={it.icon} size={20} active="current" />
+        <NavIcon icon={it.icon} size={20} />
         <span className="cl-ss__lbl">{it.label}</span>
         {it.key === "mistakeVault" && <ProChip paywall={paywall} />}
       </Link>
@@ -73,7 +89,7 @@ function SideItem({ it, current, paywall }: { it: StudentItem; current: boolean;
 function BarItem({ it, current }: { it: StudentItem; current: boolean }) {
   return (
     <Link className="cl-ss__tab" href={it.href} aria-current={current ? "page" : undefined} data-student-key={it.key} data-student-keys={tabLights(it.key)}>
-      <BrandIcon name={it.icon} size={22} active="current" />
+      <NavIcon icon={it.icon} size={24} />
       <span>{it.label}</span>
     </Link>
   );
@@ -81,20 +97,20 @@ function BarItem({ it, current }: { it: StudentItem; current: boolean }) {
 
 /** An avatar-menu link. `document` items (Admin studio) are a plain <a>: a full page load, never a client navigation —
  *  the admin workspace must not render inside this shell (ADMIN-SHELL-NESTED, lib/nav/student-nav.ts MenuLink). */
-/** ONBOARD-FIX-1 (mockup v4): the account items' utility icons (the brand meanings keep their brand icons elsewhere) */
+/** ONBOARD-FIX-1 (mockup v4): the account items' utility icons (UI-0b: 20 px, like the sheet's nav links) */
 function MenuIcon({ k }: { k: MenuLink["key"] }) {
-  const c = "cl-ss__ic cl-ss__ic--sm";
+  const c = "cl-ss__ic";
   switch (k) {
     case "profile":
-      return <Icon icon={User} size={18} className={c} />;
+      return <Icon icon={User} size={20} className={c} />;
     case "settings":
-      return <Icon icon={Settings} size={18} className={c} />;
+      return <Icon icon={Settings} size={20} className={c} />;
     case "help":
-      return <Icon icon={CircleHelp} size={18} className={c} />;
+      return <Icon icon={CircleHelp} size={20} className={c} />;
     case "billing":
-      return <Icon icon={CreditCard} size={18} className={c} />;
+      return <Icon icon={CreditCard} size={20} className={c} />;
     case "admin":
-      return <Icon icon={LayoutDashboard} size={18} className={c} />;
+      return <Icon icon={LayoutDashboard} size={20} className={c} />;
     default:
       return null;
   }
@@ -232,7 +248,7 @@ export function StudentShell({ t, account, flags, paywall, pathname, profile = N
                 {bar.sheet.map((it) => (
                   <li key={it.key} className="cl-ss__sheet-only">
                     <Link className="cl-ss__mi" href={it.href} aria-current={active === it.key ? "page" : undefined} data-student-key={it.key} data-account-item={it.key}>
-                      <BrandIcon name={it.icon} size={18} active="current" />
+                      <NavIcon icon={it.icon} size={20} />
                       {it.label}
                     </Link>
                   </li>
@@ -251,7 +267,7 @@ export function StudentShell({ t, account, flags, paywall, pathname, profile = N
               {/* the existing sign-out flow, unchanged (app/(site)/auth/actions.ts) */}
               <form action={logoutAction} className="cl-ss__outf">
                 <button type="submit" className="cl-ss__out" data-sign-out="">
-                  <Icon icon={LogOut} size={18} className="cl-ss__ic cl-ss__ic--sm" />
+                  <Icon icon={LogOut} size={20} className="cl-ss__ic" />
                   {t.signOut}
                 </button>
               </form>

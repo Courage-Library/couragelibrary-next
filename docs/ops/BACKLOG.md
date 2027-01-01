@@ -30,6 +30,21 @@ Each item has an owner condition. It is not started until the architect schedule
 - **TM-1b** (UI feed + TOPIC_MASTERY_RULES admin editor with audit) waits for UI-0 on main; separate owner prompt. The rules row is written only after the code that reads it is live.
 - **USER-TOPIC-MASTERY-RETIRE** (D2): `user_topic_mastery` stays untouched (0 rows, no writer); retire it in a later migration.
 
+## UI-0c ICON SIZES (owner D2, 2027-01-01 — from UI-0b ICONS): the area-by-area sweep to 16 / 20 / 24 px and Lucide (OPEN)
+
+- Decision 202 allows icon sizes 16 / 20 / 24 only and Lucide only. UI-0b fixed the student shell, the nav, every former
+  brand-icon place and the `<Icon>` wrapper. It did not sweep the rest: gate **UI-ICONS-1** IC-8 keeps two ceilings that
+  only go down — icon uses not 16 / 20 / 24 px **≤ 411** (the Step 0 count on a9e13b50; the gate's own rule measures 398
+  there and 393 after UI-0b) and hand-drawn inline SVG icons **≤ 87** (85 after UI-0b).
+- Step 0 list (file:line, component, px): `docs/ops/UI_0B_ICONS_STEP0.md`. Counts for any commit:
+  `node scripts/test_ui_icons1.cjs --counts-at <ref>`. Lower each ceiling to the measured count when an area lands.
+- Sweep area by area with 360 + 1440 screenshots: 12 / 13 / 14 → 16, 18 / 22 → 20. **Decide there** the empty-state art
+  sizes (32–64 px, about 40 uses) and the big card icons. Hand-drawn SVG icons (store, wallet, redeem, streak recovery,
+  expo, visitor header, status chip, focus frame, spinner, landing icons, admin rewards) move to Lucide.
+- Out of scope: the exam console (UI-2; UI-ICONS-1 IC-7 keeps its icon fingerprints), and illustrations, charts and logos
+  (rule 5: avatars, Veer, coins, charts, progress rings, watermark, social logos).
+- The other stroke widths in the code (about 50 `strokeWidth` overrides) go to Lucide's 2 px in the same sweep.
+
 ## RESIL-ACCESS (owner brief + decisions D1–D6, 2026-12-31): store redemption, honest "couldn't check access", blocked captcha, HSTS, Gemini removal, offline page (BUILT part 1, local on feat/resil-access in C:/cl-resil-access; push after RESIL-MOCK and CA-8.2 (rebase), on "release", then ONE live dispatch (payments/auth/security))
 
 - **R15 store redemption** (D1): `/api/store/redeem` runs sign-in → coins switch (409 `{code:"paused"}` while off, before any coin read) → a UUID key from the confirm button (reused on a retry) → `fn_claim_reward_item` as is (one transaction, row locks on the reward and wallet, ledger key UNIQUE). A retry with the same key returns the first claim (`replayed`). No migration. The live definition was checked read-only on 31 Dec after CI-DB-WAIT: one overload, SECURITY DEFINER, `search_path=""`, EXECUTE postgres + service_role only, body = migration 006.

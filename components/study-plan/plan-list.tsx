@@ -1,8 +1,7 @@
-import { Check } from "lucide-react";
+import { BookOpen, CalendarCheck, Check, ClipboardCheck, LockKeyhole, Newspaper, SquarePen, type LucideIcon } from "lucide-react";
 import { ButtonLink } from "@/components/ui/button";
-import { BrandIcon } from "@/components/icons/brand-icon";
+import { Icon } from "@/components/icons/icon";
 import { cn } from "@/components/ui/cn";
-import type { BrandIconName } from "@/lib/icons/brand-icon-data";
 import type { PlanItem, PlanItemKind, TodayPlan } from "@/lib/study-plan/plan";
 
 /**
@@ -11,14 +10,15 @@ import type { PlanItem, PlanItemKind, TodayPlan } from "@/lib/study-plan/plan";
  * only from real activity today). 48 px Start targets, 12 px buttons, the v3 palette tokens. One primary action (owner,
  * 28 Dec 2026): only the first open item's Start is primary; the other Starts are the secondary outline button.
  */
-const ICON: Record<PlanItemKind, { name: BrandIconName; tile: string }> = {
-  revise: { name: "memory-lock", tile: "bg-danger-50 text-danger-700" },
-  practice: { name: "practice", tile: "bg-primary-50 text-primary-700" },
-  diagnostic: { name: "practice", tile: "bg-primary-50 text-primary-700" },
-  lesson: { name: "learn", tile: "bg-accent-50 text-accent-700" },
-  quiz: { name: "current-affairs", tile: "bg-cl-violet/10 text-cl-violet" },
-  "daily-mock": { name: "todays-mock", tile: "bg-warning-50 text-warning-700" },
-  "full-mock": { name: "mocks", tile: "bg-warning-50 text-warning-700" },
+/** UI-0b ICONS (decision 202): each kind's Lucide icon (20 px outline) in its tile */
+const ICON: Record<PlanItemKind, { name: LucideIcon; tile: string }> = {
+  revise: { name: LockKeyhole, tile: "bg-danger-50 text-danger-700" },
+  practice: { name: SquarePen, tile: "bg-primary-50 text-primary-700" },
+  diagnostic: { name: SquarePen, tile: "bg-primary-50 text-primary-700" },
+  lesson: { name: BookOpen, tile: "bg-accent-50 text-accent-700" },
+  quiz: { name: Newspaper, tile: "bg-cl-violet/10 text-cl-violet" },
+  "daily-mock": { name: CalendarCheck, tile: "bg-warning-50 text-warning-700" },
+  "full-mock": { name: ClipboardCheck, tile: "bg-warning-50 text-warning-700" },
 };
 
 export function PlanNote({ text }: { text: string | null }) {
@@ -74,7 +74,7 @@ function PlanRow({ item, primary }: { item: PlanItem; primary: boolean }) {
   return (
     <li className="flex min-h-15 items-center gap-3 rounded-control border border-line bg-surface px-3 py-2.5" data-plan-item={item.kind} data-done="false">
       <span className={cn("grid size-9 shrink-0 place-items-center rounded-control", icon.tile)}>
-        <BrandIcon name={icon.name} size={20} />
+        <Icon icon={icon.name} size={20} />
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-body-sm font-semibold text-fg">{item.title}</p>

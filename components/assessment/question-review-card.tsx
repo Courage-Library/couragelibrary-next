@@ -1,7 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { ChevronRight, ChevronUp } from "lucide-react";
-import { BrandIcon } from "@/components/icons/brand-icon";
+import { Archive, BookOpen, ChevronRight, ChevronUp } from "lucide-react";
 import { Icon } from "@/components/icons/icon";
 import { cn } from "@/lib/utils";
 import { AnswerKeyUnavailableNotice } from "@/components/questions/answer-key-notice";
@@ -198,13 +197,13 @@ export function QuestionReviewCard({
       <div className="flex flex-wrap items-center gap-2 pt-1" data-review-actions="">
         {learningSlug && (
           <Link href={learnHref(learningSlug, learningHref)} className="focus-ring inline-flex min-h-11 items-center gap-1.5 rounded-full bg-cl-blue px-4 text-body-sm font-semibold text-cl-white hover:bg-cl-blue-hover" data-learn-button="">
-            <BrandIcon name="learn" size={16} onBlue /> Learn: {topicName || "this topic"}
+            <Icon icon={BookOpen} size={16} /> Learn: {topicName || "this topic"}
           </Link>
         )}
         {state === "wrong" && (
           <Tooltip content="Saved in Mistake Vault" side="top">
             <Link href="/mistakes" aria-label="Saved in Mistake Vault" className={iconBtn} data-mistake-vault="">
-              <BrandIcon name="mistake-vault" size={18} />
+              <Icon icon={Archive} size={20} />
             </Link>
           </Tooltip>
         )}

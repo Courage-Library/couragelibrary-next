@@ -895,20 +895,6 @@
   }
 }
 
-/* BRAND-ICONS-1 (components/icons/brand-icon.tsx): a nav icon shows the active brand style only on the CURRENT item —
-   the triangle takes the icon's own (useId) gradient; logo colours appear nowhere else in the nav */
-.cl-bi {
-  flex: none;
-}
-[aria-current="page"] .cl-bi__tri {
-  fill: var(--cl-bi-fill);
-  stroke: none;
-}
-[aria-current="page"] .cl-bi__depth {
-  fill: var(--color-cl-logo-violet);
-  stroke: none;
-}
-
 /* AUTH-UX-1 (components/auth/auth-shell.tsx, spec §2): split 50 / 50 at ≥ 1024 px (brand panel | form column); below
    it the form alone with 20 px side padding. Band gradient + white only (cl-* tokens). */
 .cl-auth {

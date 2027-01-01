@@ -4,8 +4,7 @@ import "@/components/result/result-ux.css";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
-import { BrandIcon } from "@/components/icons/brand-icon";
+import { ArrowLeft, ArrowRight, BookOpen, ChevronDown, ChevronLeft, ChevronRight, SquarePen } from "lucide-react";
 import { Icon } from "@/components/icons/icon";
 import type { TestResultSummary } from "@/services/assessment.service";
 import { useCoinsEnabled } from "@/lib/coins/flag-context";
@@ -296,12 +295,12 @@ export function ResultViewClient({ data, children }: { data: TestResultSummary; 
                     <div className="flex gap-1.5">
                       {t.learningSlug && (
                         <Link href={learnHref(t.learningSlug, t.learningHref)} className={cn(btnOutline, "px-3")} aria-label={`Learn ${t.topicName}`}>
-                          <BrandIcon name="learn" size={16} /> Learn
+                          <Icon icon={BookOpen} size={16} /> Learn
                         </Link>
                       )}
                       {analysis.practiceEnabled && practiceIds.has(t.topicId) && (
                         <Link href={practiceTopicHref(t.topicId, analysis.examSlug)} className={cn(btnSoft, "px-3")} aria-label={`Practice ${t.topicName}`}>
-                          <BrandIcon name="practice" size={18} className="-mx-px" /> Practice
+                          <Icon icon={SquarePen} size={16} /> Practice
                         </Link>
                       )}
                     </div>

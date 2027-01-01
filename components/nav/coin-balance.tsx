@@ -26,7 +26,7 @@ export function CoinBalance({ enabled }: { enabled?: boolean }) {
   if (!enabled || n === null) return null;
   return (
     <Link href="/wallet" className="cl-ss__coins" data-testid="header-coins">
-      <svg className="cl-ss__ic cl-ss__ic--sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <svg className="cl-ss__ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
         <path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM9 12h6M12 9v6" />
       </svg>
       <span>{n}</span>

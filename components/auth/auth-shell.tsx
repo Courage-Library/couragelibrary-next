@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { BrandIcon } from "@/components/icons/brand-icon";
-import type { BrandIconName } from "@/lib/icons/brand-icon-data";
+import { Archive, ClipboardCheck, SquarePen, type LucideIcon } from "lucide-react";
+import { Icon } from "@/components/icons/icon";
 import { AuthCarousel } from "@/components/auth/auth-carousel";
 
 /**
@@ -14,7 +14,10 @@ import { AuthCarousel } from "@/components/auth/auth-carousel";
  * paywall switch is KNOWN to be off. The features are static and true (owner decision 3 — no current-affairs read on
  * auth pages, no daily-mock claim).
  */
-export const AUTH_PANEL_FEATURES: ReadonlyArray<{ icon: BrandIconName; text: string }> = [
+type AuthFeature = "mocks" | "practice" | "mistake-vault";
+/** UI-0b ICONS (decision 202): each feature's Lucide icon, outline, white on the band */
+const FEATURE_ICON: Record<AuthFeature, LucideIcon> = { mocks: ClipboardCheck, practice: SquarePen, "mistake-vault": Archive };
+export const AUTH_PANEL_FEATURES: ReadonlyArray<{ icon: AuthFeature; text: string }> = [
   { icon: "mocks", text: "Timed mock tests with full analysis" },
   { icon: "practice", text: "Practice by topic" },
   { icon: "mistake-vault", text: "Mistake Vault for smart revision" },
@@ -45,7 +48,7 @@ export function AuthShell({ earlyAccess, children, panel, panelLabel }: { earlyA
                 <ul className="cl-auth__features">
                   {AUTH_PANEL_FEATURES.map((f) => (
                     <li key={f.icon} data-auth-feature={f.icon}>
-                      <BrandIcon name={f.icon} size={24} onBlue />
+                      <Icon icon={FEATURE_ICON[f.icon]} size={24} />
                       <span>{f.text}</span>
                     </li>
                   ))}

@@ -419,8 +419,3 @@ a.cl-ft__a:hover,
   }
 }
 
-/* LANDING-2: the six small-signature brand icons never render below 18 px (BRAND-ICONS-1) */
-.cl-ft__ic.cl-ft__bi {
-  width: 18px;
-  height: 18px;
-}
