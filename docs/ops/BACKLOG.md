@@ -19,6 +19,24 @@ Each item has an owner condition. It is not started until the architect schedule
   for UI-6's screenshots. No app change needed. Optional, owner's call: whether the session page should also run the
   MEMORY_LOCK access check the overview runs.
 
+## LEARN-FREE-ENFORCE (owner, 2027-01-01 — from UI-4 LEARN Step 0, D13): every lesson stays free; an admin must not be able to put a lesson behind PRO (OPEN; own lane)
+
+Decision 118 (LEARN_CANONICAL.md, owner 11 Dec 2026): all lessons are free for everyone; Pro adds only the guided path
+and never locks a lesson. Today the Learn tab already never locks (gate LEARN-CANONICAL-L2 L2-02), but the lesson page
+still asks the central access check (`accessMany("LESSON")`, PAY-1 B3, services/learning/master-lesson.service.ts) and
+renders the outline + "This lesson is part of Courage Library PRO" when the answer is PRO. The admin access screen
+(app/(site)/admin/access/access-policy-panel.tsx + actions.ts) still offers the kind LESSON, and the PAY-1 SQL
+(migrations 141 / 143 / 147: access policies, answer and lesson guards, `fn_access_allowed_many`) can answer PRO for a
+lesson. UI-4 leaves this path untouched (owner D13).
+**The task:** make "a lesson is PRO" impossible, either by blocking it in admin (no LESSON kind / no PRO tier for lessons
+in the panel and its server action, refused server-side) or by ignoring it on lessons (the lesson answer is always FREE),
+or both. Check whether a COURSE or TOPIC rule can lock a lesson indirectly and close that too. RESIL-ACCESS R16 stays:
+an access check that did not answer is still "unknown", never Pro. Add a gate (offline; plus the live one if SQL
+changes) that fails when any lesson can be answered PRO, with negative controls.
+**Scope note:** access / payments / security → if the database side changes: backup, TLS check, dry run, apply, ledger,
+and ONE live dispatch after the push (SPEED-RULES-1). **Done when** no admin path can make a lesson PRO, the lesson
+page can never show the Pro panel, and the gate pins it.
+
 ## EXAMS-ROUTE-HEADROOM (owner, UI-1 TODAY, 2027-01-01): /(site)/exams/[slug] has 14 B left (OPEN)
 
 - **Why:** ROUTE-JS-BUDGET after UI-1: `/(site)/exams/[slug]/page` is 124,402 B of its 124,416 B cap (14 B left). Any shared
