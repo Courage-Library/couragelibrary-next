@@ -209,3 +209,51 @@ the live job.
   CA83-R4-MONTH-START was dropped as a duplicate (revert of 6eecd2e2).
 - For the DATE-BOUNDARY-GATES lane: run date-dependent gates under a fixed clock, e.g. a `-r` preload that shifts
   `Date` / `Date.now()`, on the 1st of a month, the last day of a month and 1 Jan. Each must pass.
+
+## 9. DB window and apply (31 Dec 2026 – 1 Jan 2027) — 196 APPLIED
+
+Rebased on origin/main a548ddd0 (AUTH-RESIL fix-forward; its dispatch 53033103439 green after a rerun of its failed
+live-build job). Every database step was preceded by a CI-DB-WAIT loop (no ci-gates run in progress or queued); the
+first backup waited for 10 consecutive idle minutes. Live gates ran one at a time, each with its own log.
+
+**First round (31 Dec, 22:17–22:26Z).**
+- Backup `pre-196-2026-12-31T22-17-46-resilient`, manifest verified 100%. TLS clean (ISRG Root X1 / GlobalSign).
+- The local copy caught a real fault: 196's proof demanded `service_role` EXECUTE on `fn_qf_version_is_servable`.
+  Production never had it (087 revoked PUBLIC / anon / authenticated and granted nothing; the schema dump shows only
+  `REVOKE ALL … FROM PUBLIC`), so the project apply would have been refused. Fix ced7259e: the preflight records
+  `proacl` (transaction-local `set_config`), the proof requires it identical after the replace and no anon /
+  authenticated EXECUTE. No grant added; body and md5 unchanged. CA84-LIVE L-1 matches (default mode still 11 checks).
+- CA84-LIVE `--pre` 15/15; baselines MOCK-SAFETY-LIVE 20/20, MOCK-MEDIUM-LIVE 19/19, FLAGS-LIVE 4/4, PAY1-B2B and
+  PAY1-B3 all pass, P2A-LIVE 11/11, P2B-LIVE 6/6; dry run OK.
+- Offline list on ced7259e: 288/289 — security gate QA-NULL-TIER-170 R-4 (migrations may only `set_config` fixed
+  `'app.<a-z_>'` names). Stopped for the owner. Owner go: rename to `'app.ca_fresh_servable_acl'`, gate unchanged
+  (f140dc3a).
+
+**Owner decision (1 Jan).** Semantics accepted: time-sensitive + stale_after NULL stays not served; non-time-sensitive
+unaffected; CA questions get stale_after = news date + 365. Conditional "go DB" + E-6 named md5
+`864e6a329f69d80c4ff3b647301209b5`, valid only if every rerun is green and md5, count and diff are unchanged.
+
+**Reruns on f140dc3a (one at a time).** QA-NULL-TIER-170 5/5; local copy (CA84-LIVE `--local` 5/5, apply, md5
+864e6a32…, re-apply refused, data unchanged, rollback → 7626d8dc… and no column, strict compare unchanged, apply
+again); CA84-LIVE `--pre` 15/15 (md5 864e6a32…, servable 1197 of 1315 before = after, diff only the WHERE clause);
+dry run OK (sha256 2ba7d825…); offline list **289/289**.
+
+**Evidence (as shown to the owner).**
+- (a) `-  WHERE v.id = p_version_id AND (q.time_sensitive OR v.passage_version_id IS NOT NULL));`
+  `+  WHERE v.id = p_version_id AND (v.passage_version_id IS NOT NULL OR (q.time_sensitive AND (q.stale_after IS NULL OR q.stale_after <= (now() AT TIME ZONE 'Asia/Kolkata')::date))));`
+- (b) md5(pg_get_functiondef) 7626d8dc49bb32f095e6f89826a42042 → 864e6a329f69d80c4ff3b647301209b5.
+- (c) servable published versions 1197 of 1315 before and after.
+
+**Apply (1 Jan 03:32–03:34Z).** Fresh backup `pre-196-apply-2027-01-01T03-32-38-resilient` (verified 100%), TLS clean,
+CI idle at 03:33:53Z → `APPLIED + ledger row written in 232 ms`. Live md5 864e6a329f69d80c4ff3b647301209b5.
+Types regenerated from the live schema: identical to the hand-added stale_after lines (no diff).
+
+**E-6 (owner-named).** `SERVABLE_190` → `SERVABLE_196 = '864e6a329f69d80c4ff3b647301209b5'` and "190" → "196" in the
+check text: `scripts/db/test-passage-groups-p2a-local.cjs` (B-0) and `scripts/db/test-passage-groups-p2b-local.cjs`
+(C-0), plus their header comments.
+
+**Post-apply gates (one at a time).** CA84-LIVE 11/11; PASSAGE-GROUPS-P2A-LIVE 11/11 (B-0 servable = the 196 body);
+P2B-LIVE 6/6 (C-0); QB-KEY-1 14/14 (K-6); EXAM-INTAKE-E2-LIVE 18/18 (L-0a lists 196); MOCK-SAFETY-LIVE 20/20;
+MOCK-MEDIUM-LIVE 19/19; FLAGS-LIVE 4/4; PAY1-B2B and PAY1-B3 all pass.
+
+Next: prepush on the exact commit, then push on the owner's "release" and ONE live dispatch. CA_AI_DRAFT_ENABLED OFF.

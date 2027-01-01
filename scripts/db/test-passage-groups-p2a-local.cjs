@@ -12,7 +12,7 @@
  *
  * Checks
  *   B-0  security: the three new functions INVOKER + service_role only; the four replaced bodies keep their class; anon /
- *        authenticated cannot call the builder or the counts; fn_qf_version_is_servable is the 190 body (unchanged)
+ *        authenticated cannot call the builder or the counts; fn_qf_version_is_servable is the 196 body (CA-8.4; E-6 owner-named md5)
  *   B-1  a set goes in whole, oldest first, in passage order, before younger singles; the built mock is complete and publishes
  *   B-2  a set that does not fit the section is skipped (never cut); younger singles fill the section
  *   B-3  the pattern's maximum: 1 → the second set is skipped; 0 → no set at all; the setting is 2 by default
@@ -44,7 +44,7 @@ const PORT = Number((process.argv.find((a) => a.startsWith('--port=')) || '').sl
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r\n/g, '\n');
 const MIG = read('supabase/migrations/20261227000192_passage_groups_p2a.sql');
 const ROLL = read('docs/database/rollback/192_rollback.sql');
-const SERVABLE_190 = '7626d8dc49bb32f095e6f89826a42042';
+const SERVABLE_196 = '864e6a329f69d80c4ff3b647301209b5'; // CA-8.4 196 (was the 190 body 7626d8dc49bb32f095e6f89826a42042); owner E-6 1 Jan 2027
 const OLD = { build: 'cad81f13896ab82263ec2e5c5f369424', state: '5a178ad353176976b08d97e9ee1ecdc2', guard: '4de721a3d397dfc8f67bd915eefe6922', elig: '0ffa1190b7e5191be71a30b62873f90f' };
 const SIG = { build: 'public.fn_mock_build(uuid,jsonb)', state: 'public.fn_mock_build_state(uuid)', guard: 'public.fn_qf_guard_mock_question_version()', elig: 'public.fn_mock_eligible_counts(uuid,uuid[])' };
 const NEW_FNS = ['public.fn_qf_passage_member_servable(uuid)', 'public.fn_mock_section_pick(uuid,uuid,text,uuid,integer,integer)', 'public.fn_mock_sets_whole(uuid)'];
@@ -206,8 +206,8 @@ const check = (name, ok, detail = '') => {
       const ok = NEW_FNS.every((f) => by[f] && !by[f].d && !by[f].a && !by[f].u && by[f].s)
         && by[SIG.build].d && by[SIG.state].d && by[SIG.guard].d && !by[SIG.elig].d
         && !by[SIG.build].a && !by[SIG.build].u && !by[SIG.elig].a && !by[SIG.elig].u
-        && (await md5def('public.fn_qf_version_is_servable(uuid)')) === SERVABLE_190;
-      check('B-0 security: 3 new INVOKER functions for service_role only; the 4 replaced bodies keep their class; anon / authenticated cannot build or count; servable = the 190 body', ok, JSON.stringify(sec));
+        && (await md5def('public.fn_qf_version_is_servable(uuid)')) === SERVABLE_196;
+      check('B-0 security: 3 new INVOKER functions for service_role only; the 4 replaced bodies keep their class; anon / authenticated cannot build or count; servable = the 196 body', ok, JSON.stringify(sec));
       check('B-0b the pattern setting defaults to 2', pt.m === 2, String(pt.m));
     }
 

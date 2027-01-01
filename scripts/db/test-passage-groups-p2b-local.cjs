@@ -13,7 +13,7 @@
  *
  * Checks
  *   C-0  security: the 4 functions stay SECURITY DEFINER, search_path "", anon none / authenticated EXECUTE; md5(prosrc) =
- *        the 194 after-pins (read from the migration); fn_qf_version_is_servable = the 190 body, fn_qf_passage_member_servable
+ *        the 194 after-pins (read from the migration); fn_qf_version_is_servable = the 196 body (CA-8.4; E-6 owner-named md5), fn_qf_passage_member_servable
  *        = the 192 body; the SECURITY DEFINER count is the one before 194 (--pre / local: measured before the apply)
  *   C-1  practice: a question of a published set → CHECKED (right answer correct; a wrong one saved to the Mistake Vault)
  *   C-2  Memory Lock: add a set question the student met in practice → ADDED; answer it → CHECKED
@@ -42,7 +42,7 @@ const PORT = Number((process.argv.find((a) => a.startsWith('--port=')) || '').sl
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r\n/g, '\n');
 const MIG = read('supabase/migrations/20261229000194_passage_groups_p2b.sql');
 const ROLL = read('docs/database/rollback/194_rollback.sql');
-const SERVABLE_190 = '7626d8dc49bb32f095e6f89826a42042';
+const SERVABLE_196 = '864e6a329f69d80c4ff3b647301209b5'; // CA-8.4 196 (was the 190 body 7626d8dc49bb32f095e6f89826a42042); owner E-6 1 Jan 2027
 const MEMBER_192 = '22099a12bfaffd7e8c47805e54d8c1a8';
 const SIG = {
   practice: 'public.fn_check_practice_answer(uuid,text,integer,uuid,text)',
@@ -151,10 +151,10 @@ const check = (name, ok, detail = '') => {
       const by = Object.fromEntries(cat.map((r) => [r.k, r]));
       const secdefNow = await secdefCount();
       const ok = Object.keys(SIG).every((k) => by[k] && by[k].d === true && by[k].cfg === 'search_path=""' && !by[k].a && by[k].u && by[k].m === AFTER[k])
-        && (await md5def('public.fn_qf_version_is_servable(uuid)')) === SERVABLE_190
+        && (await md5def('public.fn_qf_version_is_servable(uuid)')) === SERVABLE_196
         && (await md5def('public.fn_qf_passage_member_servable(uuid)')) === MEMBER_192
         && (secdefBefore === null || secdefBefore === secdefNow);
-      check('C-0 security: the 4 functions stay SECURITY DEFINER, search_path "", authenticated only; prosrc = the 194 pins; servable (190) and the member rule (192) unchanged; SECURITY DEFINER count unchanged',
+      check('C-0 security: the 4 functions stay SECURITY DEFINER, search_path "", authenticated only; prosrc = the 194 pins; servable (196) and the member rule (192) unchanged; SECURITY DEFINER count unchanged',
         ok, JSON.stringify({ cat, secdefBefore, secdefNow, AFTER }));
     }
 
