@@ -2,6 +2,17 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## EXAMS-ROUTE-HEADROOM (owner, UI-1 TODAY, 2027-01-01): /(site)/exams/[slug] has 14 B left (OPEN)
+
+- **Why:** ROUTE-JS-BUDGET after UI-1: `/(site)/exams/[slug]/page` is 124,402 B of its 124,416 B cap (14 B left). Any shared
+  lazy chunk adds its map entry to the webpack runtime every route loads (UI-1's drawer-facts chunk: +21 B) and tips this
+  route over, so it blocks every such change. UI-1 shipped the avatar drawer WITHOUT its live facts for this reason (owner
+  accepted).
+- **Fix (separate lane):** trim the route's own first-load JS, or ONE deliberate cap raise with the owner's OK. Measure with a
+  real `npm ci` build (a node_modules junction inflates gzip by about 800 B per route).
+- **Unblocks:** the drawer's live facts (streak and Memory Lock chips, "N due", "Today", the exam name), kept on local branch
+  `ui-1-drawer-facts` (b0021499); re-apply them in their own lane once the headroom exists.
+
 ## EXAM-AVAILABILITY-MIGRATE (owner D8, UI-1 TODAY, 2027-01-01): one source for "exam live / has mocks / CA live" (OPEN)
 
 - **Why:** audit #7 (student UI audit, 31 Dec 2026): Today's Full mock item linked an exam with 0 published mocks. UI-1 adds
