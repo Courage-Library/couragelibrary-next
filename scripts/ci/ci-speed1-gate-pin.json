@@ -218,7 +218,8 @@
   "UI-ICONS-1",
   "FS-STRICT",
   "DATE-BOUNDARY",
-  "DB-SCRIPT-QUARANTINE"
+  "DB-SCRIPT-QUARANTINE",
+  "TOPIC-MASTERY-1B"
  ],
  "offline_before": [
   "CI-SUPPORT",

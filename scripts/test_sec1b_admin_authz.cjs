@@ -218,6 +218,7 @@ const ADMIN_ONLY = new Set([
   ...['uploadOrgLogoAction', 'removeOrgLogoAction', 'uploadExamLogoOverrideAction', 'removeExamLogoOverrideAction', 'createConductingOrgAction', 'createConductingOrgWithLogoAction', 'uploadCategoryIconAction', 'removeCategoryIconAction', 'saveCategoryAction', 'deleteCategoryAction'].map((n) => `app/(site)/admin/exams/logo-actions.ts#${n}`),
   ...['addGalleryPhotoAction', 'updateGalleryPhotoAction', 'moveGalleryPhotoAction', 'removeGalleryPhotoAction'].map((n) => `app/(site)/admin/system/photo-actions.ts#${n}`), // HOME-1 (130): the library gallery
   ...['uploadBrandAssetAction', 'removeBrandAssetAction'].map((n) => `app/(site)/admin/system/brand-actions.ts#${n}`), // HOME-1 (131): brand settings
+  'app/(site)/admin/system/mastery-actions.ts#saveTopicMasteryRulesAction', // TOPIC-MASTERY-1b D4 (owner 1 Jan 2027): the topic mastery rules need adaptive.configure (admin only)
   // CA-1: Hindi name / subject type / state code, aliases, move and merge are structural writes too (admin only)
   ...['createTaxonomyNodeAction', 'renameTaxonomyNodeAction', 'setTaxonomyNodeActiveAction', 'reorderTaxonomyNodesAction', 'updateTaxonomyDetailsAction', 'addTaxonomyAliasAction', 'removeTaxonomyAliasAction', 'moveTaxonomyNodeAction', 'mergeTaxonomyNodesAction'].map((n) => `app/(site)/admin/taxonomy/actions.ts#${n}`),
   ...ADAPTIVE_ADMIN_ONLY.map((n) => `app/(site)/admin/adaptive/actions.ts#${n}`),

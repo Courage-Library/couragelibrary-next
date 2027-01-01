@@ -310,6 +310,7 @@
     "session\tlib/auth/require-faculty.ts\tfn_can_evaluate_submission_self",
     "session\tlib/auth/require-faculty.ts\tfn_has_permission",
     "session\tlib/exams/exam-page-server.ts\tfn_public_exam_mocks",
+    "session\tlib/mastery/topic-status.ts\tfn_topic_status",
     "session\tlib/onboarding/server.ts\tfn_get_my_onboarding",
     "session\tlib/practice/report.ts\tfn_report_question",
     "session\tlib/settings/devices-server.ts\tfn_my_sessions",
