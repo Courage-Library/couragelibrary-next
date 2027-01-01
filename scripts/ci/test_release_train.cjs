@@ -1,0 +1,330 @@
+#!/usr/bin/env node
+/**
+ * RELEASE-TRAIN-2 (owner, 1 Jan 2027) — offline gate for the release train: scripts/ci/train.cjs, affected-gates.cjs,
+ * gate-trace-hook.cjs and heavy-lock.cjs. No network, no DB; temp folders only (git repos made in the OS temp dir).
+ *   node scripts/ci/test_release_train.cjs          every check; exit 1 on any failure
+ * Each check has negative controls: what must be refused is refused.
+ */
+'use strict';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+
+const ROOT = path.resolve(__dirname, '..', '..');
+const results = [];
+function test(group, name, fn) {
+  try {
+    const d = fn();
+    results.push({ group, ok: true });
+    console.log(`PASS  ${name}${d ? ` — ${d}` : ''}`);
+  } catch (e) {
+    results.push({ group, ok: false });
+    console.log(`FAIL  ${name} — ${e.message}`);
+  }
+}
+function assert(c, m) { if (!c) throw new Error(m); }
+const tmp = (p) => fs.mkdtempSync(path.join(os.tmpdir(), p));
+
+// ───────────────────────────── affected-gates + trace hook ─────────────────────────────
+function affected() {
+  const ag = require('./affected-gates.cjs');
+  const gates = ['TSC', 'LINT', 'A', 'B', 'C', 'D', 'E', 'NEW'].map((id) => ({ id, cmd: `node ${id}` }));
+  const map = { sha: 'x', gates: {
+    TSC: { status: 0, files: [], dirs: [], flags: [] }, LINT: { status: 0, files: [], dirs: [], flags: [] },
+    A: { status: 0, files: ['app/a.tsx', 'scripts/test_a.cjs'], dirs: [], flags: [] },
+    B: { status: 0, files: ['lib/b.ts'], dirs: ['app/(site)/admin'], flags: [] },
+    C: { status: 0, files: ['lib/c.ts'], dirs: [], flags: ['git-tree'] },
+    D: { status: 1, files: [], dirs: [], flags: [] },
+    E: { status: 0, files: ['components/e.tsx', 'lib/new-thing'], dirs: [], flags: [] },
+  } };
+  const ids = (sel) => sel.picked.map((p) => p.id).join(',');
+
+  test('affected', 'AG-1 a modified file picks only the gates that read it (+ TSC, LINT, flagged, failed, new)', () => {
+    const s = ag.selectGates({ gates, map, changes: [{ status: 'M', path: 'app/a.tsx' }] });
+    assert(!s.full && ids(s) === 'TSC,LINT,A,C,D,NEW', ids(s));
+    assert(s.skipped.join() === 'B,E', `skipped ${s.skipped}`);
+    return ids(s);
+  });
+  test('affected', 'AG-2 an added file in a listed folder picks the folder-lister; a modified one there does not', () => {
+    const add = ag.selectGates({ gates, map, changes: [{ status: 'A', path: 'app/(site)/admin/x/page.tsx' }] });
+    const mod = ag.selectGates({ gates, map, changes: [{ status: 'M', path: 'app/(site)/admin/x/page.tsx' }] });
+    assert(add.picked.some((p) => p.id === 'B') && !mod.picked.some((p) => p.id === 'B'), `${ids(add)} / ${ids(mod)}`);
+    return 'B on add only';
+  });
+  test('affected', 'AG-3 a probed missing path: adding a file under it picks the gate; a rename\'s old path counts', () => {
+    const s = ag.selectGates({ gates, map, changes: [{ status: 'A', path: 'lib/new-thing/index.ts' }] });
+    const r = ag.selectGates({ gates, map, changes: [{ status: 'R', path: 'lib/zzz.ts', oldPath: 'lib/b.ts' }] });
+    assert(s.picked.some((p) => p.id === 'E') && r.picked.some((p) => p.id === 'B'), `${ids(s)} / ${ids(r)}`);
+    return 'E (probe) · B (rename)';
+  });
+  test('affected', 'AG-4 fail closed: no map / stale map / package, config, .github or scripts/ci change → FULL list', () => {
+    const none = ag.selectGates({ gates, map: null, changes: [] });
+    const stale = ag.selectGates({ gates, map, changes: [], stale: 'gate map is 30 commits behind' });
+    const cfg = ['package.json', 'package-lock.json', 'tsconfig.json', 'next.config.ts', 'eslint.config.mjs', 'postcss.config.mjs', 'wrangler.jsonc', '.github/workflows/ci-gates.yml', 'scripts/ci/x.cjs']
+      .map((p) => ag.selectGates({ gates, map, changes: [{ status: 'M', path: p }] }));
+    assert(none.full && none.picked.length === gates.length, 'no map');
+    assert(stale.full && stale.picked.length === gates.length, 'stale');
+    assert(cfg.every((s) => s.full && s.picked.length === gates.length), 'config');
+    const ctl = ag.selectGates({ gates, map, changes: [{ status: 'M', path: 'components/e.tsx' }] });
+    assert(!ctl.full, 'control: a component change is not a full run');
+    return `${cfg.length} config paths + no map + stale map`;
+  });
+  test('affected', 'AG-5 drift: a gate whose traced file main changed after the map runs', () => {
+    const s = ag.selectGates({ gates, map, changes: [], drift: ['components/e.tsx'] });
+    assert(s.picked.some((p) => p.id === 'E' && /stale/.test(p.why)), ids(s));
+    return 'E';
+  });
+  test('affected', 'AG-6 name-status parsing (M / A / D / R with score / untracked) and trace merging', () => {
+    const c = ag.parseNameStatus('M\tapp/a.tsx\nR087\tlib/old.ts\tlib/new.ts\nD\tx.md\n', ['u/new.ts']);
+    assert(c.length === 4 && c[1].status === 'R' && c[1].oldPath === 'lib/old.ts' && c[1].path === 'lib/new.ts' && c[3].status === 'A', JSON.stringify(c));
+    const m = ag.mergeTrace('{"files":["a","b"],"dirs":["d"],"flags":[]}\n{"files":["b","c"],"dirs":[],"flags":["git-tree"]}\nnot json\n');
+    assert(m.files.join() === 'a,b,c' && m.flags.join() === 'bad-trace,git-tree', JSON.stringify(m));
+    assert(ag.mergeTrace('') === null, 'empty trace → null (untraced)');
+    return 'ok';
+  });
+  test('affected', 'AG-7 the trace hook records reads, probes, listings, git tree reads and untraced children', () => {
+    const dir = tmp('trace-root-');
+    fs.mkdirSync(path.join(dir, 'd'));
+    fs.writeFileSync(path.join(dir, 'x.txt'), 'x');
+    fs.writeFileSync(path.join(dir, 'gate.cjs'), [
+      "const fs = require('fs'); const cp = require('child_process'); const path = require('path');",
+      "fs.readFileSync(path.join(__dirname, 'x.txt')); fs.existsSync(path.join(__dirname, 'missing.ts')); fs.readdirSync(path.join(__dirname, 'd'));",
+      "cp.spawnSync('git', ['ls-files'], { cwd: __dirname }); cp.spawnSync(process.execPath, ['-e', '1'], { env: { PATH: process.env.PATH } });",
+    ].join('\n'));
+    const out = path.join(dir, 'trace.jsonl');
+    const r = spawnSync(process.execPath, [path.join(dir, 'gate.cjs')], { cwd: dir, encoding: 'utf8', env: { ...process.env, GATE_TRACE_ROOT: dir, GATE_TRACE_OUT: out, NODE_OPTIONS: `--require "${path.join(__dirname, 'gate-trace-hook.cjs').replace(/\\/g, '/')}"` } });
+    const t = ag.mergeTrace(fs.readFileSync(out, 'utf8'));
+    fs.rmSync(dir, { recursive: true, force: true });
+    assert(r.status === 0 && r.stdout === '', `gate exit ${r.status}, printed ${JSON.stringify(r.stdout)} (the hook must print nothing)`);
+    for (const f of ['x.txt', 'missing.ts', 'gate.cjs']) assert(t.files.includes(f), `files ${t.files}`);
+    assert(t.dirs.includes('d'), `dirs ${t.dirs}`);
+    assert(t.flags.includes('git-tree') && t.flags.includes('child-untraced'), `flags ${t.flags}`);
+    return `files ${t.files.length}, dirs ${t.dirs.length}, flags ${t.flags.join('+')}`;
+  });
+  test('affected', 'AG-8 the hook keeps fs function properties (realpathSync.native) and is inert without its env', () => {
+    const r = spawnSync(process.execPath, ['-e', "const fs=require('fs');process.stdout.write(String(typeof fs.realpathSync.native)+' '+fs.readFileSync.name)"],
+      { encoding: 'utf8', env: { ...process.env, GATE_TRACE_ROOT: os.tmpdir(), GATE_TRACE_OUT: path.join(os.tmpdir(), `t-${process.pid}.jsonl`), NODE_OPTIONS: `--require "${path.join(__dirname, 'gate-trace-hook.cjs').replace(/\\/g, '/')}"` } });
+    try { fs.unlinkSync(path.join(os.tmpdir(), `t-${process.pid}.jsonl`)); } catch { /* none */ }
+    const off = spawnSync(process.execPath, ['-e', "process.stdout.write(String(require('fs').readFileSync.toString().includes('add(p)')))"],
+      { encoding: 'utf8', env: { ...process.env, GATE_TRACE_ROOT: '', NODE_OPTIONS: `--require "${path.join(__dirname, 'gate-trace-hook.cjs').replace(/\\/g, '/')}"` } });
+    assert(r.stdout === 'function readFileSync', `got ${r.stdout}`);
+    assert(off.stdout === 'false', 'without GATE_TRACE_* the hook wraps nothing');
+    return 'ok';
+  });
+  test('affected', 'AG-9 the map and notes live outside the repo (default E:\\cl-tools\\notes\\train)', () => {
+    const src = fs.readFileSync(path.join(__dirname, 'affected-gates.cjs'), 'utf8');
+    assert(/'E:\\\\cl-tools\\\\notes\\\\train'/.test(src) && !/path\.join\(ROOT, ['"]gate-map/.test(src), 'map dir');
+    return 'ok';
+  });
+}
+
+// ───────────────────────────── heavy lock ─────────────────────────────
+function lock() {
+  const hl = require('./heavy-lock.cjs');
+  test('lock', 'HL-1 two slots max; one build; stale lock (90 min, dead pid) removed; release deletes the file', () => {
+    const dir = tmp('heavy-locks-');
+    const opts = { dir, waitMin: 0, pollMs: 1, log: () => {}, freeMem: () => 4 * 2 ** 30 };
+    const relA = hl.take('LANE-A', 'offline', opts);
+    const relB = hl.take('LANE-B', 'build', opts);
+    let refused = 0;
+    try { hl.take('LANE-C', 'offline', opts); } catch { refused++; }
+    relA();
+    try { hl.take('LANE-D', 'build', opts); } catch { refused++; } // a build is running
+    assert(refused === 2, `refused ${refused} of 2`);
+    const relE = hl.take('LANE-E', 'offline', opts);
+    relB(); relE();
+    fs.writeFileSync(path.join(dir, 'OLD.lock'), 'lane=OLD\npid=999999\nkind=offline\n');
+    const past = new Date(Date.now() - 2 * 3600 * 1000);
+    fs.utimesSync(path.join(dir, 'OLD.lock'), past, past);
+    const said = [];
+    const relF = hl.take('LANE-F', 'offline', { ...opts, log: (l) => said.push(l) });
+    const left = fs.readdirSync(dir);
+    relF();
+    const after = fs.readdirSync(dir);
+    fs.rmSync(dir, { recursive: true, force: true });
+    assert(!left.includes('OLD.lock') && said.some((l) => /stale lock deleted/.test(l)), `left ${left}`);
+    assert(after.length === 0, `after release ${after}`);
+    return 'ok';
+  });
+  test('lock', 'HL-2 lock text: no "offline" line counts as a build; memory floor 1.5 GB for builds', () => {
+    assert(hl.parseLock('lane=X\npid=12\nkind=offline').kind === 'offline' && hl.parseLock('lane=X pid 12 building').kind === 'build', 'kind');
+    assert(!hl.canStart([], 'build', 1e9).ok && hl.canStart([], 'build', 2e9).ok && hl.canStart([], 'offline', 1e6).ok, 'memory');
+    return 'ok';
+  });
+}
+
+// ───────────────────────────── train ─────────────────────────────
+const READY = (o = {}) => `- **READY-TRAIN** lane=${o.lane || 'LANE-A'} branch=${o.branch || 'feat/a'} commit=${o.commit || 'abc1234'} affected=${o.affected || '12/12'} main=${o.main || 'def5678'} map=${o.map || 'def5678'} shots=${o.shots || 'none'} dispatch=${o.dispatch || 'none'} oks=${o.oks || 'none'}`;
+
+function trainPure() {
+  const t = require('./train.cjs');
+  test('train', 'TR-1 READY-TRAIN parsing and refusals (missing fields, red affected, bad dispatch, two lines)', () => {
+    const r = t.parseReady([READY({ oks: 'SEO-1 S-3 pin a → b (owner named OK 1 Jan)' })]);
+    assert(!r.error && r.lane === 'LANE-A' && r.affected.total === 12 && r.oks.startsWith('SEO-1'), JSON.stringify(r));
+    const bad = [
+      t.parseReady([]), t.parseReady([READY(), READY()]), t.parseReady([READY({ affected: '11/12' })]),
+      t.parseReady([READY({ dispatch: 'maybe' })]), t.parseReady([READY({ commit: 'zzz' })]), t.parseReady([READY().replace(/ shots=\S+/, '')]),
+      t.parseReady([READY({ affected: '0/0' })]),
+    ];
+    assert(bad.every((b) => b.error), bad.map((b) => b.error || 'ACCEPTED').join(' | '));
+    return `1 accepted, ${bad.length} refused`;
+  });
+  test('train', 'TR-2 D1 scope: DB, CI, deploy, packages, auth, payments, privacy refused; UI / lib / services / docs allowed', () => {
+    const deny = ['supabase/migrations/197_x.sql', 'scripts/db/backup.cjs', '.github/workflows/x.yml', 'scripts/ci/route-js-budget.json', 'package.json', 'package-lock.json',
+      'next.config.ts', 'wrangler.jsonc', 'open-next.config.ts', 'middleware.ts', 'lib/auth/session.ts', 'app/(auth)/auth/login/page.tsx', 'app/api/payments/x/route.ts',
+      'lib/payments/razorpay.ts', 'app/(site)/pricing/page.tsx', 'lib/privacy/x.ts', 'lib/supabase/server.ts', '.env.local', 'app/api/store/redeem/route.ts'];
+    const allow = ['app/(site)/learn/page.tsx', 'components/landing/x.tsx', 'lib/landing/copy.ts', 'services/dashboard.service.ts', 'docs/ops/BACKLOG.md', 'scripts/test_x.cjs', 'scripts/live/test_y.cjs', '.github/workflows/ci-gates.yml', 'scripts/ci/ci-speed1-gate-pin.json'];
+    const d = deny.filter((p) => t.scopeProblems([p]).length === 0);
+    const a = allow.filter((p) => t.scopeProblems([p]).length !== 0);
+    assert(!d.length && !a.length, `wrongly allowed ${d} · wrongly refused ${a}`);
+    return `${deny.length} refused, ${allow.length} allowed (the 2 gate-list files are judged by content)`;
+  });
+  test('train', 'TR-3 gate-list files: only new Offline gate lines / only appended offline_added ids', () => {
+    const yml = ['jobs:', '  offline:', '    steps:', '      - name: Offline gates (summary lines only)', '        run: |', '          q A node scripts/test_a.cjs || fail=1', '          q B node scripts/test_b.cjs || fail=1', '      - name: Next', '        run: echo'].join('\n');
+    const add = yml.replace('q B node scripts/test_b.cjs || fail=1', 'q B node scripts/test_b.cjs || fail=1\n          q NEW node scripts/test_new.cjs || fail=1');
+    const outside = yml.replace('run: echo', 'run: echo\n          q NEW node scripts/test_new.cjs || fail=1');
+    const changed = add.replace('test_a.cjs', 'test_a2.cjs');
+    const removed = yml.replace('          q A node scripts/test_a.cjs || fail=1\n', '');
+    assert((t.gateLinesOnlyAdded(yml, add) || []).join() === 'NEW', 'addition accepted');
+    assert([outside, changed, removed, yml].every((n) => t.gateLinesOnlyAdded(yml, n) === null), 'outside the step / changed / removed / no change refused');
+    const pin = (list, extra = {}) => `${JSON.stringify({ _doc: 'd', live: { X: 1 }, offline_before: ['A'], offline_added: list, ...extra }, null, 1)}\n`;
+    assert((t.pinOnlyOfflineAdded(pin(['A1']), pin(['A1', 'N'])) || []).join() === 'N', 'append accepted');
+    assert([pin(['N']), pin(['A1', 'A1']), pin(['A1', 'N'], { live: { X: 2 } }), pin(['A1'])].every((n) => t.pinOnlyOfflineAdded(pin(['A1']), n) === null), 'drop / duplicate / other key / no change refused');
+    return 'ok';
+  });
+  test('train', 'TR-4 conflict resolver: pure additions merged (ours first); anything else refused', () => {
+    const c = (o, b, th) => ['head', '<<<<<<< HEAD', ...o, '||||||| base', ...b, '=======', ...th, '>>>>>>> lane', 'tail'].join('\n');
+    assert(t.resolvePureAdditions(c(['## A', ''], [], ['## B', ''])) === 'head\n## A\n\n## B\n\ntail', 'empty base');
+    assert(t.resolvePureAdditions(c(['x', 'a'], ['x'], ['x', 'b'])) === 'head\nx\na\nb\ntail', 'added after a common line');
+    assert(t.resolvePureAdditions(c(['a', 'x'], ['x'], ['b', 'x'])) === 'head\na\nb\nx\ntail', 'added before a common line');
+    assert(t.resolvePureAdditions(c(['y'], ['x'], ['x', 'b'])) === null, 'an edit (x → y) is refused');
+    assert(t.resolvePureAdditions(c(['a'], ['x'], ['b'])) === null, 'both edited is refused');
+    assert(t.resolvePureAdditions('<<<<<<< HEAD\na\n=======\nb\n>>>>>>> x') === null, 'non-diff3 markers are refused');
+    assert(t.resolvePureAdditions(c(['## A'], [], ['## B']).replace(/\n/g, '\r\n')) === 'head\n## A\n## B\ntail', 'CRLF markers (Windows checkout) resolved');
+    const g = (l) => `          q ${l} node scripts/test_${l.toLowerCase()}.cjs || fail=1`;
+    assert(t.resolvePureAdditions(c([g('A'), g('N1')], [g('A')], [g('A'), g('N2')]), { gateLinesOnly: true }) !== null, 'gate lines merged');
+    assert(t.resolvePureAdditions(c([g('A'), 'run: rm -rf x'], [g('A')], [g('A'), g('N2')]), { gateLinesOnly: true }) === null, 'a non-gate line in the gate list is refused');
+    const pin = (list) => `${JSON.stringify({ _doc: 'd', offline_added: list }, null, 1)}\n`;
+    assert(t.resolvePinJson(pin(['A']), pin(['A', 'X']), pin(['A', 'Y'])) === pin(['A', 'X', 'Y']), 'pin append merged');
+    assert(t.resolvePinJson(pin(['A']), pin(['X']), pin(['A', 'Y'])) === null, 'pin drop refused');
+    return 'ok';
+  });
+  test('train', 'TR-5 D3 drop choice: affected sets, then logs naming a lane\'s files, else the last-added lane', () => {
+    const lanes = [{ name: 'a', gates: new Set(['HOME-1']), paths: ['app/a.tsx'] }, { name: 'b', gates: new Set(['SEO-1']), paths: ['lib/b.ts'] }, { name: 'c', gates: new Set([]), paths: ['lib/c.ts'] }];
+    assert(t.pickDrop(['SEO-1'], lanes).lane === 'b', 'affected set');
+    assert(t.pickDrop(['TSC'], lanes, { TSC: 'lib/c.ts(3,1): error TS2322' }).lane === 'c', 'log names c');
+    assert(t.pickDrop(['TSC'], lanes, { TSC: 'nothing' }).lane === 'c' && /last-added/.test(t.pickDrop(['TSC'], lanes).why), 'fallback: last-added');
+    assert(t.pickDrop(['HOME-1'], [lanes[0], { ...lanes[1], gates: 'full' }]).lane === 'b', 'a full-list lane cannot be excluded → last-added');
+    assert(t.pickDrop(['PREPUSH'], lanes).lane === 'c', 'prepush red → last-added');
+    return 'ok';
+  });
+  test('train', 'TR-6 #175 security / auth / payment / data gates stop the train; UI gates do not', () => {
+    const stop = ['SEC1B', 'PAGE-AUTH', 'AUTH1-2B1-PROBE-ON', 'ADMIN-MFA', 'RBAC-RB', 'PAY1-B7', 'F9B-PAYMENTS', 'PRIVACY-1-A', 'NO-PERSONAL-DATA', 'SAFE-NET', 'SERVICE-ROLE-RPC-GRANTS',
+      'SECDEF-PENDING-REPLACE', 'EMAIL-OTP', 'SIGNIN-REDESIGN-1', 'LEGACY-REDIRECTS', 'COINS-FREEZE', 'RESIL-ACCESS', 'ROLLBACK-CHAIN', 'NO-RUNTIME-DB', 'FAKE-SUPABASE-FENCE', 'MODE-1 flags off', 'LOG-SCAN', 'STABLE-KEY-BUILD'];
+    const go = ['HOME-1', 'SEO-1', 'DESIGN-RATCHET', 'DESIGN-V2-LEDGER', 'BRAND2', 'SHARP-TRACE', 'ROUTE-JS-BUDGET', 'CA-8-2', 'LANDING-1', 'TSC', 'LINT', 'PREPUSH', 'IMAGE-SLOTS'];
+    const a = stop.filter((id) => !t.isSecurityGate(id));
+    const b = go.filter((id) => t.isSecurityGate(id));
+    assert(!a.length && !b.length, `not stopping: ${a} · stopping: ${b}`);
+    return `${stop.length} stop, ${go.length} go`;
+  });
+  test('train', 'TR-7 D4 dispatch: none when every lane is none; live-mfa wins; time-cap flake = exit 124/timeout with 0 FAIL', () => {
+    const L = (d) => ({ ready: { dispatch: d } });
+    assert(!t.dispatchNeed([L('none'), L('none')]).dispatch, 'none');
+    const d = t.dispatchNeed([L('none'), L('live'), L('live-mfa')]);
+    assert(d.dispatch && d.admin_mfa, 'live-mfa');
+    assert(!t.dispatchNeed([L('live')]).admin_mfa, 'live');
+    assert(t.isTimeCapFlake('# X exit null (ETIMEDOUT) · t\n# CMD x\n12 passed\n') && t.isTimeCapFlake('# X exit 124 · t\n# CMD x\nok\n'), 'flake');
+    assert(!t.isTimeCapFlake('# X exit 124 · t\n# CMD x\nFAIL  X-3 y\n') && !t.isTimeCapFlake('# X exit 1 · t\n# CMD x\nok\n'), 'not a flake');
+    return 'ok';
+  });
+  test('train', 'TR-8 the train never pushes main: the only push is prepush.cjs (refs/heads/prepush/<lane>)', () => {
+    const src = fs.readFileSync(path.join(__dirname, 'train.cjs'), 'utf8');
+    const code = src.split('\n').filter((l) => !/^\s*(\*|\/\/)/.test(l)).join('\n');
+    assert(!/['"]push['"]/.test(code) && !/git push/.test(code.replace(/NEXT \(one pusher[^\n]*/, '')), 'a git push in train.cjs');
+    assert(/scripts\/ci\/prepush\.cjs/.test(code), 'prepush is run');
+    assert(/run-offline-local\.cjs/.test(code) && /server-checks-local\.cjs/.test(code), 'the FULL lists run (not affected-gates)');
+    assert(!/affected-gates\.cjs['"], *\[/.test(code) && !/runGates\(/.test(code), 'affected-gates never replaces the offline list in the train');
+    return 'ok';
+  });
+}
+
+/** a real git repo: main + 5 lanes; the train must take a and b, drop c (real conflict), refuse d (DB) and e (no marker) */
+function trainRepo() {
+  const t = require('./train.cjs');
+  test('train', 'TR-9 end to end in a temp repo: BACKLOG + gate list + pin conflicts resolved; a real conflict drops its lane; D1 refusals; lane branches never move', () => {
+    const dir = tmp('train-repo-');
+    const g = (...a) => { const r = spawnSync('git', ['-c', 'commit.gpgsign=false', ...a], { cwd: dir, encoding: 'utf8' }); if (r.status !== 0) throw new Error(`git ${a.join(' ')}: ${r.stderr}`); return r.stdout.trim(); };
+    const w = (p, s) => { fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true }); fs.writeFileSync(path.join(dir, p), s); };
+    const r = (p) => fs.readFileSync(path.join(dir, p), 'utf8').replace(/\r\n/g, '\n');
+    const gl = (id) => `          q ${id} node scripts/test_${id.toLowerCase().replace(/-/g, '_')}.cjs || fail=1`;
+    const yml = (ids) => ['jobs:', '  offline:', '    steps:', '      - name: Offline gates (summary lines only)', '        run: |', "          q() { node x; }", ...ids.map(gl), '      - name: Next', '        run: echo', ''].join('\n');
+    const pin = (list) => `${JSON.stringify({ _doc: 'pin', offline_before: ['BASE'], offline_added: list }, null, 1)}\n`;
+    const bl = (entries) => ['# Backlog', '', 'intro', '', ...entries, '## OLD (closed)', '', '- old', ''].join('\n');
+    try {
+      g('init', '-q', '-b', 'main'); g('config', 'core.autocrlf', 'true'); // as the Windows checkout: CRLF in the tree, LF in git
+      g('config', 'user.name', 'train-test'); g('config', 'user.email', ''); g('config', 'commit.gpgsign', 'false'); // the train's own cherry-picks commit too (CI has no git identity)
+      w('docs/ops/BACKLOG.md', bl([])); w('.github/workflows/ci-gates.yml', yml(['BASE'])); w('scripts/ci/ci-speed1-gate-pin.json', pin(['OLD1']));
+      w('app/shared.ts', 'export const a = 1;\nexport const b = 2;\n');
+      g('add', '-A'); g('commit', '-q', '-m', 'main');
+      const main0 = g('rev-parse', 'HEAD');
+      const lane = (name, code, opts = {}) => {
+        g('checkout', '-q', '-b', name, main0);
+        code();
+        g('add', '-A'); g('commit', '-q', '-m', `${name} code`);
+        const c = g('rev-parse', 'HEAD');
+        if (opts.marker !== false) {
+          w('docs/ops/BACKLOG.md', r('docs/ops/BACKLOG.md').replace('intro\n\n', `intro\n\n## ${name.toUpperCase()} (BUILT)\n\n${READY({ lane: name.toUpperCase(), branch: name, commit: c.slice(0, 8), dispatch: opts.dispatch || 'none', oks: opts.oks || 'none' })}\n\n`));
+          g('add', '-A'); g('commit', '-q', '-m', `${name} backlog`);
+        }
+        return g('rev-parse', 'HEAD');
+      };
+      const tips = {
+        'feat/a': lane('feat/a', () => { w('app/a.ts', 'a\n'); w('app/shared.ts', 'export const a = 10;\nexport const b = 2;\n'); w('.github/workflows/ci-gates.yml', yml(['BASE', 'LANE-A'])); w('scripts/ci/ci-speed1-gate-pin.json', pin(['OLD1', 'LANE-A'])); }, { oks: 'LANE-A gate line + offline_added (owner named OK)' }),
+        'feat/b': lane('feat/b', () => { w('app/b.ts', 'b\n'); w('.github/workflows/ci-gates.yml', yml(['BASE', 'LANE-B'])); w('scripts/ci/ci-speed1-gate-pin.json', pin(['OLD1', 'LANE-B'])); }, { dispatch: 'live-mfa', oks: 'LANE-B gate line (owner named OK)' }),
+        'feat/c': lane('feat/c', () => { w('app/shared.ts', 'export const a = 99;\nexport const b = 2;\n'); }),
+        'feat/d': lane('feat/d', () => { w('supabase/migrations/900_x.sql', 'select 1;\n'); }),
+        'feat/e': lane('feat/e', () => { w('app/e.ts', 'e\n'); }, { marker: false }),
+        'feat/f': lane('feat/f', () => { w('.github/workflows/ci-gates.yml', yml(['BASE', 'LANE-F'])); w('scripts/ci/ci-speed1-gate-pin.json', pin(['OLD1', 'LANE-F'])); }),
+      };
+      g('checkout', '-q', 'main');
+      const adm = Object.keys(tips).map((b) => t.admit(b, main0, dir));
+      const [A, B, C, D, E, F] = adm;
+      assert(A.ok && B.ok && C.ok, `a/b/c admitted: ${[A, B, C].map((x) => x.problems.join(';')).join(' | ')}`);
+      assert(!D.ok && /not code-only/.test(D.problems.join()), `d refused (DB): ${D.problems}`);
+      assert(!E.ok && /no READY-TRAIN/.test(E.problems.join()), `e refused (no marker): ${E.problems}`);
+      assert(!F.ok && /named OK/.test(F.problems.join()), `f refused (gate list without a named OK): ${F.problems}`);
+      const logs = [];
+      const res = t.buildTrain(dir, 'train/test', main0, [A.lane, B.lane, C.lane], (l) => logs.push(l));
+      assert(res.inLanes.map((l) => l.name).join() === 'feat/a,feat/b', `in: ${res.inLanes.map((l) => l.name)} · ${logs.join(' | ')}`);
+      assert(res.dropped.length === 1 && res.dropped[0].lane.name === 'feat/c' && /conflict in app\/shared\.ts/.test(res.dropped[0].why), `dropped: ${JSON.stringify(res.dropped.map((d) => d.why))}`);
+      const b = r('docs/ops/BACKLOG.md');
+      assert(b.indexOf('## FEAT/A') > 0 && b.indexOf('## FEAT/A') < b.indexOf('## FEAT/B') && b.indexOf('## FEAT/B') < b.indexOf('## OLD') && !/<<<<<<<|>>>>>>>/.test(b), `backlog: ${b}`);
+      const y = r('.github/workflows/ci-gates.yml');
+      assert(t.offlineStepIds(y).join() === 'BASE,LANE-A,LANE-B', `gate list: ${t.offlineStepIds(y)}`);
+      assert(JSON.parse(r('scripts/ci/ci-speed1-gate-pin.json')).offline_added.join() === 'OLD1,LANE-A,LANE-B', 'pin');
+      assert(r('app/shared.ts').includes('a = 10') && fs.existsSync(path.join(dir, 'app/a.ts')) && fs.existsSync(path.join(dir, 'app/b.ts')), 'lane code');
+      assert(g('status', '--porcelain') === '', `train tree clean: ${g('status', '--porcelain')}`);
+      for (const [br, tip] of Object.entries(tips)) assert(g('rev-parse', `refs/heads/${br}`) === tip, `lane branch ${br} moved`);
+      assert(g('rev-parse', 'refs/heads/main') === main0, 'main moved');
+      assert(t.dispatchNeed(res.inLanes).admin_mfa === true, 'dispatch: b is live-mfa');
+      // rebuild without b (a D3 drop) — same branch, from main again
+      const res2 = t.buildTrain(dir, 'train/test', main0, [A.lane, C.lane], () => {});
+      assert(res2.inLanes.map((l) => l.name).join() === 'feat/a' && !fs.existsSync(path.join(dir, 'app/b.ts')), 'rebuild without b');
+      return `a+b in (3 conflict kinds resolved), c dropped (real conflict), d/e/f refused; ${Object.keys(tips).length} lane branches unmoved`;
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+}
+
+function run(groups = ['affected', 'lock', 'train']) {
+  results.length = 0;
+  if (groups.includes('affected')) affected();
+  if (groups.includes('lock')) lock();
+  if (groups.includes('train')) { trainPure(); trainRepo(); }
+  const ok = results.filter((r) => r.ok).length;
+  console.log(`RELEASE-TRAIN-2: ${ok}/${results.length} passed`);
+  return ok === results.length && results.length > 0;
+}
+
+module.exports = { run };
+if (require.main === module) process.exit(run() ? 0 : 1);
