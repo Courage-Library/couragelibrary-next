@@ -38,7 +38,7 @@ BEGIN
         RAISE EXCEPTION 'CA_FRESH_196_PREFLIGHT: fn_qf_version_is_servable is not the 190 body';
     END IF;
     -- the ACL before the replace, for the proof (transaction-local; the runner applies the file in one transaction)
-    PERFORM set_config('ca196.servable_acl', (SELECT coalesce(proacl::text, '<default>') FROM pg_proc
+    PERFORM set_config('app.ca_fresh_servable_acl', (SELECT coalesce(proacl::text, '<default>') FROM pg_proc
                                                WHERE oid = 'public.fn_qf_version_is_servable(uuid)'::regprocedure), true);
 END
 $pre$;
@@ -76,9 +76,9 @@ BEGIN
     IF (SELECT prosecdef FROM pg_proc WHERE oid = 'public.fn_qf_version_is_servable(uuid)'::regprocedure) THEN
         RAISE EXCEPTION 'CA_FRESH_196_PROOF: fn_qf_version_is_servable became SECURITY DEFINER';
     END IF;
-    IF coalesce(current_setting('ca196.servable_acl', true), '') = ''
+    IF coalesce(current_setting('app.ca_fresh_servable_acl', true), '') = ''
        OR (SELECT coalesce(proacl::text, '<default>') FROM pg_proc WHERE oid = 'public.fn_qf_version_is_servable(uuid)'::regprocedure)
-          IS DISTINCT FROM current_setting('ca196.servable_acl', true) THEN
+          IS DISTINCT FROM current_setting('app.ca_fresh_servable_acl', true) THEN
         RAISE EXCEPTION 'CA_FRESH_196_PROOF: fn_qf_version_is_servable ACL changed by the replace';
     END IF;
     IF has_function_privilege('anon', 'public.fn_qf_version_is_servable(uuid)', 'EXECUTE')
