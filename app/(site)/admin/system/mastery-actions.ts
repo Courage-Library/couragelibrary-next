@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { actionFailure, guardAdminAction, type ActionFailure } from "@/lib/auth/require-admin";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
+import type { Json } from "@/types/database";
 import { errorCode, reportWriteFailure } from "@/lib/ops/write-failure";
 import { TOPIC_MASTERY_RULES_DOMAIN, TOPIC_MASTERY_RULES_KEY, rulesFromForm, rulesInForce, sameRules, validateRules, type RuleKey } from "@/lib/mastery/rules";
 
@@ -81,8 +82,8 @@ export async function saveTopicMasteryRulesAction(input: {
     action_type: mode === "save" ? ACTION_UPDATE : ACTION_DEFAULTS,
     target_entity: TARGET,
     target_id: TOPIC_MASTERY_RULES_KEY,
-    old_value: oldValue,
-    new_value: newValue,
+    old_value: oldValue as Json,
+    new_value: newValue as Json,
   });
   if (audit.error) {
     reportWriteFailure({ fn: "saveTopicMasteryRulesAction", table: "admin_audit_logs", op: "insert", code: errorCode(audit.error) });
@@ -123,8 +124,8 @@ export async function saveTopicMasteryRulesAction(input: {
       action_type: ACTION_FAILED,
       target_entity: TARGET,
       target_id: TOPIC_MASTERY_RULES_KEY,
-      old_value: oldValue,
-      new_value: newValue,
+      old_value: oldValue as Json,
+      new_value: newValue as Json,
       reason: conflict ? "CONFLICT" : `DB_ERROR ${writeCode}`,
     });
     if (failed.error) reportWriteFailure({ fn: "saveTopicMasteryRulesAction", table: "admin_audit_logs", op: "insert", code: errorCode(failed.error) });

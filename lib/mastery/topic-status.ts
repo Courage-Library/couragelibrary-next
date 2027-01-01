@@ -62,10 +62,19 @@ export function parseTopicRow(row: unknown): { id: string; value: TopicMastery }
 /** the whole answer of one call → a map for the asked ids (every id present; anything not trustworthy is unknown) */
 export function parseAnswer(data: unknown, asked: readonly string[]): Map<string, TopicMastery> {
   const out = unknownFor(asked);
-  if (typeof data !== "object" || data === null) return logFail("BAD_SHAPE"), out;
+  if (typeof data !== "object" || data === null) {
+    logFail("BAD_SHAPE");
+    return out;
+  }
   const d = data as Record<string, unknown>;
-  if (d.success !== true || d.code !== "OK") return logFail(typeof d.code === "string" ? d.code.slice(0, 32) : "NOT_OK"), out;
-  if (!Array.isArray(d.topics)) return logFail("BAD_SHAPE"), out;
+  if (d.success !== true || d.code !== "OK") {
+    logFail(typeof d.code === "string" ? d.code.slice(0, 32) : "NOT_OK");
+    return out;
+  }
+  if (!Array.isArray(d.topics)) {
+    logFail("BAD_SHAPE");
+    return out;
+  }
   const want = new Set(asked);
   for (const row of d.topics) {
     const p = parseTopicRow(row);

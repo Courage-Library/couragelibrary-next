@@ -426,7 +426,7 @@ async function checkPage() {
       ['fractions accepted', () => checkRulesValidate({ [RULES]: mut(rs, '!Number.isInteger(v) || ', '') })],
       ['disabled row in force', () => checkRulesInForce({ [RULES]: mut(rs, 'if (!row || !row.is_enabled) return', 'if (!row) return') })],
       ['error → fake "not-started"', () => checkHelperFailClosed({ [HELPER]: mut(hs, 'continue; // this chunk stays unknown', 'for (const id of chunk) out.set(id, { status: "not-started", steps: {}, answered: 0, accuracy: null }); continue;') })],
-      ['NOT_SIGNED_IN trusted', () => checkHelperFailClosed({ [HELPER]: mut(hs, 'if (d.success !== true || d.code !== "OK") return', 'if (false) return') })],
+      ['NOT_SIGNED_IN trusted', () => checkHelperFailClosed({ [HELPER]: mut(hs, 'if (d.success !== true || d.code !== "OK") {', 'if (false) {') })],
       ['unknown status passed through', () => checkHelperFailClosed({ [HELPER]: mut(hs, ' || !(STATUSES as readonly string[]).includes(r.status)', '') })],
       ['accuracy for not-enough-data', () => checkHelperFailClosed({ [HELPER]: mut(hs, 'accuracy: RATED.has(status) ? acc : null', 'accuracy: acc') })],
       ['service-role client in the helper', () => checkHelperShape({ [HELPER]: mut(hs, 'import { createServerSupabaseClient } from "@/lib/supabase/server";', 'import { createServerSupabaseClient, createAdminServerSupabaseClient } from "@/lib/supabase/server";') })],
