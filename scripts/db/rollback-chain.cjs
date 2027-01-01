@@ -29,6 +29,7 @@ require('./safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in al
 const { withLiveTransaction } = require('./live-safety.cjs'); // LIVE-LOCK-SWEEP: the one safe BEGIN (timeouts + rollback)
 const fs = require('fs');
 const path = require('path');
+const { renameStrict } = require('../lib/fs-strict.cjs'); // FS-STRICT: one retry on EBUSY / EPERM / EACCES, else the real code
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const DIR = path.join(ROOT, 'docs/database/rollback');
@@ -448,7 +449,7 @@ async function probe({ port, dir = DIR, client = null, target = null, write = fa
   const tmp = path.join(dir, `.${w.file}.probe-tmp`);
   try {
     fs.writeFileSync(tmp, next);
-    fs.renameSync(tmp, path.join(dir, w.file));
+    renameStrict(tmp, path.join(dir, w.file));
   } finally {
     if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
   }

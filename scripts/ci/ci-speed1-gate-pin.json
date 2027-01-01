@@ -215,7 +215,10 @@
   "UI0-COMPONENTS",
   "UI0-NO-EMOJI-GRADIENT",
   "UI0-ROOT-CSS",
-  "UI-ICONS-1"
+  "UI-ICONS-1",
+  "FS-STRICT",
+  "DATE-BOUNDARY",
+  "DB-SCRIPT-QUARANTINE"
  ],
  "offline_before": [
   "CI-SUPPORT",

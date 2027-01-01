@@ -35,6 +35,7 @@ const Module = require('module');
 const ts = require('typescript');
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
+const { existsStrict } = require('./lib/fs-strict.cjs'); // FS-STRICT: "missing" only on ENOENT (GATE-RESOLVER-FLAKE)
 
 const ROOT = path.resolve(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n');
@@ -76,7 +77,7 @@ function loadTs(rel, overrides = {}) {
     if (id.startsWith('@/')) t = id.slice(2);
     else if (id.startsWith('./') || id.startsWith('../')) t = path.relative(ROOT, path.resolve(path.dirname(file), id)).split(path.sep).join('/');
     if (t !== null) {
-      const cand = [`${t}.ts`, `${t}.tsx`, `${t}/index.ts`].find((c) => fs.existsSync(path.join(ROOT, c)));
+      const cand = [`${t}.ts`, `${t}.tsx`, `${t}/index.ts`].find((c) => existsStrict(path.join(ROOT, c)));
       if (!cand) throw new Error(`unresolved ${id}`);
       return loadTs(cand, overrides);
     }

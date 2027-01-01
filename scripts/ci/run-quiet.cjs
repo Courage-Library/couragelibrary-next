@@ -139,6 +139,8 @@ function crashToken(text, exit, summary, secrets = []) {
   } else {
     const known = t.match(/\b(TLS_CA_MISSING|REF_LOCK|TARGET_REF_MISMATCH)\b/);
     if (known) tok = known[1];
+    // CI-HYGIENE-2 (LIVE-BUILD-HEAP): V8 ran out of heap (dispatch 53033103439 live-build showed CRASH:UNKNOWN)
+    else if (/JavaScript heap out of memory|Reached heap limit|Ineffective mark-compacts near heap limit/.test(t)) tok = 'CRASH:HeapOutOfMemory';
     else {
       const hit = t.match(/^\s*(?:Uncaught\s+)?((?:[A-Z][A-Za-z]{0,38})?Error)\b/m) || t.match(/\b((?:[A-Z][A-Za-z]{0,38})?Error)\b/);
       const cls = (hit || [])[1];
@@ -207,6 +209,8 @@ function selfTest() {
     ["TypeError: fetch failed\n  [cause]: Error: connect\n    code: 'UND_ERR_CONNECT_TIMEOUT'", 1, S, 'CRASH:TypeError/UND_ERR_CONNECT_TIMEOUT'],
     ["Error: Cannot find module 'x'\n  code: 'MODULE_NOT_FOUND'", 1, S, 'CRASH:Error/MODULE_NOT_FOUND'],
     ['something odd happened', 1, S, 'CRASH:UNKNOWN'],
+    // CI-HYGIENE-2 (LIVE-BUILD-HEAP): a V8 heap OOM is named, even when a later line carries an Error class
+    ['<--- Last few GCs --->\nFATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory\n----- Native stack trace -----\nError: Next.js build worker exited with code: null and signal: SIGABRT', 1, S, 'CRASH:HeapOutOfMemory'],
     // CI-FLAKE-1: class + first frame FILE only (no line/col, no message, no absolute path)
     [`TypeError: Cannot read properties of undefined (reading 'x')\n    at f (${process.cwd()}/.next/server/chunks/611.js:1:2345)\n    at g (/x/y.js:1:1)`, 1, S, 'CRASH:TypeError@.next/server/chunks/611.js'],
     ['TypeError: fetch failed\n    at node:internal/deps/undici/undici:13502:13', 1, S, 'CRASH:TypeError@node-internal/deps/undici/undici'],

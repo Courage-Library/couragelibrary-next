@@ -266,6 +266,9 @@ jobs:
           q COINS-FREEZE node scripts/test_coins_freeze.cjs || fail=1
           q RESIL-ACCESS node scripts/test_resil_access.cjs || fail=1
           q AUTH-RESIL node scripts/test_auth_resil.cjs || fail=1
+          q FS-STRICT node scripts/test_fs_strict.cjs || fail=1
+          q DATE-BOUNDARY node scripts/test_date_boundary.cjs || fail=1
+          q DB-SCRIPT-QUARANTINE node scripts/test_db_script_quarantine.cjs || fail=1
           q F9B-PAYMENTS node scripts/test_f9b_payments.cjs || fail=1
           q PAY1-B1 node scripts/test_pay1_b1.cjs || fail=1
           q PAY1-B2A node scripts/test_pay1_b2a.cjs || fail=1
@@ -700,7 +703,7 @@ jobs:
         # CI-FLAKE-1: full stacks; on a failure the crashed route, node / next / cpus / memory (min free while building)
         # and a sanitized copy of the log for the failure-only artifact below
         env:
-          NODE_OPTIONS: --stack-trace-limit=100
+          NODE_OPTIONS: --stack-trace-limit=100 --max-old-space-size=4096
         run: node scripts/ci/run-quiet.cjs --id BUILD --timeout 1200 --crash-message --build-diag --keep-log "$RUNNER_TEMP/build-diag" -- npm run build
       - name: CI-FLAKE-1 — sanitized build log (failure only; scanned lines redacted, no env)
         if: failure()
@@ -787,7 +790,7 @@ jobs:
         # CI-FLAKE-1: full stacks; on a failure the crashed route, node / next / cpus / memory (min free while building)
         # and a sanitized copy of the log for the failure-only artifact below
         env:
-          NODE_OPTIONS: --stack-trace-limit=100
+          NODE_OPTIONS: --stack-trace-limit=100 --max-old-space-size=4096
         run: node scripts/ci/run-quiet.cjs --id BUILD --timeout 1200 --crash-message --build-diag --keep-log "$RUNNER_TEMP/build-diag" -- npm run build
       - name: CI-FLAKE-1 — sanitized build log (failure only; scanned lines redacted, no env)
         if: failure()
@@ -959,7 +962,7 @@ jobs:
         # CI-FLAKE-1: full stacks; on a failure the crashed route, node / next / cpus / memory (min free while building)
         # and a sanitized copy of the log for the failure-only artifact below
         env:
-          NODE_OPTIONS: --stack-trace-limit=100
+          NODE_OPTIONS: --stack-trace-limit=100 --max-old-space-size=4096
         run: node scripts/ci/run-quiet.cjs --id BUILD --timeout 1200 --crash-message --build-diag --keep-log "$RUNNER_TEMP/build-diag" -- npm run build
       - name: CI-FLAKE-1 — sanitized build log (failure only; scanned lines redacted, no env)
         if: failure()
@@ -1187,7 +1190,7 @@ jobs:
         # CI-FLAKE-1: full stacks; on a failure the crashed route, node / next / cpus / memory (min free while building)
         # and a sanitized copy of the log for the failure-only artifact below
         env:
-          NODE_OPTIONS: --stack-trace-limit=100
+          NODE_OPTIONS: --stack-trace-limit=100 --max-old-space-size=4096
         run: node scripts/ci/run-quiet.cjs --id BUILD --timeout 1200 --crash-message --build-diag --keep-log "$RUNNER_TEMP/build-diag" -- npm run build
       - name: CI-FLAKE-1 — sanitized build log (failure only; scanned lines redacted, no env)
         if: failure()

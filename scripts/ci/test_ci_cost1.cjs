@@ -50,7 +50,7 @@ const BUILD_STEP = `      - name: Production build (summary only)
         # CI-FLAKE-1: full stacks; on a failure the crashed route, node / next / cpus / memory (min free while building)
         # and a sanitized copy of the log for the failure-only artifact below
         env:
-          NODE_OPTIONS: --stack-trace-limit=100
+          NODE_OPTIONS: --stack-trace-limit=100 --max-old-space-size=4096
         run: node scripts/ci/run-quiet.cjs --id BUILD --timeout 1200 --crash-message --build-diag --keep-log "$RUNNER_TEMP/build-diag" -- npm run build
 `;
 const APP_DIRS = ['app', 'lib', 'components', 'services', 'config', 'actions', 'hooks', 'types'];

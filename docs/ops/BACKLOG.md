@@ -2,7 +2,7 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
-## DB-SCRIPT-QUARANTINE (owner, 2027-01-01 — from TOPIC-MASTERY-1): old apply / migration-runner scripts must refuse by design (OPEN)
+## DB-SCRIPT-QUARANTINE (owner, 2027-01-01 — from TOPIC-MASTERY-1): old apply / migration-runner scripts must refuse by design (DONE 1 Jan 2027 by CI-HYGIENE-2 — owner D4 chose "retire": the 11 runners are deleted and gate DB-SCRIPT-QUARANTINE blocks any new one; see the BUILT entry of the same name further down)
 
 - **Why:** on 31 Dec 2026 the TOPIC-MASTERY-1 lane started `scripts/apply_learning_migrations_53_56.cjs` by mistake (a wrong
   file lookup). It stopped only because the worktree had no `.env.local` ("No PostgreSQL connection string found"); it
@@ -286,7 +286,18 @@ Not fixable by the answer text; options are a minimum response time on the e-mai
 asynchronously on the Supabase side. Measure first (prod anonymous timing is not allowed from a lane: fixture or owner).
 
 
-## GATE-RESOLVER-FLAKE (owner, 2026-12-31 — from AUTH-RESIL): gate module resolvers treat any fs error as "missing" (OPEN; separate small lane)
+## GATE-RESOLVER-FLAKE (owner, 2026-12-31 — from AUTH-RESIL): gate module resolvers treat any fs error as "missing" (BUILT 1 Jan 2027 in CI-HYGIENE-2, local on ci/ci-hygiene-2; ships on "release")
+
+**BUILT (CI-HYGIENE-2, owner D1 as changed 1 Jan 2027):** new helper `scripts/lib/fs-strict.cjs` — `existsStrict(p)`
+(false ONLY on ENOENT / ENOTDIR; EBUSY / EPERM / EACCES → one retry after 100 ms, then an Error naming the real code;
+any other code → that Error at once) and `renameStrict(from, to)` (same single retry). Converted now, ONLY the two sites
+that flaked: the AUTH-UX-1 resolver (`scripts/test_auth_ux1.cjs` loadTs) and the rollback-chain temp-file rename
+(`scripts/db/rollback-chain.cjs`, the second case: ROLLBACK-CHAIN-PROBE-SAFE check A, EPERM on the `.probe-tmp` rename
+under load, offline list on d3422511, 287/288 once). New gate FS-STRICT (`scripts/test_fs_strict.cjs`, 7 checks, 6
+negative controls) in the CI offline list. The other ~64 resolver files (58 `.find((c) => fs.existsSync(...))` + 8
+`const exists = (rel) => fs.existsSync(...)`) stay as they are.
+**RULE (owner, 1 Jan 2027): a lane that edits a resolver file converts it to `existsStrict`** (require
+`scripts/lib/fs-strict.cjs`; and add the file to FS-STRICT F-6 if the lane wants it pinned).
 
 On the AUTH-RESIL rebased tree (30eb7db1, machine busy with two other lanes' heavy jobs) AUTH-UX-1 exited 1 once (8/10):
 A-1 `unresolved @/components/auth/script-blocks`, A-2 `unresolved @/components/auth/use-captcha-gate` — both files
@@ -327,7 +338,20 @@ auth/security gate = stop and ask before any re-run).
 - /memory-lock/session answers HTTP 500 in the fixture build (fake Supabase), before and after UI-0 alike. The fake does not
   model what the session reads. Fix in UI-6 (fixture model).
 
-## DATE-BOUNDARY-GATES (owner, 2027-01-01 — from AUTH-RESIL): gates that compare IST "today" with displayed dates break on month/year/day boundaries (OPEN; separate small lane)
+## DATE-BOUNDARY-GATES (owner, 2027-01-01 — from AUTH-RESIL): gates that compare IST "today" with displayed dates break on month/year/day boundaries (BUILT 1 Jan 2027 in CI-HYGIENE-2, local on ci/ci-hygiene-2; ships on "release")
+
+**BUILT (CI-HYGIENE-2, owner D2 1 Jan 2027):** fixed-clock preload `scripts/lib/fixed-clock.cjs` (test tooling only:
+`node -r ./scripts/lib/fixed-clock.cjs <gate>` with `CL_FIXED_NOW=<ISO …Z>`; Date.now() / new Date() / Date() start there
+and run on at real speed; a value that is not a real ISO instant ending in Z refuses, exit 2). New gate DATE-BOUNDARY
+(`scripts/test_date_boundary.cjs`, 6 checks, 4 negative controls) runs CA-8-3 and MEMORY-LOCK-F5 at 2027-01-31T17:59Z
+(31 Jan 23:29 IST), 2027-01-31T18:31Z (1 Feb 00:01 IST), 2026-12-31T17:59Z (31 Dec 23:29 IST) and 2026-12-31T18:31Z
+(1 Jan 00:01 IST), each under TZ=UTC and TZ=Asia/Kolkata; a control proves the pre-fix CA-8-3 guard fails at 1 Feb.
+Scan result (Step 0): those two are the offline gates whose rendered code reads the real clock for IST-day logic; the
+live gates (ONBOARD1-C, ONBOARD-FIX1-B, MOCK-RULES-2A, PAY1-P1) compute "today" in SQL from the database clock (no
+fixed clock possible there; consistent with the app); CA-ROUTES uses the UTC day, never ahead of the IST day (harmless).
+**Correction (owner D2):** `targets-castudent.cjs:56` is NOT the same bug. That target opens `/dashboard` without `?ca`,
+so the card draws TODAY's month (`ca-today-card.tsx`: date = today), and guarding on today's month is right there.
+Left unchanged.
 
 AUTH-RESIL push run 53020126031 (main e338ad4e, 1 Jan 2027 00:23 IST) went red on CA-8-3 R-4 only ("future day is not
 a link"): the test guarded on TODAY's month, but the card draws D's month (D = yesterday, IST), so on the 1st of every
@@ -339,6 +363,29 @@ Same pattern, found by UI-2 (owner 1 Jan 2027): `scripts/fixtures/screenshots/ta
 "a future day is not a link" check on `today`'s month (`fut.slice(0, 7) === today.slice(0, 7)`) — the screenshot target
 breaks on the 1st of every month the same way (not in the offline list).
 
+
+## LIVE-BUILD-HEAP (2027-01-01 — from AUTH-RESIL dispatch 53033103439): the live-build job's `next build` hit the V8 heap limit once (BUILT 1 Jan 2027 in CI-HYGIENE-2, local on ci/ci-hygiene-2; ships on "release", then ONE live dispatch)
+
+Attempt 1 of dispatch 53033103439 (a548ddd0): live-build "Production build" died with `FATAL ERROR: Reached heap limit …
+JavaScript heap out of memory` at ~2,020 MB (build-diag CRASH:UNKNOWN; runner free memory min 12,143 MB); the `--failed`
+rerun built and went green. **BUILT (owner D3):** the four identical "Production build (summary only)" steps in
+`ci-gates.yml` (live-build + the three cache-miss fallbacks in the live jobs, which CI-COST-1 F3-2/F3-3 keep identical)
+run with `NODE_OPTIONS: --stack-trace-limit=100 --max-old-space-size=4096`; CI-COST-1's `BUILD_STEP` literal re-pinned
+(owner named OK). The server-checks build and the worker builds (deploy / prepush) are unchanged. build-diag
+(`run-quiet.cjs` crashToken) now names a V8 heap OOM `CRASH:HeapOutOfMemory` (+ one self-test row). Proof: the one live
+dispatch after the push (live-build runs only there).
+
+## DB-SCRIPT-QUARANTINE (owner, 2027-01-01 — from TOPIC-MASTERY-1): old apply / migration-runner scripts must refuse by design (BUILT 1 Jan 2027 in CI-HYGIENE-2, local on ci/ci-hygiene-2; ships on "release")
+
+On 31 Dec 2026 the TOPIC-MASTERY-1 lane started `scripts/apply_learning_migrations_53_56.cjs` by mistake; it stopped only
+because the worktree had no `.env.local`. **BUILT (owner D4 as changed, 1 Jan 2027): the 11 old runners are DELETED**
+(git keeps their history): `apply_learning_migrations_53_56.cjs`, `apply_migration48.cjs` … `51`, `apply_migration57.cjs`
+… `61`, `run_migration_62.cjs` (Step 0: no workflow, package script or other script ran them; the sweep found no other
+runner). Migrations run ONLY through `scripts/db/apply-migration.cjs`. New gate DB-SCRIPT-QUARANTINE
+(`scripts/test_db_script_quarantine.cjs`, 4 checks, 20 negative controls): no file named apply_migration* /
+apply-migration* / run_migration* / run-migration* / apply_learning_migrations* (any case or extension) anywhere but
+`scripts/db/apply-migration.cjs`, tracked or only on disk under scripts/; the 11 stay deleted; no workflow or package
+script calls another runner. (TOPIC-MASTERY-1's OPEN item of the same name, at the top of this file, is marked DONE by this lane.)
 
 ## FOOTER-1-PAGES-PREEXISTING (owner, 2027-01-01 — from UI-2 EXAM CONSOLE): the FOOTER-1 fixture page check fails 26 checks on unmodified main (OPEN; separate small lane)
 
