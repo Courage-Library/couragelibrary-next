@@ -14,18 +14,20 @@
  *   DSP-06 thin data / new student: diagnostic in the practice slot, no revise, the "gets smarter" note
  *   DSP-07 missed day: a lighter plan (¾ of the minutes, one item fewer, at least 3) with the welcome-back note; no streak
  *          popup on the dashboard or /plan (the streak-recovery popup lives on /wallet only)
- *   DSP-08 a read error, a read cut short or an unreadable onboarding state → no plan (kind "error"); the dashboard renders
- *          the card only for a plan with items; /plan shows its error state
+ *   DSP-08 a read error, a read cut short or an unreadable onboarding state → no plan (kind "error"); Today (the dashboard)
+ *          draws the plan only for kind "plan" and a SectionError for kind "error" (UI-1 D4 / D9); /plan shows its error state
  *   DSP-09 no hidden / QA topic: a topic the session cannot read never becomes the weak topic (no server-side name fill)
  *   DSP-10 no Pro wording in any plan text or plan component (Pro is off; D2: free for everyone)
- *   DSP-11 the next-step card is gone (files, imports, references); the dashboard renders "Today's plan" in its place
+ *   DSP-11 the next-step card is gone (files, imports, references); Today renders "Today's plan" (UI-1: its own rows, right
+ *          after the header; no hero, no quick-action tiles — D7)
  *   DSP-12 the streak header says what counts today (a submitted mock) — D6
  *   DSP-13 /plan: own session guard before any read, listed in SIGNED_IN_ROUTES, side cards (days to exam, daily time →
  *          Settings → Study plan), no week strip (Phase 2), no migration / new table in this lane
  *   DSP-14 rendering: progress bar, done rows green with "(done)" for screen readers, 48 px Start targets, all-done state
  *   DSP-16 one primary action (owner, 28 Dec 2026): exactly one primary Start when any item is open (the first open
  *          item's), the rest secondary; none when all done
- *   DSP-15 one copy of the rules: only lib/study-plan/plan.ts holds them; the card and the page both use buildTodayPlan
+ *   DSP-15 one copy of the rules: only lib/study-plan/plan.ts holds them; Today and /plan both use the read model
+ *          (UI-1 D4: Today draws its own rows — components/today/today-view.tsx — /plan keeps PlanBody)
  * Every rule check has a negative control: the rules source is mutated and the check must fail.
  * Run: node scripts/test_daily_study_plan.cjs
  */
@@ -246,7 +248,7 @@ test('DSP-04 done detection per item type (D5: real activity only)', async () =>
   await fires('revise ticks on one answer', () => checkDone(loadPlan((s) => mut(s, 'dueNow === 0 || reviewedToday >= cap', 'reviewedToday > 0'))));
   await fires('the full mock ticks on the Daily Mock', () => checkDone(loadPlan((s) => mut(s, 'done: input.otherMockDoneToday,', 'done: input.otherMockDoneToday || input.dailyMockDoneToday,'))));
   // no manual tick: no checkbox, no client state, no write in the plan files
-  for (const f of ['lib/study-plan/plan.ts', 'lib/study-plan/server.ts', 'components/study-plan/plan-list.tsx', 'components/study-plan/plan-card.tsx', 'app/(site)/plan/page.tsx']) {
+  for (const f of ['lib/study-plan/plan.ts', 'lib/study-plan/server.ts', 'components/study-plan/plan-list.tsx', 'components/today/today-view.tsx', 'app/(site)/plan/page.tsx']) {
     const s = code(read(f));
     assert(!/type="checkbox"|"use client"|useState|onClick|\.insert\(|\.update\(|\.upsert\(|\.delete\(|\.rpc\("fn_(?!get_my_onboarding)/.test(s), `${f}: a manual tick / client state / write`);
   }
@@ -442,7 +444,7 @@ test('DSP-07 missed day: lighter plan + welcome back; no streak popup on the das
   };
   check(P0);
   await fires('missed day not lighter', () => check(loadPlan((s) => mut(s, 'const budget = mode === "missed"', 'const budget = false'))));
-  for (const f of ['app/(site)/dashboard/page.tsx', 'app/(site)/plan/page.tsx', 'components/study-plan/plan-card.tsx', 'components/study-plan/plan-list.tsx']) assert(!/StreakRecoveryModal|streak-recovery/.test(read(f)), `${f}: streak popup`);
+  for (const f of ['app/(site)/dashboard/page.tsx', 'app/(site)/plan/page.tsx', 'components/today/today-view.tsx', 'components/study-plan/plan-list.tsx']) assert(!/StreakRecoveryModal|streak-recovery/.test(read(f)), `${f}: streak popup`);
   // server: active the day before yesterday, nothing yesterday → missed
   const w = world({ tables: { practice_answers: [{ id: 'p', user_id: UID, mode: 'TOPIC', answered_at: '2026-12-25T10:00:00Z' }], test_attempts: [], user_lesson_progress: [], user_mistake_vault: world().tables.user_mistake_vault.map((v) => ({ ...v, ml_last_reviewed_at: null })), exam_cycles: [] } });
   const { r } = await runServer(w);
@@ -471,9 +473,10 @@ test('DSP-08 read error / cut short / unreadable onboarding → no plan; the car
     const m = await runServer(world({ tables: { user_mistake_vault: many } }), { overrides: { 'lib/study-plan/server.ts': mut(read('lib/study-plan/server.ts'), 'if (count(openRes) > openRows.length) return { kind: "error" }; // cut short', '') } });
     assert(m.r.kind === 'error', 'cut short gave a plan');
   });
-  // the dashboard: the card only for kind "plan" with items; the next-step fallback is gone
+  // Today (UI-1 D4 / D9): the plan only for kind "plan" (an empty plan → its EmptyState inside PlanSection), a SectionError
+  // for kind "error" — never a guessed plan; the next-step fallback is gone
   const dash = code(read('app/(site)/dashboard/page.tsx'));
-  assert(/\{todayPlan\.kind === "plan" && todayPlan\.plan\.items\.length > 0 && <PlanCard plan=\{todayPlan\.plan\} \/>\}/.test(dash), 'dashboard card condition');
+  assert(/const plan = todayPlan\.kind === "plan" \? todayPlan : null;/.test(dash) && /\{plan && <PlanSection plan=\{plan\.plan\} \/>\}/.test(dash) && /\{todayPlan\.kind === "error" && <PlanError \/>\}/.test(dash), 'dashboard plan condition');
   const page = code(read('app/(site)/plan/page.tsx'));
   assert(/result\.kind !== "plan"/.test(page) && /We could not load your plan just now/.test(page) && /data-plan-state=\{result\.kind\}/.test(page), '/plan error state');
   return '9 session reads + 2 content reads + course + onboarding + cut short';
@@ -517,7 +520,7 @@ test('DSP-10 no Pro wording in any plan text or plan component', async () => {
   const texts = Object.values(allStatePlans(P0)).flatMap((p) => [p.summary, p.note || '', ...p.items.flatMap((i) => [i.title, i.reason])]);
   const hit = texts.filter((t) => PRO_RX.test(t));
   assert(!hit.length, `Pro wording: ${hit.join(' | ')}`);
-  for (const f of ['lib/study-plan/plan.ts', 'components/study-plan/plan-list.tsx', 'components/study-plan/plan-card.tsx', 'app/(site)/plan/page.tsx']) {
+  for (const f of ['lib/study-plan/plan.ts', 'components/study-plan/plan-list.tsx', 'components/today/today-view.tsx', 'app/(site)/plan/page.tsx']) {
     const strings = (code(read(f)).match(/"[^"\n]*"|`[^`\n]*`|>[^<>{}\n]+</g) || []).join(' ');
     assert(!PRO_RX.test(strings), `${f}: Pro wording in a string`);
   }
@@ -542,18 +545,20 @@ test('DSP-11 the next-step card is gone; "Today\'s plan" takes its place on the 
   for (const d of ['app', 'components', 'lib', 'services']) walk(d);
   assert(!hits.length, `references left: ${hits.join(', ')}`);
   const dash = code(read('app/(site)/dashboard/page.tsx'));
-  assert(/import \{ PlanCard \} from "@\/components\/study-plan\/plan-card";/.test(dash) && /import \{ loadTodayPlan \} from "@\/lib\/study-plan\/server";/.test(dash), 'dashboard imports the plan');
-  // the plan card sits where the next-step card was: after the hero, before the quick actions
-  const iHero = dash.indexOf('hero-gradient');
-  const iPlan = dash.indexOf('<PlanCard');
-  const iQuick = dash.indexOf('<QuickActionCards');
-  assert(iHero > 0 && iPlan > iHero && iQuick > iPlan, 'card position');
+  assert(/import \{[^}]*\bPlanSection\b[^}]*\} from "@\/components\/today\/today-view";/.test(dash) && /import \{ loadTodayPlan \} from "@\/lib\/study-plan\/server";/.test(dash), 'dashboard imports the plan');
+  assert(!exists('components/study-plan/plan-card.tsx') && !/PlanCard|plan-card|hero-gradient|QuickActionCards/.test(dash), 'the old card / hero / quick actions are back');
+  // UI-1 (mockup order): header → Today's plan → (Current Affairs) → Weak topics
+  const iHead = dash.indexOf('<TodayHeader');
+  const iPlan = dash.indexOf('<PlanSection');
+  const iWeak = dash.indexOf('<WeakTopicsSection');
+  assert(iHead > 0 && iPlan > iHead && iWeak > iPlan, 'plan position');
   return 'files removed, 0 references';
 });
 
 test('DSP-12 the streak header says what counts today (a submitted mock)', () => {
-  const dash = read('app/(site)/dashboard/page.tsx');
-  assert(dash.includes('Submit a mock each day to keep your streak.') && !/Practice a little every day/.test(dash), 'streak header text');
+  // UI-1 D2: the streak is a chip on Today (components/today/today-view.tsx); it carries the same sentence (title + screen-reader text)
+  const dash = read('app/(site)/dashboard/page.tsx') + read('components/today/today-view.tsx');
+  assert(dash.includes('"Submit a mock each day to keep your streak."') && /title=\{STREAK_RULE\}/.test(dash) && /\$\{STREAK_RULE\}/.test(dash) && !/Practice a little every day/.test(dash), 'streak header text');
   // what counts today: only the mock submission records streak activity
   const g = code(read('services/gamification.service.ts'));
   assert((g.match(/p_action_type: "MOCK_TEST"/g) || []).length === 1 && !/p_action_type: "(PRACTICE_DRILL|STUDY_PLAN_TASKS|CA_QUIZ)"/.test(g), 'streak sources changed — the header text must follow');
@@ -578,8 +583,10 @@ test('DSP-13 /plan: own guard before any read, a signed-in route, side cards, no
 });
 
 function renderAll(plans, overrides = {}) {
-  const L = loadTs('components/study-plan/plan-card.tsx', { overrides });
-  return Object.fromEntries(Object.entries(plans).map(([k, p]) => [k, renderToStaticMarkup(React.createElement(L.PlanCard, { plan: p }))]));
+  // UI-1 D4: the dashboard card is gone; /plan renders PlanBody (components/study-plan/plan-list.tsx) — Today's own rows are
+  // pinned by UI1-TODAY (one primary, all-done, SectionError)
+  const L = loadTs('components/study-plan/plan-list.tsx', { overrides });
+  return Object.fromEntries(Object.entries(plans).map(([k, p]) => [k, renderToStaticMarkup(React.createElement(L.PlanBody, { plan: p }))]));
 }
 test('DSP-14 rendering: progress bar, green done rows with "(done)", 48 px Start, all-done state', () => {
   const plans = allStatePlans(P0);
@@ -590,11 +597,11 @@ test('DSP-14 rendering: progress bar, green done rows with "(done)", 48 px Start
   assert(/data-plan-note=""/.test(html.new) && /data-plan-note=""/.test(html.missed) && /data-plan-note=""/.test(html.close) && !/data-plan-note/.test(html.normal), 'notes on new / missed / close only');
   const starts = html.normal.match(/<a [^>]*>Start<\/a>/g) || [];
   assert(starts.length === plans.normal.items.length && starts.every((a) => /\bh-12\b/.test(a) && /rounded-control/.test(a)), `48 px, 12 px-radius Start links: ${starts.length}`);
-  assert(/href="\/plan"/.test(html.normal) && /min-h-12/.test(html.normal), 'Full plan link, 48 px');
+  assert(/link=\{\{ href: "\/plan", label: "Full plan →" \}\}/.test(read('components/today/today-view.tsx')), 'Today: the Full plan link');
   for (const [k, h] of Object.entries(html)) assert(!/type="checkbox"/.test(h), `${k}: a tick box`);
   const list = code(read('components/study-plan/plan-list.tsx'));
   assert(/rounded-card|rounded-control/.test(list) && !/rounded-(sm|md|lg|xl|2xl)\b|text-\[\d|shadow-(sm|md|lg)|transition-all|font-(extrabold|black)|dark:|(bg|text|border)-(slate|gray|blue|green|red|amber|violet)-\d/.test(list), 'v3 tokens only (no drift classes)');
-  assert(/rounded-card/.test(read('components/study-plan/plan-card.tsx')), '16 px card');
+  assert(/rounded-card/.test(read('app/(site)/plan/page.tsx')), '16 px card');
   return Object.keys(html).join(' · ');
 });
 
@@ -645,8 +652,8 @@ test('DSP-15 one copy of the rules: buildTodayPlan in lib/study-plan/plan.ts onl
   for (const d of ['app', 'components', 'lib', 'services']) walk(d);
   assert(defs.join() === 'lib/study-plan/plan.ts', `rule definitions: ${defs.join(', ')}`);
   assert(users.every((u) => u === 'lib/study-plan/plan.ts' || u === 'lib/study-plan/server.ts'), `buildTodayPlan called outside the read model: ${users.join(', ')}`);
-  assert(/loadTodayPlan\(/.test(read('app/(site)/dashboard/page.tsx')) && /loadTodayPlan\(/.test(read('app/(site)/plan/page.tsx')), 'card and page share the read model');
-  assert(/PlanBody/.test(read('components/study-plan/plan-card.tsx')) && /PlanBody/.test(read('app/(site)/plan/page.tsx')), 'card and page share the list');
+  assert(/loadTodayPlan\(/.test(read('app/(site)/dashboard/page.tsx')) && /loadTodayPlan\(/.test(read('app/(site)/plan/page.tsx')), 'Today and /plan share the read model');
+  assert(/import type \{ PlanItem, TodayPlan \} from "@\/lib\/study-plan\/plan";/.test(read('components/today/today-view.tsx')) && /PlanBody/.test(read('app/(site)/plan/page.tsx')), 'Today draws the read model\'s plan; /plan keeps the list');
   return 'one definition; 2 surfaces';
 });
 

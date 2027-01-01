@@ -100,7 +100,6 @@ test('CF-06 BRAND-3 fix 1: with COINS_ENABLED off NO coin UI renders (balance, e
   }
   // every coin-UI block (marked data-coin-ui) sits inside a flag check
   const GUARDED = {
-    'app/(site)/dashboard/page.tsx': /\{isCoinsEnabled\(\) && \(/,
     'components/assessment/result-view-client.tsx': /\{coinsEnabled && rewards && rewards\.totalCoinsEarned > 0 &&/,
     'components/gamification/streak-recovery-modal.tsx': /\{coinsEnabled && \(\s*<Link\s*href="\/store"/,
     'app/(site)/battles/[id]/arena-client.tsx': /\{coinsEnabled && \(/,
@@ -110,6 +109,9 @@ test('CF-06 BRAND-3 fix 1: with COINS_ENABLED off NO coin UI renders (balance, e
     'app/(site)/performance/page.tsx': /\{isCoinsEnabled\(\) && evt\.coinsEarned !== undefined/,
   };
   for (const [f, rx] of Object.entries(GUARDED)) assert(rx.test(read(f)), `${f}: coin UI not behind the flag`);
+  // UI-1 TODAY D2 / D7 (owner 1 Jan 2027): Today draws no coins, level or wallet link at all (not even behind the flag)
+  const today = read('app/(site)/dashboard/page.tsx') + read('components/today/today-view.tsx');
+  assert(!/\/wallet|\/store|data-coin-ui|isCoinsEnabled|useCoinsEnabled|coinsEnabled|CoinBalance|GamificationService/.test(today), 'Today: coin UI left');
   // UI-0 FOUNDATION (owner 31 Dec 2026): the mock hub's level / coins / badges card is gone — no coin UI there at all
   assert(!/\/wallet|data-coin-ui|useCoinsEnabled|coinsEnabled/.test(read('components/assessment/mock-test-dashboard-view.tsx')), 'mock hub: coin UI left');
   assert(!/earn CL Coins|earn coin rewards/i.test(read('components/assessment/mock-test-dashboard-view.tsx') + read('app/(site)/battles/page.tsx')), 'coin promise copy');

@@ -189,10 +189,11 @@ function checkAccountMenu(snSrc, ss = SRC.ss) {
   const student = { name: 'Asha Verma', isStaff: false, profile: false, settings: false };
   const staff = { name: 'Admin', isStaff: true, profile: true, settings: true };
   if (keys(student, FLAGS[0], false) !== 'help') why.push(`student, flags off, payments off: ${keys(student, FLAGS[0], false)}`);
-  if (keys(staff, FLAGS[1], false) !== 'profile,settings,help,billing,admin') why.push(`staff, flags on, payments on: ${keys(staff, FLAGS[1], false)}`);
+  // UI-1 TODAY avatar drawer (owner 1 Jan 2027): the name row IS the Profile link — no separate Profile row
+  if (keys(staff, FLAGS[1], false) !== 'settings,help,billing,admin') why.push(`staff, flags on, payments on: ${keys(staff, FLAGS[1], false)}`);
   // ONBOARD-1 Phase C v3 (owner 24 Dec 2026): Profile and Settings are separate pages; "Study preferences" removed
   const hrefs = Object.fromEntries(SN.accountLinks(L.NAV_EN, staff, FLAGS[1], false).map((l) => [l.key, l.href]));
-  if (hrefs.profile !== "/profile" || hrefs.settings !== "/settings" || L.NAV_EN.settings !== "Settings") why.push(`Profile → /profile, Settings → /settings: ${JSON.stringify(hrefs)}`);
+  if ("profile" in hrefs || hrefs.settings !== "/settings" || L.NAV_EN.settings !== "Settings") why.push(`no Profile row (the name row), Settings → /settings: ${JSON.stringify(hrefs)}`);
   // LEARN-CANONICAL L2: Mistake Vault moved from the avatar sheet to the bar's More sheet — the avatar sheet adds nothing
   if (keys(student, FLAGS[0], true) !== 'help') why.push(`the avatar sheet adds an item (Mistake Vault is under More): ${keys(student, FLAGS[0], true)}`);
   if (!/import \{ logoutAction \} from "@\/app\/\(site\)\/auth\/actions";/.test(ss) || !/<form action=\{logoutAction\} className="cl-ss__outf">\s*<button type="submit" className="cl-ss__out" data-sign-out="">/.test(ss)) why.push('Sign out must be the existing sign-out form (logoutAction), unchanged');
@@ -246,7 +247,7 @@ function checkCollapse(src) {
   why.push(...checkTokens({ ssCss: src.ssCss, ss: src.ss, sn: src.sn, sEnh: src.sEnh }));
   const motionFree = src.ssCss.replace(/@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\n\}\n/, '');
   if (/transition:|animation:/.test(motionFree)) why.push('a student transition outside prefers-reduced-motion: no-preference');
-  for (const [sel, rule] of [['.cl-ss__it', /min-height: 48px/], ['.cl-ss__av', /height: 48px/], ['.cl-ss__mi,\n.cl-ss__out', /min-height: 48px/]]) {
+  for (const [sel, rule] of [['.cl-ss__it', /min-height: 48px/], ['.cl-ss__av', /height: 48px/], ['.cl-ss__mi,\n.cl-ss__out', /min-height: 50px/]]) { // UI-1 drawer rows: 50 px (owner), above the 48 px floor
     const i = src.ssCss.indexOf(`${sel} {`);
     if (i < 0 || !rule.test(src.ssCss.slice(i, src.ssCss.indexOf('}', i)))) why.push(`${sel}: 48 px target`);
   }
@@ -490,7 +491,7 @@ function checkA11y(src) {
     const why = checkProChip(SRC.ss, SRC.policy, SRC.app);
     assert(why.length === 0, why.join('; '));
   });
-  await test('N-16 avatar menu / sheet: Profile, Settings, Help, Billing (payments), Admin studio (staff), Sign out (existing flow); no language, no bell', () => {
+  await test('N-16 avatar menu / sheet: name row → Profile, Settings, Help, Billing (payments), Admin studio (staff), Sign out (existing flow); no language, no bell', () => {
     const why = checkAccountMenu();
     assert(why.length === 0, why.join('; '));
   });
@@ -548,7 +549,8 @@ function checkA11y(src) {
       ['the student shell on admin pages', () => checkBySession(mut(SRC.app, 'if (account && !pathname.startsWith("/admin")) {', 'if (account) {'))],
       ['the student shell on the cached pages', () => checkBySession(SRC.app, SRC.pub + '\n<StudentShell />\n')],
       ['phone sheet without Current Affairs', () => checkStudentRender(mut(SRC.sn, '    { key: "currentAffairs", href: "/current-affairs", label: t.currentAffairs, icon: "current-affairs" },\n    { key: "mistakeVault", href: "/mistakes", label: t.mistakeVault, icon: "mistake-vault" },\n  ];', '    { key: "mistakeVault", href: "/mistakes", label: t.mistakeVault, icon: "mistake-vault" },\n  ];'))],
-      ['Mistake Vault back in the avatar sheet', () => checkAccountMenu(mut(SRC.sn, '  if (a.profile) out.push(', '  if (sheet) out.push({ key: "mistakeVault", href: "/mistakes", label: t.mistakeVault });\n  if (a.profile) out.push('))],
+      ['Mistake Vault back in the avatar sheet', () => checkAccountMenu(mut(SRC.sn, '  if (a.settings) out.push(', '  if (sheet) out.push({ key: "mistakeVault", href: "/mistakes", label: t.mistakeVault });\n  if (a.settings) out.push('))],
+      ['a separate Profile row back in the avatar menu', () => checkAccountMenu(mut(SRC.sn, '  if (a.settings) out.push(', '  if (a.profile) out.push({ key: "profile", href: "/profile", label: t.profile });\n  if (a.settings) out.push('))],
       ['a duplicate h1 in the top bar', () => checkStudentRender(undefined, mut(SRC.ss, '<p className="cl-ss__title" data-student-title="">\n              {title}\n            </p>', '<h1 className="cl-ss__title" data-student-title="">\n              {title}\n            </h1>'))],
       ['a More sheet back on the bar', () => checkStudentRender(undefined, mut(SRC.ss, '      </nav>\n      <StudentNavEnhancer />', '        <details className="cl-ss__more" data-more-menu=""><summary data-more-toggle="">More</summary></details>\n      </nav>\n      <StudentNavEnhancer />'))],
       ['the student stylesheet back in the root layout', () => checkCollapse({ ...SRC, ss: SRC.ss.replace('import "@/app/nav-student.css";\n', ''), layout: SRC.layout.replace('import "./nav.css";', 'import "./nav.css";\nimport "./nav-student.css";') })],

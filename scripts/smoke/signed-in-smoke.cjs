@@ -151,7 +151,8 @@ const REQUIRED = {
   'mistake-detail': ['"Question prompt" heading', H(/question prompt/i)],
   '/mock-tests': ['"Mock Tests" heading', H(/^Mock Tests$/)],
   'mock-result': ['"Question Review" heading', H(/Question Review/i)],
-  '/dashboard': ['"Welcome back" heading', H(/^Welcome back/)],
+  // UI-1 TODAY (owner 1 Jan 2027): the dashboard is "Today" — one h1 (screen-reader only; the big number leads the eye)
+  '/dashboard': ['"Today" heading', H(/^Today$/)],
   '/community': ['"Community Knowledge Exchange" heading', H(/Community Knowledge Exchange/)],
   '/descriptive': ['"Descriptive Answer Writing Studio" heading', H(/Descriptive Answer Writing Studio/)],
   '/descriptive/submissions': ['"My Descriptive Submissions" heading', H(/My Descriptive Submissions/)],

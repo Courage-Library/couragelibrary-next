@@ -146,8 +146,9 @@ const MIG = 'supabase/migrations/20261025000096_f8_profile_username.sql';
     // ONBOARD-FIX-1 (owner-approved 25 Dec 2026, path only, rule kept): /settings/profile is served by the one Settings page
     for (const f of ['app/(site)/u/[username]/page.tsx', 'app/(site)/settings/[[...section]]/page.tsx', 'app/(site)/@modal/(.)settings/page.tsx', 'app/(site)/@modal/(.)settings/[section]/page.tsx']) assert(/if \(!isProfilesEnabled\(\)\) notFound\(\);/.test(code(read(f))), `${f}: flag off → 404`);
     // NAV-1 Stage B (re-pointed, rule kept; ONBOARD-1 Phase C v3, owner 24 Dec 2026: → the Profile page /profile): the Profile link is in THE student avatar menu / sheet, only with the flag
-    const links = code(read('lib/nav/student-nav.ts'));
-    assert(/if \(a\.profile\) out\.push\(\{ key: "profile", href: "\/profile", label: t\.profile \}\);/.test(links) && /profile: isProfilesEnabled\(\),/.test(read('components/shell/app-shell.tsx')) && /profile: account\.profile/.test(read('components/shell/app-shell.tsx')), 'menu link only with the flag');
+    // UI-1 TODAY avatar drawer (owner 1 Jan 2027, rule kept): the link is the drawer's name row, not a separate item
+    const links = code(read('components/nav/student-shell.tsx'));
+    assert(/\{account\.profile \? \(\s*<Link className="cl-ss__who cl-ss__who--link" href="\/profile" data-account-item="who">/.test(links) && !/key: "profile"/.test(code(read('lib/nav/student-nav.ts'))) && /profile: isProfilesEnabled\(\),/.test(read('components/shell/app-shell.tsx')) && /profile: account\.profile/.test(read('components/shell/app-shell.tsx')), 'menu link only with the flag');
     // ONBOARD-1 Phase C v3 (owner 24 Dec 2026; re-pointed, rule kept): the switches live in Settings › Privacy
     const form = code(read('components/settings/privacy-switches.tsx'));
     assert(/I confirm I am 18 or older/.test(read('content/settings.ts')) && /\{C\.adultConfirm\}/.test(form) && /const needsAdult = !confirmed && !adult;/.test(form) && /disabled=\{pending \|\| \(!pub && \(needsAdult \|\| !props\.username\)\)\}/.test(form), 'public toggle needs a username and the 18+ tick');

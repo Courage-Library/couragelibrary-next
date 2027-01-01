@@ -44,6 +44,11 @@ const transpile = (module, filename) => {
 };
 require.extensions['.ts'] = transpile;
 require.extensions['.tsx'] = transpile;
+// UI-1 TODAY (1 Jan 2027): a guarded page may import its own CSS module (route-level CSS, e.g. the dashboard's
+// components/today/today.module.css) — the stand-in maps each class name to itself; a plain .css import is empty
+require.extensions['.css'] = (module, filename) => {
+  module.exports = /\.module\.css$/.test(filename) ? { __esModule: true, default: new Proxy({}, { get: (_, k) => (typeof k === 'string' ? k : undefined) }) } : {};
+};
 
 // ---------- Harness ----------
 let passed = 0;

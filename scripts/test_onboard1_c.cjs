@@ -365,7 +365,9 @@ function oc11(S = SRC) {
   // ONBOARD-FIX-1: no own frame any more — Settings and Profile render inside THE app shell (one header, one footer)
   if (/isSettingsFocus|SettingsChrome|SettingsTopBar/.test(noComments(S.shell) + noComments(S.studentNav))) p.push('AppShell: a separate Settings frame is back (two headers / footers depending on how you arrive)');
   const nav = noComments(S.studentNav);
-  if (/studyPreferences|Study preferences/.test(nav) || !/key: "profile", href: "\/profile"/.test(nav) || !/key: "settings", href: "\/settings"/.test(nav)) p.push('avatar menu: Profile → /profile, Settings → /settings, no Study preferences');
+  // UI-1 TODAY avatar drawer (owner 1 Jan 2027): Profile is the drawer's name row (student-shell.tsx, only with the flag), not a menu item
+  const profileRow = /\{account\.profile \? \(\s*<Link className="cl-ss__who cl-ss__who--link" href="\/profile" data-account-item="who">/.test(noComments(read('components/nav/student-shell.tsx')));
+  if (/studyPreferences|Study preferences/.test(nav) || !profileRow || !/key: "settings", href: "\/settings"/.test(nav)) p.push('avatar menu: Profile → /profile (the name row), Settings → /settings, no Study preferences');
   const acc = noComments(S.accountPane);
   // SIGNED-IN-DEVICES (owner decision 3, 26 Dec 2026): the nav Sign out became this-device-only (logoutAction, scope local);
   // Sign out of all devices = signOutEverywhereAction (THE former global sign-out), in the Devices card, behind a confirm popup

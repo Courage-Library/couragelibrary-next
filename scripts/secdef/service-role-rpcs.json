@@ -136,6 +136,7 @@
     "public\tapp/sitemap.ts\tfn_servable_node_lessons",
     "public\tlib/access/policy.ts\tfn_access_allowed_many",
     "public\tlib/current-affairs/daily-quiz.ts\tfn_public_mock_shape",
+    "public\tlib/exams/availability.ts\tfn_public_mock_counts",
     "public\tlib/landing/hindi-content.ts\tfn_public_hindi_question_count",
     "public\tlib/landing/landing-data.ts\tfn_exam_syllabus_read_model",
     "public\tlib/landing/landing-data.ts\tfn_public_mock_counts",

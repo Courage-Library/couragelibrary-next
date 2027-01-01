@@ -179,8 +179,9 @@ function checkShell(o = {}) {
       assert(tw && tw.name === NAV[x.key] && tw.w === '20', `${p}: sheet ${x.key} icon = ${x.body.slice(0, 120)}`);
     }
     // account items + sign out: Lucide via <Icon> at 20 px
-    const acct = [...html.matchAll(/data-account-item="(profile|settings|help|billing|admin)"[^>]*>(<svg[^>]*>)/g)];
-    assert(acct.length >= 5, `${p}: account item icons = ${acct.length}`);
+    // UI-1 TODAY avatar drawer (owner 1 Jan 2027): no Profile row (the name row is the Profile link) — 4 account rows here
+    const acct = [...html.matchAll(/data-account-item="(settings|help|billing|admin)"[^>]*>(<svg[^>]*>)/g)];
+    assert(acct.length >= 4 && !/data-account-item="profile"/.test(html), `${p}: account item icons = ${acct.length}`);
     for (const [, k, svg] of acct) assert(/width="20" height="20"/.test(svg) && /stroke-width="2"/.test(svg) && /data-icon=""/.test(svg), `${p}: account ${k} icon ${svg}`);
     const out = between(html, 'data-sign-out=""', '</button>');
     assert(/<svg[^>]*width="20" height="20"[^>]*stroke-width="2"/.test(out), `${p}: sign-out icon not 20 px / 2 px`);
@@ -359,7 +360,7 @@ R.test('IC-9 negative controls: each broken variant is caught', () =>
     ['phone bar icon back to 22 px', () => checkShell({ ss: mut(SRC.ss, '<NavIcon icon={it.icon} size={24} />', '<NavIcon icon={it.icon} size={20} />') })],
     ['sidebar item as a plain Lucide icon', () => checkShell({ ss: mut(SRC.ss, '      <Link className="cl-ss__it" href={it.href} aria-current={current ? "page" : undefined} data-student-key={it.key} title={it.label}>\n        <NavIcon icon={it.icon} size={20} />', '      <Link className="cl-ss__it" href={it.href} aria-current={current ? "page" : undefined} data-student-key={it.key} title={it.label}>\n        <Icon icon={ChartColumn} size={20} />') })],
     ['wrong twin for Mocks', () => checkShell({ ss: mut(SRC.ss, '  mocks: "clipboard-check",', '  mocks: "archive",') })],
-    ['account icons back to 18 px', () => checkShell({ ss: mut(SRC.ss, '<Icon icon={User} size={20} className={c} />', '<Icon icon={User} size={18} className={c} />') })],
+    ['account icons back to 18 px', () => checkShell({ ss: mut(SRC.ss, '<Icon icon={Settings} size={20} className={c} />', '<Icon icon={Settings} size={18} className={c} />') })],
     ['pop outside the reduced-motion guard', () => checkCss(mut(SRC.css, '  [aria-current="page"] > .cl-tw {\n    animation: cl-tw-pop 220ms var(--ease-standard);\n  }\n', '') + '\n[aria-current="page"] > .cl-tw {\n  animation: cl-tw-pop 220ms var(--ease-standard);\n}\n')],
     ['pop from 0.9', () => checkCss(mut(SRC.css, 'transform: scale(0.82);', 'transform: scale(0.9);'))],
     ['pop 300 ms', () => checkCss(mut(SRC.css, 'animation: cl-tw-pop 220ms var(--ease-standard);', 'animation: cl-tw-pop 300ms var(--ease-standard);'))],

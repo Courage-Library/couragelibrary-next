@@ -13,8 +13,8 @@
  *   OF-04 window behaviour: Esc / cross / outside tap close; the page Esc yields to an open popup; desktop REPLACES (one
  *         Back closes), phones PUSH (Back = the list); phone full screen; popups = bottom sheet on phones; close labelled
  *   OF-05 copy: "Courage ID" — no "username" in student-facing text (Settings, Profile, the menu, USERNAME_COPY)
- *   OF-06 avatar menu: avatar + name + @Courage ID linking to Profile; Profile / Settings / Help with icons; Sign out
- *         unchanged; NO language control
+ *   OF-06 avatar menu: avatar + name + @Courage ID linking to Profile; Settings / Help with icons (UI-1 TODAY, 1 Jan 2027:
+ *         no separate Profile item — the name row is the Profile link); Sign out unchanged; NO language control
  *   OF-07 Delete flow: 4 questions (fixed codes), Next needs an answer, Skip / Previous; "Are you sure?" needs the tick;
  *         the final button keeps today's behaviour (the e-mail request while deletion is off; PRIVACY-1's block when on)
  *   OF-08 Preparation: the only exam cannot be removed; add up to MAX_EXAMS; study time = the presets + the own-time
@@ -196,7 +196,8 @@ function of06(S = SRC) {
   const ss = noComments(S.studentShell);
   if (/data-lang-choice|languageNote|cl-ss__lang|Languages\b/.test(ss)) p.push('a language control in the avatar menu (owner: removed)');
   if (!/<Link className="cl-ss__who cl-ss__who--link" href="\/profile" data-account-item="who">/.test(ss) || !/<span className="cl-ss__cid">@\{p\.username\}<\/span>/.test(ss)) p.push('menu header: avatar + name + @Courage ID, linking to Profile');
-  if (!/case "profile":\s*return <Icon icon=\{User\}/.test(ss) || !/case "settings":\s*return <Icon icon=\{Settings\}/.test(ss) || !/case "help":\s*return <Icon icon=\{CircleHelp\}/.test(ss) || !/const icon = <MenuIcon k=\{l\.key\} \/>;/.test(ss)) p.push('menu items Profile / Settings / Help with icons');
+  // UI-1 TODAY avatar drawer (owner 1 Jan 2027): Profile is the name row (above) — no separate Profile item / icon
+  if (/case "profile":/.test(ss) || !/case "settings":\s*return <Icon icon=\{Settings\}/.test(ss) || !/case "help":\s*return <Icon icon=\{CircleHelp\}/.test(ss) || !/const icon = <MenuIcon k=\{l\.key\} \/>;/.test(ss)) p.push('menu items Settings / Help with icons (Profile = the name row)');
   if (!/<form action=\{logoutAction\} className="cl-ss__outf">\s*<button type="submit" className="cl-ss__out" data-sign-out="">/.test(ss)) p.push('Sign out: the existing flow, unchanged');
   return p;
 }

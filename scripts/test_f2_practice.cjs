@@ -20,8 +20,8 @@
  *   T-11 flag OFF: /practice is the Mistake-drills hub, /practice/session is 404, reports use the pre-093 path
  *   T-12 migration 093 static: practice_answers owner-only read + no client writes; SECDEF search_path ''; errata
  *        client INSERT / SELECT revoked; allow-list entries; report button on practice, mock review and drills
- *   T-13 Memory Lock core card (F5, updated with intent): ONE real link to /memory-lock when MEMORY_LOCK_ENABLED, else the
- *        plain non-interactive "Coming soon" card; primary-blue lock; brand spelling in UI text
+ *   T-13 Memory Lock copy + brand spelling in UI text; UI-1 TODAY D7 (1 Jan 2027): the Memory Lock core card went with the
+ *        quick-action tiles — Today draws no Memory Lock card and no "Coming soon" tile
  * Run: node scripts/test_f2_practice.cjs
  */
 const fs = require('fs');
@@ -363,31 +363,21 @@ const ROW = (qid, vid, lang = 'en', extra = {}) => ({
     return 'RLS · SECDEF · grants · allow-list · 3 surfaces';
   });
 
-  await test('T-13 Memory Lock card: one real link when MEMORY_LOCK_ENABLED, else the plain "Coming soon" card; primary-blue lock; brand spelling', () => {
+  await test('T-13 Memory Lock: copy + brand spelling; no Memory Lock card on Today (UI-1 D7)', () => {
     const ML = require(path.join(ROOT, 'content/memory-lock.ts')).MEMORY_LOCK;
     assert(ML.name === 'Memory Lock' && ML.tagline === 'Spaced revision, right on time' && ML.comingSoon === 'Coming soon', JSON.stringify(ML));
-    // the quick-action cards live in components/dashboard/quick-action-cards.tsx (the dashboard passes
-    // memoryLock={isMemoryLockEnabled()}); UI-0b ICONS (decision #202, re-pointed, rule kept): the lock is Lucide LockKeyhole
-    // at 24 px — in the cl-blue-tint tile on the live card, in the primary-blue tile on the "Coming soon" card
-    assert(/<QuickActionCards [^>]*memoryLock=\{isMemoryLockEnabled\(\)\}/.test(code(read('app/(site)/dashboard/page.tsx'))), 'the dashboard does not pass the Memory Lock flag to the cards');
-    const dash = code(read('components/dashboard/quick-action-cards.tsx'));
-    const card = (dash.match(/<div data-memory-lock-card="">[\s\S]*?\n {8}<\/div>/) || [''])[0];
-    assert(card, 'Memory Lock card missing');
-    // flag off: a plain card — no link, no button, no click handler, and no interactive ARIA on a non-interactive element
-    assert(!/href=|<Link\b|<a\b|<button\b|onClick|role=|aria-disabled|tabIndex/.test(card), 'Memory Lock card must be a plain, non-interactive card while the flag is off');
-    // flag on (F5): exactly ONE link to /memory-lock, nothing interactive inside it, no "Coming soon"
-    const live = (dash.match(/\{memoryLock \? \(\s*<Link\s+href="\/memory-lock"[^>]*data-memory-lock-live=""[^>]*>[\s\S]*?<\/Link>\s*\) : \(/) || [''])[0];
-    assert(live && (live.match(/<Link\b|<a\b|href=/g) || []).length === 2 && !/<button\b|onClick|comingSoon/.test(live) && /bg-cl-blue-tint text-cl-blue-text[^"]*">\s*<Icon icon=\{LockKeyhole\} size=\{24\} \/>/.test(live), 'live card: one link to /memory-lock (Lucide lock in the blue tile)');
-    assert(/<Icon icon=\{LockKeyhole\} size=\{24\} \/>/.test(card) && /bg-primary-50 text-primary-700/.test(card) && !/red-|rose-|amber-|accent-|Alarm|Bell/.test(card), 'Coming soon: the Lucide lock in the primary blue family only');
-    assert(/\{MEMORY_LOCK\.comingSoon\}/.test(card) && /\{MEMORY_LOCK\.name\}/.test(card) && /\{MEMORY_LOCK\.tagline\}/.test(card), 'copy from content/memory-lock.ts');
-    const order = ['href="/mock-tests"', 'href="/practice"', 'href="/mistakes"', 'data-memory-lock-card=""'].map((s) => dash.indexOf(s));
-    assert(order.every((i, k) => i > 0 && (k === 0 || i > order[k - 1])), 'Memory Lock must be the 4th core card');
+    // UI-1 TODAY D7 (owner, 1 Jan 2027): the quick-action tiles — and with them the Memory Lock card — are gone from Today
+    // (components/dashboard/quick-action-cards.tsx deleted); Memory Lock is reached from the plan's revise item and from
+    // Mistake Vault. Today must not bring back a Memory Lock card or a "Coming soon" tile.
+    assert(!fs.existsSync(path.join(ROOT, 'components/dashboard/quick-action-cards.tsx')), 'the quick-action cards are back (UI-1 D7)');
+    const today = code(read('app/(site)/dashboard/page.tsx')) + code(read('components/today/today-view.tsx'));
+    assert(!/QuickActionCards|data-memory-lock-card|comingSoon|MEMORY_LOCK\.|isMemoryLockEnabled/.test(today), 'a Memory Lock card on Today');
     // brand term: any "memory lock" in shipped UI code is spelled exactly "Memory Lock" (F5: camelCase code identifiers
     // such as isMemoryLockEnabled / memoryLock are not UI text and are allowed)
     const walk = (d) => fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${d}/${e.name}`) : /\.(tsx?)$/.test(e.name) ? [`${d}/${e.name}`] : []));
     const bad = ['app', 'components', 'content', 'lib'].flatMap(walk).flatMap((f) => [...read(f).matchAll(/memory[\s-]?lock/gi)].filter((m) => m[0] !== 'Memory Lock' && !/MEMORY_LOCK|memory-lock/.test(m[0]) && !/^(memoryLock|MemoryLock)$/.test(m[0])).map((m) => `${f}: "${m[0]}"`));
     assert(bad.length === 0, bad.join('; '));
-    return 'not clickable · blue lock · brand spelling';
+    return 'no Memory Lock card on Today · brand spelling';
   });
 
   console.log(`\nF2 practice: ${passed}/${passed + failed} passed`);
