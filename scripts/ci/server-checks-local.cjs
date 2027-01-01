@@ -8,6 +8,12 @@
  *   node scripts/ci/server-checks-local.cjs                          build + every check (≈ the CI job)
  *   node scripts/ci/server-checks-local.cjs --no-build --build-log=<file>   reuse ./.next (STABLE-KEY-BUILD still proves its key)
  *   --port=<n>   server port (default 3300; another lane may hold it)   --temp=<dir>   logs (default: OS temp)
+ *   --lane=<LANE>  the HEAVY-LOCK lane name (default: HEAVY_LOCK_LANE, else SC-<folder>)   --wait-min=<n> (default 240)
+ *   --plan [--free-gb=<n>]   print the lock + build NODE_OPTIONS it would use, and exit (self-test)
+ * LOCAL-BUILD-HEAP (owner named OK, 2 Jan 2027): it takes a HEAVY-LOCK kind=exclusive lock first (no other heavy job on
+ * the machine while it runs; waits for every other lock to go), and gives the build --max-old-space-size=3072 ONLY when
+ * >= 3 GB is free at start (after the lock), else Node's default heap as before. CI workflows and the deploy build are
+ * not affected: this file runs only on a laptop.
  * One line per check, then `SERVER-CHECKS-LOCAL: N/N passed`; exit 1 on any failure.
  * The key-gate (K-6) checks that every --id of the CI job appears here.
  */
@@ -45,6 +51,32 @@ for (const k of ['SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_DB_URL', 'DATABASE_URL',
 fs.mkdirSync(path.join(TEMP, 'server'), { recursive: true });
 fs.mkdirSync(path.join(TEMP, 'ci-quiet'), { recursive: true });
 
+// LOCAL-BUILD-HEAP: the exclusive lock, then the heap decision (see the header)
+const HEAP_FREE_BYTES = 3 * 2 ** 30;
+const buildNodeOptions = (freeBytes) => (freeBytes >= HEAP_FREE_BYTES ? '--stack-trace-limit=100 --max-old-space-size=3072' : '--stack-trace-limit=100');
+const HELD = process.env.HEAVY_LOCK_HELD || '';
+const LANE = (arg('lane') || process.env.HEAVY_LOCK_LANE || `SC-${path.basename(ROOT)}`).replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 60);
+if (HELD && HELD !== 'exclusive') {
+  console.log(`SERVER-CHECKS-LOCAL: FAIL started under a HEAVY-LOCK "${HELD}" slot — it takes an EXCLUSIVE lock itself: run it directly`);
+  process.exit(1);
+}
+if (process.argv.includes('--plan')) {
+  const free = arg('free-gb') ? Number(arg('free-gb')) * 2 ** 30 : os.freemem();
+  console.log(`lock: ${HELD ? 'exclusive, already held' : `exclusive as ${LANE}`}\nbuild NODE_OPTIONS: ${buildNodeOptions(free)}`);
+  process.exit(0);
+}
+if (!HELD) {
+  try {
+    require('./heavy-lock.cjs').take(LANE, 'exclusive', { waitMin: Number(arg('wait-min')) || 240, what: 'server-checks-local' });
+  } catch (e) {
+    console.log(`SERVER-CHECKS-LOCAL: FAIL ${e.message}`);
+    process.exit(1);
+  }
+  console.log(`HEAVY-LOCK taken: ${LANE} (exclusive) — released when the checks end`);
+}
+const FREE_AT_START = os.freemem();
+const BUILD_NODE_OPTIONS = buildNodeOptions(FREE_AT_START);
+
 const results = [];
 function run(id, argv, extraEnv = {}) {
   const t = Date.now();
@@ -62,7 +94,8 @@ const BLACKHOLE = { NODE_OPTIONS: '--require ./scripts/live/supabase-blackhole.c
 
 console.log(`server-checks (local) — logs in ${TEMP}`);
 if (!NO_BUILD) {
-  if (!run('SC-BUILD', Q('SC-BUILD', '--timeout', '900', '--crash-message', '--build-diag', '--keep-log', path.join(TEMP, 'build-diag'), '--', 'npm', 'run', 'build'), { NODE_OPTIONS: '--stack-trace-limit=100' })) {
+  console.log(`SC-BUILD heap: ${/max-old-space/.test(BUILD_NODE_OPTIONS) ? '3072 MB' : 'Node default'} (free ${(FREE_AT_START / 2 ** 30).toFixed(2)} GB at start; 3 GB heap needs >= 3 GB)`);
+  if (!run('SC-BUILD', Q('SC-BUILD', '--timeout', '900', '--crash-message', '--build-diag', '--keep-log', path.join(TEMP, 'build-diag'), '--', 'npm', 'run', 'build'), { NODE_OPTIONS: BUILD_NODE_OPTIONS })) {
     console.log('SERVER-CHECKS-LOCAL: FAIL the build failed — nothing else runs');
     process.exit(1);
   }

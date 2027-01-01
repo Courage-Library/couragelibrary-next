@@ -249,6 +249,127 @@ function lock() {
     assert(left.length === 0 && /0\/2 slots held/.test(st.stdout) && bad.status === 2, `left ${left} · ${st.stdout} · usage exit ${bad.status}`);
     return 'ok';
   });
+  /**
+   * LOCAL-BUILD-HEAP (owner named OK, 2 Jan 2027): kind=exclusive. The scenario runs against a heavy-lock module; the
+   * negative control runs it against a copy with every `// EXCLUSIVE-CHECK` line removed, which must fail it.
+   */
+  const exclusiveScenario = (mod) => {
+    const dir = tmp('heavy-excl-');
+    const base = { dir, waitMin: 0.1, pollMs: 5, freeMem: () => 4 * 2 ** 30 };
+    const plant = (lane, kind) => fs.writeFileSync(path.join(dir, `${lane}.lock`), `lane=${lane}\npid=${process.pid}\nkind=${kind}\n`);
+    const out = {};
+    try {
+      // (a) exclusive waits for a held offline lock
+      plant('HELD-OFF', 'offline');
+      let waited = false; let early = false;
+      const r1 = mod.take('EXCL', 'exclusive', { ...base, log: (l) => { if (/waiting/.test(l) && !waited) { waited = true; early = fs.existsSync(path.join(dir, 'EXCL.lock')); fs.unlinkSync(path.join(dir, 'HELD-OFF.lock')); } } });
+      out.a = { waited, early, alone: fs.readdirSync(dir).join() === 'EXCL.lock' };
+      r1();
+      // (b) an offline acquirer waits while exclusive is held
+      plant('HELD-EX', 'exclusive');
+      waited = false; early = false;
+      const r2 = mod.take('OFF', 'offline', { ...base, log: (l) => { if (/waiting/.test(l) && !waited) { waited = true; early = fs.existsSync(path.join(dir, 'OFF.lock')); fs.unlinkSync(path.join(dir, 'HELD-EX.lock')); } } });
+      out.b = { waited, early, alone: fs.readdirSync(dir).join() === 'OFF.lock' };
+      r2();
+      // (c) a build acquirer waits while exclusive is held
+      plant('HELD-EX', 'exclusive');
+      waited = false;
+      const r3 = mod.take('BLD', 'build', { ...base, log: (l) => { if (/waiting/.test(l) && !waited) { waited = true; fs.unlinkSync(path.join(dir, 'HELD-EX.lock')); } } });
+      out.c = { waited };
+      r3();
+      // (d) races: an offline lock appears between exclusive's create and re-count → exclusive gives its lock back; and
+      //     an exclusive lock appears during an offline take → the offline acquirer gives its lock back
+      let lostD = false; let planted = false;
+      const r4 = mod.take('EXCL', 'exclusive', { ...base, onCreated: () => { if (!planted) { planted = true; plant('RACER', 'offline'); } }, log: (l) => { if (/race lost/.test(l)) { lostD = !fs.existsSync(path.join(dir, 'EXCL.lock')); fs.unlinkSync(path.join(dir, 'RACER.lock')); } } });
+      r4();
+      let lostE = false; planted = false;
+      const r5 = mod.take('OFF', 'offline', { ...base, onCreated: () => { if (!planted) { planted = true; plant('RACER', 'exclusive'); } }, log: (l) => { if (/race lost/.test(l)) { lostE = !fs.existsSync(path.join(dir, 'OFF.lock')); fs.unlinkSync(path.join(dir, 'RACER.lock')); } } });
+      r5();
+      out.d = { lostD, lostE };
+    } catch (e) { out.error = e.message; }
+    fs.rmSync(dir, { recursive: true, force: true });
+    return out;
+  };
+  const exclusiveOk = (o) => !o.error && o.a.waited && !o.a.early && o.a.alone && o.b.waited && !o.b.early && o.b.alone && o.c.waited && o.d.lostD && o.d.lostE;
+  test('lock', 'HL-6 LOCAL-BUILD-HEAP exclusive: waits for a held offline lock; offline + build wait while it is held; races give the lock back; negative control without the check FAILS', () => {
+    const real = exclusiveScenario(hl);
+    assert(exclusiveOk(real), `real module: ${JSON.stringify(real)}`);
+    assert(hl.canStart([{ lane: 'X', kind: 'exclusive' }], 'offline', 4e9).ok === false && hl.canStart([{ lane: 'O', kind: 'offline' }], 'exclusive', 4e9).ok === false && hl.canStart([], 'exclusive', 1e9).ok === false && hl.canStart([], 'exclusive', 2e9).ok, 'canStart exclusive rules (incl. 1.5 GB floor)');
+    const src = fs.readFileSync(path.join(__dirname, 'heavy-lock.cjs'), 'utf8');
+    const stripped = src.split('\n').filter((l) => !/\/\/ EXCLUSIVE-CHECK\s*$/.test(l)).join('\n');
+    const removed = src.split('\n').length - stripped.split('\n').length;
+    assert(removed === 5, `negative control strips the 5 EXCLUSIVE-CHECK lines (found ${removed})`);
+    const d = tmp('heavy-neg-');
+    fs.writeFileSync(path.join(d, 'heavy-lock-no-exclusive.cjs'), stripped);
+    const neg = exclusiveScenario(require(path.join(d, 'heavy-lock-no-exclusive.cjs')));
+    fs.rmSync(d, { recursive: true, force: true });
+    assert(!exclusiveOk(neg), `negative control passed — the test would not catch a missing check: ${JSON.stringify(neg)}`);
+    assert(!neg.a.waited && !neg.a.alone, `negative control: without the check exclusive starts beside the held offline lock (${JSON.stringify(neg)})`);
+    return 'exclusive rules hold; the copy without the 5 checked lines fails (exclusive started beside a held offline lock)';
+  });
+  test('lock', 'HL-7 LOCAL-BUILD-HEAP exclusive in separate processes started together (4 rounds: 1 exclusive + 2 offline): exclusive never overlaps another holder', () => {
+    const dir = tmp('heavy-xsim-');
+    const child = path.join(dir, 'acq.cjs');
+    fs.writeFileSync(child, [
+      "const fs = require('fs');",
+      `const hl = require(${JSON.stringify(path.join(__dirname, 'heavy-lock.cjs'))});`,
+      'const [d, lane, kind, startAt, holdMs, out] = process.argv.slice(2);',
+      'while (Date.now() < Number(startAt)) { /* start together */ }',
+      'const rel = hl.take(lane, kind, { dir: d, waitMin: 1, pollMs: 20, freeMem: () => 4 * 2 ** 30, log: () => {} });',
+      'fs.appendFileSync(out, `${lane} ${kind} ACQ ${Date.now()}\\n`);',
+      'const until = Date.now() + Number(holdMs); while (Date.now() < until) { /* hold */ }',
+      'fs.appendFileSync(out, `${lane} ${kind} REL ${Date.now()}\\n`);',
+      'rel();',
+    ].join('\n'));
+    const runner = path.join(dir, 'run.cjs');
+    fs.writeFileSync(runner, [
+      "const { spawn } = require('child_process'); const fs = require('fs'); const path = require('path');",
+      'const [d, child] = process.argv.slice(2);',
+      '(async () => {',
+      '  const res = [];',
+      '  for (let i = 0; i < 4; i++) {',
+      '    const lockDir = path.join(d, `locks-${i}`); fs.mkdirSync(lockDir);',
+      '    const out = path.join(d, `out-${i}.txt`); fs.writeFileSync(out, "");',
+      '    const startAt = Date.now() + 700;',
+      "    const jobs = [['X', 'exclusive'], ['O1', 'offline'], ['O2', 'offline']];",
+      '    await Promise.all(jobs.map(([lane, kind]) => new Promise((ok) => spawn(process.execPath, [child, lockDir, lane, kind, String(startAt), "250", out], { stdio: "ignore" }).on("exit", ok))));',
+      '    res.push(fs.readFileSync(out, "utf8").trim().split("\\n"));',
+      '  }',
+      '  process.stdout.write(JSON.stringify(res));',
+      '})();',
+    ].join('\n'));
+    const r = spawnSync(process.execPath, [runner, dir, child], { encoding: 'utf8', timeout: 180000 });
+    fs.rmSync(dir, { recursive: true, force: true });
+    assert(r.status === 0, `runner exit ${r.status}: ${(r.stderr || '').slice(0, 300)}`);
+    for (const lines of JSON.parse(r.stdout)) {
+      const ev = lines.map((l) => l.split(' ')).map(([lane, kind, e, t]) => ({ lane, kind, e, t: Number(t) }));
+      assert(ev.filter((x) => x.e === 'ACQ').length === 3, `all 3 acquired: ${lines.join(' | ')}`);
+      let cur = 0; let most = 0; let xHeld = false; let overlap = false;
+      for (const x of ev.sort((a, b) => a.t - b.t || (a.e === 'REL' ? -1 : 1))) {
+        if (x.e === 'ACQ') { if (xHeld || (x.kind === 'exclusive' && cur > 0)) overlap = true; cur++; if (x.kind === 'exclusive') xHeld = true; } else { cur--; if (x.kind === 'exclusive') xHeld = false; }
+        most = Math.max(most, cur);
+      }
+      assert(!overlap && most <= 2, `exclusive overlapped another holder (most ${most}): ${lines.join(' | ')}`);
+    }
+    return '4 rounds: every job ran, exclusive always alone';
+  });
+  test('lock', 'HL-8 LOCAL-BUILD-HEAP server-checks-local: 3072 MB heap only at >= 3 GB free, else the old options; takes the exclusive lock itself; refuses under a non-exclusive slot', () => {
+    const sc = path.join(__dirname, 'server-checks-local.cjs');
+    const tdir = tmp('sc-plan-');
+    const env = { ...process.env }; delete env.HEAVY_LOCK_HELD;
+    const plan = (gb, extraEnv = {}) => spawnSync(process.execPath, [sc, '--plan', `--free-gb=${gb}`, `--temp=${tdir}`, '--lane=PLAN-T'], { env: { ...env, ...extraEnv }, encoding: 'utf8' });
+    const hi = plan(3); const lo = plan(2.99); const held = plan(4, { HEAVY_LOCK_HELD: 'exclusive' }); const bad = plan(4, { HEAVY_LOCK_HELD: 'offline' });
+    fs.rmSync(tdir, { recursive: true, force: true });
+    assert(/build NODE_OPTIONS: --stack-trace-limit=100 --max-old-space-size=3072\s*$/.test(hi.stdout), `3 GB free: ${hi.stdout}`);
+    assert(/build NODE_OPTIONS: --stack-trace-limit=100\s*$/.test(lo.stdout), `2.99 GB free: old options ${lo.stdout}`);
+    assert(/lock: exclusive as PLAN-T/.test(hi.stdout) && /exclusive, already held/.test(held.stdout), `lock line: ${hi.stdout} · ${held.stdout}`);
+    assert(bad.status === 1 && /takes an EXCLUSIVE lock itself/.test(bad.stdout), `under an offline slot: ${bad.status} ${bad.stdout}`);
+    const src = fs.readFileSync(sc, 'utf8');
+    assert((src.match(/max-old-space-size/g) || []).length === 2 && /NODE_OPTIONS: BUILD_NODE_OPTIONS/.test(src), 'the heap flag appears only in the one decision (and its header line)');
+    const yml = fs.readFileSync(path.join(ROOT, '.github/workflows/ci-gates.yml'), 'utf8');
+    assert(!/3072/.test(yml), 'no CI workflow change');
+    return 'heap rule + lock + refusal ok';
+  });
 }
 
 // ───────────────────────────── train ─────────────────────────────

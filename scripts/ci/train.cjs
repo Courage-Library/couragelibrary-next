@@ -20,7 +20,7 @@
  *    in docs/ops/BACKLOG.md or in the Offline gates list, or both only append to offline_added; any other conflict drops
  *    that lane and the train goes on with the next (D2). After each lane the train proves the lane's diff is unchanged.
  * 3. Checks, ONCE, on the whole train: delete .next → the FULL offline list (run-offline-local.cjs) → server checks
- *    (server-checks-local.cjs) → prepush (prepush.cjs --lane train-<date>), under HEAVY-LOCK (one build on the machine).
+ *    (server-checks-local.cjs) → prepush (prepush.cjs --lane train-<date>), under HEAVY-LOCK (server checks: kind=exclusive).
  * 4. Red: a time-cap failure (exit 124 / timeout) with 0 FAIL lines gets ONE rerun of that gate. A FAIL of a security,
  *    auth, payment or data-integrity gate STOPS the train: report and ask the owner (#175) — no drop, no retry.
  *    Otherwise one lane drops (D3): the only lane whose affected gates include the red gates, else the only lane whose
@@ -397,10 +397,8 @@ function checkTrain(dir, lockLane, prepushLane, port) {
     else logs[id] = `${r.stdout || ''}\n${r.stderr || ''}`;
   }
   if (failing.length) return { ok: false, stage: 'offline', failing, security: failing.filter(isSecurityGate), logs, summary };
-  // 2. server checks (a build: one on the machine)
-  rel = heavy.take(lockLane, 'build');
-  let sc;
-  try { sc = runNode(dir, ['scripts/ci/server-checks-local.cjs', `--port=${port}`]); } finally { rel(); }
+  // 2. server checks — LOCAL-BUILD-HEAP: server-checks-local.cjs takes a HEAVY-LOCK kind=exclusive lock itself
+  const sc = runNode(dir, ['scripts/ci/server-checks-local.cjs', `--port=${port}`, `--lane=${lockLane}`]);
   const scLine = (sc.out.match(/SERVER-CHECKS-LOCAL: .*/) || [''])[0];
   summary.serverChecks = scLine;
   if (sc.status !== 0) {

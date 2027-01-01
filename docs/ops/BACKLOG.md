@@ -157,7 +157,7 @@ Each item has an owner condition. It is not started until the architect schedule
   `E:\cl-tools\notes\HEAVY-LOCK.md` (owner text kept; a "How" section added). Until RELEASE-TRAIN-2 is on main the
   note points lanes to the script in C:\cl-release-train-2.
 
-## LOCAL-BUILD-HEAP (owner, 2027-01-01 — from RELEASE-TRAIN-2): local server-checks build runs out of JS heap at ~2 GB on the 8 GB laptop (OPEN)
+## LOCAL-BUILD-HEAP (owner, 2027-01-01 — from RELEASE-TRAIN-2): local server-checks build runs out of JS heap at ~2 GB on the 8 GB laptop (BUILT in RELEASE-TRAIN-2, owner named OK 2 Jan 2027)
 
 - **Seen:** `node scripts/ci/server-checks-local.cjs` on 3f6db261 (RELEASE-TRAIN-2), twice: SC-BUILD exit 134,
   "Reached heap limit Allocation failed - JavaScript heap out of memory" in the Next.js build worker at ~2,020 MB heap;
@@ -166,6 +166,16 @@ Each item has an owner condition. It is not started until the architect schedule
 - **Consider:** `--max-old-space-size=3072` for the LOCAL build only, and only when ≥ 3 GB is free (the script sets the
   build's own NODE_OPTIONS today, so it needs an opt-in flag there; CI stays as it is). An OOM build stays a failed run
   (HEAVY-LOCK point 5), never a pass.
+- **Third time (2 Jan, 05b78f03, Chrome closed, under a HEAVY-LOCK build slot):** SC-BUILD exit 134 CRASH:HeapOutOfMemory,
+  free start 1,945 / min 7 MB — two other lanes' offline lists ran beside it (allowed by the 2-slot rule).
+- **Built (owner named OK 2 Jan, exactly two changes):** (1) `server-checks-local.cjs` gives the build
+  `--max-old-space-size=3072` ONLY when ≥ 3 GB is free at start (measured after the lock), else the old options; no
+  CI workflow or deploy-build change. (2) `heavy-lock.cjs` kind `exclusive` (taken by server-checks-local itself, also
+  in train.cjs): starts only when no other lock is held, every other acquirer waits while it is held; same exclusive
+  create + re-count; stale rule unchanged. Gate RELEASE-TRAIN-2 HL-6 (waits both ways + races + an in-gate negative
+  control: the copy without the 5 `EXCLUSIVE-CHECK` lines fails), HL-7 (separate processes, exclusive always alone),
+  HL-8 (heap rule + lock + refusal under a non-exclusive slot). Out of memory again with the machine exclusive = RAM
+  limit: stop and report.
 
 
 ## RESIL-ACCESS (owner brief + decisions D1–D6, 2026-12-31): store redemption, honest "couldn't check access", blocked captcha, HSTS, Gemini removal, offline page (BUILT part 1, local on feat/resil-access in C:/cl-resil-access; push after RESIL-MOCK and CA-8.2 (rebase), on "release", then ONE live dispatch (payments/auth/security))

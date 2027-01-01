@@ -9,7 +9,12 @@ build, the server checks, fixture / screenshot / E2E builds) through `node scrip
 --kind offline|build -- <command>`, never with a hand-made lock file. It takes one of the 2 machine slots (a build also
 needs no other build and ≥ 1.5 GB free), creates its lock with an exclusive create and re-counts the folder; when two
 lanes collided it deletes its own lock and retries after a random backoff (at 14:56:14Z on 1 Jan two hand-made BUILD
-locks were taken at once: 3 heavy jobs, 2 builds). `--status` shows the slots. Gate: RELEASE-TRAIN-2 HL-1–HL-5.
+locks were taken at once: 3 heavy jobs, 2 builds). `--status` shows the slots. **Local server checks
+(LOCAL-BUILD-HEAP, owner named OK 2027-01-02):** `server-checks-local.cjs` takes a `kind=exclusive` lock itself (the
+whole machine: it waits until no other lock is held, and every other acquirer waits while it is held) — run it
+directly, not inside another slot (it refuses). Its build gets `--max-old-space-size=3072` only when ≥ 3 GB is free
+at start, else Node's default as before; CI workflows and the deploy build are unchanged. Out of memory with the
+machine exclusive is the laptop's RAM limit: stop and report. Gate: RELEASE-TRAIN-2 HL-1–HL-8.
 
 1. Stage every new file first (several gates scan tracked files only).
 2. Run exactly the CI offline list, parsed from the workflow:
@@ -223,8 +228,8 @@ appended to `offline_added` in `scripts/ci/ci-speed1-gate-pin.json` — pure add
    each lane the train proves the lane's diff is unchanged.
 4. **Checks, once on the whole train:** delete `.next` → the FULL offline list (`run-offline-local.cjs`) → the server
    checks (`server-checks-local.cjs`) → prepush (`prepush.cjs --lane train-<date>`: the worker build and
-   WORKER-SIZE / RATCHET in CI, no "release" needed). Heavy steps take HEAVY-LOCK slots (the server checks as the one
-   build on the machine).
+   WORKER-SIZE / RATCHET in CI, no "release" needed). Heavy steps take HEAVY-LOCK slots (the server checks take the
+   whole machine: kind=exclusive).
 5. **Red:** a time-cap failure (exit 124 / timeout, 0 FAIL lines) gets one rerun of that gate. **A FAIL of a security,
    auth, payment or data-integrity gate (incl. the server-check auth modes and LOG-SCAN) stops the train: exit 3,
    report and ask the owner (#175) — no drop, no retry.** Any other red drops ONE lane (D3): the only lane whose

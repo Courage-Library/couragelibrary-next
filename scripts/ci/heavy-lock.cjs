@@ -2,11 +2,13 @@
 /**
  * HEAVY-LOCK (owner rule, 28 Dec 2026; text in E:\cl-tools\notes\HEAVY-LOCK.md) for every lane and the release train
  * (RELEASE-TRAIN-2; HEAVY-LOCK-RACE, owner 1 Jan 2027: every lane uses this script — no hand-made lock files):
- *   node scripts/ci/heavy-lock.cjs --lane <LANE> --kind offline|build -- <command …>   holds the slot while it runs
+ *   node scripts/ci/heavy-lock.cjs --lane <LANE> --kind offline|build|exclusive -- <command …>   holds the slot while it runs
  *   node scripts/ci/heavy-lock.cjs --status                                             the locks + free memory
  *   - a heavy job takes a slot: <dir>/<LANE>.lock, exclusive create, then a re-count (see take()); max 2 locks
  *   - kind=build (next build / server checks / fixture build) also needs no other build lock and >= 1.5 GB free memory
- *   - 2 locks (or a build already running, or too little memory) → wait, check every minute
+ *   - kind=exclusive (LOCAL-BUILD-HEAP, owner 2 Jan 2027; server-checks-local.cjs takes it itself): starts only when NO
+ *     other lock is held (and >= 1.5 GB free); while it is held every other acquirer waits
+ *   - 2 locks (or a build / an exclusive job already running, or too little memory) → wait, check every minute
  *   - the lock is deleted when the job ends, also on failure, exit or Ctrl-C
  *   - a lock older than 90 min whose PID is not running is stale: deleted and reported
  *   - never touches another lane's process
@@ -25,11 +27,12 @@ const BUILD_FREE_BYTES = 1.5 * 1024 * 1024 * 1024;
 const lockDir = () => process.env.HEAVY_LOCK_DIR || DEFAULT_DIR;
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-/** what a lock file says: { kind: 'offline'|'build', pid } — a lock with no "offline" line counts as a build — pure */
+/** what a lock file says: { kind: 'offline'|'build'|'exclusive', pid } — a lock with no kind line counts as a build — pure */
 function parseLock(text) {
   const t = String(text || '');
   const pid = Number((/\bpid\s*[=:]\s*(\d+)/i.exec(t) || [])[1]) || 0;
-  const kind = /\b(kind|job)\s*[=:]\s*offline\b/i.test(t) ? 'offline' : 'build';
+  const kindOf = (k) => new RegExp(`\\b(kind|job)\\s*[=:]\\s*${k}\\b`, 'i').test(t);
+  const kind = kindOf('exclusive') ? 'exclusive' : kindOf('offline') ? 'offline' : 'build';
   return { kind, pid };
 }
 
@@ -55,8 +58,11 @@ function listLocks(dir = lockDir()) {
 
 /** may this job start now? — pure: { ok, why } */
 function canStart(locks, kind, freeBytes) {
+  const x = locks.find((l) => l.kind === 'exclusive'); // EXCLUSIVE-CHECK
+  if (x) return { ok: false, why: `an exclusive job is running (${x.lane})` }; // EXCLUSIVE-CHECK
+  if (kind === 'exclusive' && locks.length) return { ok: false, why: `exclusive: waiting for ${locks.length} lock(s) (${locks.map((l) => l.lane).join(', ')})` }; // EXCLUSIVE-CHECK
   if (locks.length >= MAX_SLOTS) return { ok: false, why: `${locks.length} locks held (${locks.map((l) => l.lane).join(', ')})` };
-  if (kind === 'build') {
+  if (kind === 'build' || kind === 'exclusive') {
     const b = locks.find((l) => l.kind === 'build');
     if (b) return { ok: false, why: `a build is running (${b.lane})` };
     if (freeBytes < BUILD_FREE_BYTES) return { ok: false, why: `free memory ${(freeBytes / 2 ** 30).toFixed(2)} GB < 1.5 GB` };
@@ -71,13 +77,15 @@ function canStart(locks, kind, freeBytes) {
  * is a build (counting this one), this lock is deleted and the take retries after a random backoff (1–5 s, growing to
  * 30 s), so two acquirers that collide do not collide again in step. Of two acquirers at most one build can win: a lock
  * that won was listed alone, so any later acquirer's listing sees it. A lock being written (no kind line yet) counts as
- * a build: collisions resolve toward waiting, never toward two builds.
+ * a build: collisions resolve toward waiting, never toward two builds. kind=exclusive wins only when its re-count shows
+ * its own lock alone; any other kind loses when its re-count shows an exclusive lock (the same argument: never an
+ * exclusive job beside another heavy job).
  * Options: log (report lines), what (what the job is, written into the lock), dir, pollMs, freeMem; onCreated is for the
  * offline self-test only (called between the create and the re-list).
  */
 function take(lane, kind, { waitMin = 180, log = console.log, dir = lockDir(), pollMs = 60000, freeMem = os.freemem, what = '', onCreated = null } = {}) {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,60}$/.test(lane)) throw new Error(`HEAVY-LOCK refused: bad lane name ${lane}`);
-  if (kind !== 'offline' && kind !== 'build') throw new Error('HEAVY-LOCK refused: kind must be offline or build');
+  if (!['offline', 'build', 'exclusive'].includes(kind)) throw new Error('HEAVY-LOCK refused: kind must be offline, build or exclusive');
   fs.mkdirSync(dir, { recursive: true });
   const mine = path.join(dir, `${lane}.lock`);
   const deadline = Date.now() + waitMin * 60000;
@@ -103,7 +111,11 @@ function take(lane, kind, { waitMin = 180, log = console.log, dir = lockDir(), p
       if (onCreated) onCreated();
       const after = listLocks(dir);
       const builds = after.filter((l) => l.kind === 'build').length;
-      if (after.length <= MAX_SLOTS && !(kind === 'build' && builds > 1)) {
+      const others = after.length - 1;
+      let won = after.length <= MAX_SLOTS && !(kind === 'build' && builds > 1);
+      if (kind === 'exclusive' && others > 0) won = false; // EXCLUSIVE-CHECK
+      if (kind !== 'exclusive' && after.some((l) => l.kind === 'exclusive')) won = false; // EXCLUSIVE-CHECK
+      if (won) {
         let released = false;
         const release = () => { if (released) return; released = true; try { fs.unlinkSync(mine); } catch { /* already gone */ } };
         process.on('exit', release);
@@ -112,7 +124,7 @@ function take(lane, kind, { waitMin = 180, log = console.log, dir = lockDir(), p
       }
       try { fs.unlinkSync(mine); } catch { /* gone */ }
       lost++;
-      why = `slot race lost (${after.length} locks, ${builds} build) — retry ${lost}`;
+      why = `slot race lost (${after.length} locks, ${builds} build${after.some((l) => l.kind === 'exclusive') ? ', exclusive' : ''}) — retry ${lost}`;
       if (Date.now() > deadline) throw new Error(`HEAVY-LOCK gave up after ${waitMin} min: ${why}`);
       log(`HEAVY-LOCK ${why}`);
       sleep(Math.min(30000, (1000 + Math.random() * 4000) * Math.min(lost, 6)) * (pollMs < 1000 ? pollMs / 1000 : 1));
@@ -133,18 +145,19 @@ function cli(argv) {
   if (opts.includes('--status')) {
     const locks = listLocks();
     for (const l of locks) console.log(`${l.lane}\t${l.kind}\tpid ${l.pid || '?'}\t${Math.round(l.ageMs / 60000)} min${l.ageMs > STALE_MS && !pidRunning(l.pid) ? '\tSTALE' : ''}`);
-    console.log(`HEAVY-LOCK: ${locks.length}/${MAX_SLOTS} slots held, ${locks.filter((l) => l.kind === 'build').length} build; free memory ${(os.freemem() / 2 ** 30).toFixed(2)} GB`);
+    console.log(`HEAVY-LOCK: ${locks.length}/${MAX_SLOTS} slots held, ${locks.filter((l) => l.kind === 'build').length} build${locks.some((l) => l.kind === 'exclusive') ? ', EXCLUSIVE' : ''}; free memory ${(os.freemem() / 2 ** 30).toFixed(2)} GB`);
     return 0;
   }
   const lane = val('--lane'); const kind = val('--kind');
   if (!lane || !kind || !cmd.length) {
-    console.log('usage: node scripts/ci/heavy-lock.cjs --lane <LANE> --kind offline|build [--wait-min 180] -- <command …>\n       node scripts/ci/heavy-lock.cjs --status');
+    console.log('usage: node scripts/ci/heavy-lock.cjs --lane <LANE> --kind offline|build|exclusive [--wait-min 180] -- <command …>\n       node scripts/ci/heavy-lock.cjs --status');
     return 2;
   }
   let release;
   try { release = take(lane, kind, { waitMin: Number(val('--wait-min')) || 180, what: cmd.join(' ') }); } catch (e) { console.log(e.message); return 1; }
   console.log(`HEAVY-LOCK taken: ${lane} (${kind})`);
-  const r = require('child_process').spawnSync(cmd.join(' '), { shell: true, stdio: 'inherit' });
+  // HEAVY_LOCK_HELD tells a child that takes its own lock (server-checks-local.cjs) what is already held for it
+  const r = require('child_process').spawnSync(cmd.join(' '), { shell: true, stdio: 'inherit', env: { ...process.env, HEAVY_LOCK_HELD: kind } });
   release();
   console.log(`HEAVY-LOCK released: ${lane} — the job exited ${r.status === null ? `by signal ${r.signal}` : r.status}`);
   return r.status === null ? 1 : r.status;
