@@ -186,12 +186,8 @@ const FN = /(?<![a-zA-Z])(?:rgba?|hsla?|oklch|oklab|lab|lch)\(/g;
 // DESIGN-V2-1 P1: app/(site)/admin/admin-palette-pin.css holds the frozen palette-B values for the admin. It is GENERATED
 // from scripts/design/palette-b-snapshot.json + app/globals.css and gate ADMIN-PALETTE-PIN proves it is in sync and exact.
 const ALLOW = new Set(['app/globals.css', 'config/brand.ts', 'lib/email/pro-templates.ts', 'app/(site)/admin/admin-palette-pin.css']);
-// BRAND-ICONS-1 (owner spec §2, re-pointed — rule kept): the brand icons' gradient stops are fixed brand values, allowed in
-// ONE place only — the data module generated from the 27 masters (scripts/gen-brand-icons.cjs; in sync = BRAND-ICONS-1
-// B-1). It may carry exactly these six master colours and nothing else (checked below).
-const BRAND_ICON_DATA = 'lib/icons/brand-icon-data.ts';
-const BRAND_ICON_COLOURS = ['#1FC9E8', '#22E3F2', '#3FF0F7', '#475BFF', '#4B00E6', '#C9CDF2'];
-ALLOW.add(BRAND_ICON_DATA);
+// UI-0b ICONS (owner decision #202, D6 named OK): the brand icons are retired — their data module and its six gradient
+// colours left with them, so the allow-list no longer has a brand-icon entry (icons are Lucide, currentColor only).
 // ONBOARD-1 Phase C (decision 131, owner 21 Dec 2026: "colours unchanged"): the Courage animal avatars keep their natural
 // colours — allowed for avatars only (decision 131 rules), in ONE generated module (scripts/gen-courage-animals.cjs, from the
 // approved design) with exactly these colours (checked below; gate ONBOARD-1-C pins the module itself).
@@ -217,9 +213,6 @@ test('B-03 no colour literals outside the token file, its mirror and the email t
     if (n) bad.push(`${r}: ${n}`);
   }
   assert(bad.length === 0, bad.join('; '));
-  const bi = fs.readFileSync(path.join(ROOT, BRAND_ICON_DATA), 'utf8');
-  const biColours = [...new Set((bi.match(/#[0-9A-Fa-f]{3,8}\b/g) || []).map((c) => c.toUpperCase()))].sort();
-  assert(JSON.stringify(biColours) === JSON.stringify(BRAND_ICON_COLOURS) && !(bi.match(FN) || []).length, `${BRAND_ICON_DATA}: colours ${biColours.join(' ')} (only the six brand-icon master colours are allowed)`);
   const an = fs.readFileSync(path.join(ROOT, ANIMAL_ART_DATA), 'utf8');
   const anColours = [...new Set((an.match(/#[0-9A-Fa-f]{3,8}\b/g) || []).map((c) => c.toUpperCase()))].sort();
   assert(JSON.stringify(anColours) === JSON.stringify(ANIMAL_ART_COLOURS) && !(an.match(FN) || []).length, `${ANIMAL_ART_DATA}: colours ${anColours.join(' ')} (only the approved Courage animal colours are allowed)`);

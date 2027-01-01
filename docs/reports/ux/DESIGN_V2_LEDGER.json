@@ -40,7 +40,7 @@
   "css": {
     "M6fontSizes": 26,
     "M6radii": 31,
-    "M7timings": 17,
+    "M7timings": 18,
     "timingList": [
       "100 ease-out",
       "120 var(--ease-standard)",
@@ -50,6 +50,7 @@
       "1600 ease",
       "200 ease-in-out",
       "200 ease-out",
+      "220 var(--ease-standard)",
       "2000 ease",
       "250 ease",
       "300 ease",

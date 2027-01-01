@@ -14,7 +14,7 @@
  *   IC-6 the <Icon> wrapper: Lucide's own 2 px stroke, default 20 px, aria-hidden
  *   IC-7 the exam console is untouched (UI-2): the exam files' icon imports / lines keep their fingerprints (moved here
  *        from BRAND-ICONS-1 B-7, same hashes) and use no shared icon component
- *   IC-8 ratchets (owner D2): icon uses not 16 / 20 / 24 px ≤ 411, hand-drawn inline SVG icons ≤ HAND_DRAWN_MAX — both
+ *   IC-8 ratchets (owner D2): icon uses not 16 / 20 / 24 px ≤ OFF_SIZE_MAX, hand-drawn inline SVG icons ≤ HAND_DRAWN_MAX — both
  *        ceilings only go down (the area-by-area sweep is backlog lane UI-0c)
  *   IC-9 negative controls
  * Run: node scripts/test_ui_icons1.cjs
@@ -27,10 +27,10 @@ const { ROOT, read, loadTs, render, h, runner, assert, mut, controls, walk } = r
 
 const R = runner('UI-ICONS-1 — Lucide only, one twins file, nav twins with the option B active state, sizes 16/20/24');
 
-// owner D2 (1 Jan 2027): ceilings that only go down — 411 = the Step 0 count on main a9e13b50 (owner's number; the
-// Step 0 scan also counted the 13 brand-icon uses, so this rule measures 398 there); 87 = hand-drawn SVG icons on a9e13b50
-const OFF_SIZE_MAX = 411;
-const HAND_DRAWN_MAX = 87;
+// owner D2 + named OK (1 Jan 2027): ceilings that only go down, set to the counts measured after UI-0b (this rule:
+// 398 / 87 on main a9e13b50, 393 / 85 after UI-0b); lower them as the UI-0c sweep lands
+const OFF_SIZE_MAX = 393;
+const HAND_DRAWN_MAX = 85;
 
 const TWINS_REL = 'components/icons/solid-twins.tsx';
 const SS_REL = 'components/nav/student-shell.tsx';

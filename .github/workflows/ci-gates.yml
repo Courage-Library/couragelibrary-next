@@ -162,6 +162,7 @@ jobs:
           q UI0-COMPONENTS node scripts/test_ui0_components.cjs || fail=1
           q UI0-NO-EMOJI-GRADIENT node scripts/test_ui0_no_emoji_gradient.cjs || fail=1
           q UI0-ROOT-CSS node scripts/test_ui0_root_css.cjs || fail=1
+          q UI-ICONS-1 node scripts/test_ui_icons1.cjs || fail=1
           q OPS-LEAN-1-ADMIN-READS node scripts/test_ops_lean1_admin_reads.cjs || fail=1
           q EXAM-UX-1 node scripts/test_exam_ux1.cjs || fail=1
           q RESULT-SEC-1 node scripts/test_result_sec1.cjs || fail=1
@@ -201,7 +202,6 @@ jobs:
           q SCHEDULE-WATCH node scripts/ci/test_schedule_watch.cjs || fail=1
           q LIVE-QUEUE-1 node scripts/test_ci_live_queue.cjs || fail=1
           q LEGAL-LINK-1 node scripts/test_legal_link1.cjs || fail=1
-          q BRAND-ICONS-1 node scripts/test_brand_icons1.cjs || fail=1
           q AUTH-UX-1 node scripts/test_auth_ux1.cjs || fail=1
           q SIGNIN-REDESIGN-1 node scripts/test_signin_redesign1.cjs || fail=1
           q OG-IMAGE-1 node scripts/test_og_image1.cjs || fail=1
