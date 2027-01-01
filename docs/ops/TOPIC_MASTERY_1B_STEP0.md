@@ -129,3 +129,13 @@ Other conditions:
 - If /admin/system is over its budget, STOP; no raise.
 - The helper fails closed ("unknown", never a fake status).
 - Prepush; push on "release"; ONE live dispatch.
+
+## 9. Release record (1 Jan 2027) — CLOSED
+
+- Owner named OK for exactly the 4 gate lines; "release" was valid after CI-HYGIENE-2 and AUTH-SIGNUP-ENUM had pushed with green dispatches (main 5243aefc, dispatch 53173227422).
+- Rebased onto 5243aefc as e6dcd0fd. The CI-SPEED-1 offline_added list conflicted with CI-HYGIENE-2's three gates; resolved by keeping all four, with no other change.
+- On e6dcd0fd: OFFLINE-LOCAL 297/297, SERVER-CHECKS-LOCAL 10/10, prepush 53186006655 PASS (WORKER-SIZE 19,019 KiB of 22,528; ratchet 11 buckets OK).
+- main + production e6dcd0fd: push run 53186896536 green, cloudflare-deploy 53189505567 green. Anonymous check: /api/health 200 version e6dcd0f; home, /auth/login and /api/health/image 200; /admin/system 307 signed out.
+- ONE live dispatch 53190661972 (admin_mfa=true) GREEN on attempt 1, 0 FAIL lines: TOPIC-MASTERY-1B 9/9, SERVICE-ROLE-RPC-GRANTS 2/2, TOPIC-MASTERY-197-LIVE 28 lines.
+- No TOPIC_MASTERY_RULES row was written (D6): the defaults stay in force until the owner saves in the editor on production (/admin/system → Topic mastery rules).
+- Switch-on is left to the UI lanes (D1): UI-1 (Today) and UI-4 (Learn) call getTopicMastery() from lib/mastery/topic-status.ts; when the status is unknown they keep their learned-only rail (D3).
