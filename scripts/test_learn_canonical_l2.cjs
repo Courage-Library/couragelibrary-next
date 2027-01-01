@@ -16,9 +16,16 @@
  *         (exam picker data, ?course= links, Counts for, Continue reading = a lesson in progress); not live → PARTIAL;
  *         not live and no lesson → EMPTY; "all" → ALL without Choose exam; QA test content never listed; one exam's
  *         failed read drops that exam only; no access check called
- *   L2-09 page + list render: modes wired (Choose exam / being written / No lessons for <exam> yet / Search all exams);
- *         status badges; coming-soon rows with Practice N and never a lesson link; no Pro / lock markup
- *   L2-10 lesson end: "Practice N on this topic" (primary) + "Next lesson: <name>" link (UX-FIX-1: one spelling)
+ *   L2-09 page + search render (UI-4 LEARN, owner D1–D15, 1 Jan 2027: the server page itself is rendered; the search is
+ *         the only client island): modes wired (Choose exam / being written / No lessons for <exam> yet / Search all
+ *         exams); the tab lists subjects linking ?subject=; the subject screen lists every topic with status words;
+ *         coming-soon rows with Practice N and never a lesson link; exam chips from 1 exam + "Add exam" only when the
+ *         loader offers it; no Pro / lock markup
+ *   L2-10 lesson end: "Practice N on this topic" (primary) + "Next lesson: <name>" link (UX-FIX-1: one spelling); UI-4
+ *         D12: "<Topic>: learned" only after completion and only when the course says every other lesson is read
+ *   L2-14 UI-4 model (D1 / D2 / D5 / D7): ?subject= picks one of the listed subjects only; learned = every lesson read;
+ *         the reading position (percent 1–99, minutes left ≥ 1; none at the last block or an unknown block); the
+ *         loader offers "Add exam" to a signed-in student with 1–2 exams only and the subject screen from ?subject=
  *   L2-11 nav (UI-0 FOUNDATION, owner 31 Dec 2026): Today · Practice · Mocks · Learn (sidebar + phone bar), no More —
  *         Current Affairs + Mistake Vault in the avatar sheet on phones; Learn active on
  *         /learn, its lessons and /hi/learn
@@ -26,7 +33,7 @@
  *         button went): the phone bar's Mocks tab and the sidebar's Mocks item link /mock-tests whatever the flags, on
  *         Today too (the dashboard lives in the student shell). UI-1 TODAY D7 (owner, 1 Jan 2027) removed the quick-action
  *         tiles, so the "Take Mock Test" card is no longer the entry; Today's plan links today's mocks as plan items.
- *   L2-13 negative controls: each mutated copy must FAIL its check
+ *   L2-13 negative controls: each mutated copy must FAIL its check (run last)
  * Run: node scripts/test_learn_canonical_l2.cjs
  */
 const fs = require('fs');
@@ -70,7 +77,7 @@ function mut(src, from, to) {
 const SRC = {
   model: read('lib/learning/learn-index.ts'),
   service: read('services/learning/learn-index.service.ts'),
-  client: read('components/learning/learn-index-client.tsx'),
+  client: read('components/learning/learn-search.tsx'),
   page: read('app/(site)/learn/page.tsx'),
   lesson: read('components/learning/master-lesson-page.tsx'),
   nav: read('lib/nav/student-nav.ts'),
@@ -351,42 +358,68 @@ async function checkLoader(service = SRC.service) {
   return 'visitor / no exam / live / not live / empty / all / failed read / Hindi';
 }
 
-function renderList(client = SRC.client, props = {}) {
-  STUBS['next/link'] = { __esModule: true, default: ({ href, children, ...p }) => require('react').createElement('a', { href, ...p }, children) };
-  const React = require('react');
-  const { renderToStaticMarkup } = require('react-dom/server');
-  const C = loadTs('components/learning/learn-index-client.tsx', client);
+// UI-4: CSS Modules load as identity maps (class name = key) so the server page renders offline
+require.extensions['.css'] = (m) => { m.exports = new Proxy({}, { get: (_, k) => (k === '__esModule' ? false : String(k)) }); };
+
+function learnView(over = {}) {
   const M = loadTs('lib/learning/learn-index.ts');
   const CS = loadTs('lib/learning/course-structure.ts');
   const subjects = M.subjectsFromCourse(STRUCTURE(M, CS), { partial: false, language: 'hi', countsFor: new Map([[D1, ['SSC CHSL']]]) });
-  return renderToStaticMarkup(React.createElement(C.LearnIndexClient, { subjects, allLessonsHref: '/learn?exam=all', ...props }));
+  return { mode: 'COURSE', exam: { slug: 'ssc-cgl', title: 'SSC CGL' }, exams: [{ slug: 'ssc-cgl', title: 'SSC CGL' }], language: 'hi', signedIn: true, chooseExamHref: null, subjects, subject: null, addExamHref: '/settings/exams', totals: { lessons: 2, read: 1 }, continueLesson: null, ...over };
 }
 
-function checkRender(client = SRC.client, page = SRC.page) {
-  const html = renderList(client);
-  assert(/data-learn-status="COMPLETED"[^>]*>Read</.test(html) && /data-learn-status="NOT_STARTED"[^>]*>Not started</.test(html), 'status badges Read / Not started');
-  assert(/Counts for: SSC CHSL/.test(html) && /Hindi coming soon/.test(html), 'Counts for + Hindi coming soon tags');
-  const soon = (html.match(/<li[^>]*data-learn-soon-topic=""[\s\S]*?<\/li>/g) || []);
-  assert(soon.length === 1 && /Time and Work/.test(soon[0]) && /Lesson coming soon/.test(soon[0]) && />Practice 10</.test(soon[0]) && !/href="\/learn/.test(soon[0]), `coming-soon row: ${soon[0]}`);
-  assert(!/Pro|lucide-lock/i.test(html.replace(/Practice|progress|Proportion/g, '')), 'Pro / lock markup in the list');
-  const found = renderList(client, { initialQuery: 'successive' });
-  assert(/data-learn-results=""/.test(found) && /Successive change/.test(found) && !/data-learn-topic=""/.test(found) && /href="\/learn\?exam=all&amp;q=successive"/.test(found), 'search results + Search all exams');
-  assert(!/data-learn-search-all/.test(renderList(client, { initialQuery: 'successive', allLessonsHref: null })), '"Search all exams" only outside "all"');
+/** The real /learn server page (UI-4), rendered with a fixed view; `client` = the search island's source. */
+async function renderPage(page = SRC.page, client = SRC.client, over = {}, sp = {}) {
+  STUBS['next/link'] = { __esModule: true, default: ({ href, children, ...p }) => require('react').createElement('a', { href, ...p }, children) };
+  STUBS['@/lib/seo/metadata'] = { constructMetadata: (m) => m };
+  const view = learnView(typeof over === 'function' ? over(learnView()) : over);
+  STUBS['@/services/learning/learn-index.service'] = { LEARN_ALL: 'all', loadLearnIndex: async () => view };
+  STUBS['@/components/learning/learn-search'] = loadTs('components/learning/learn-search.tsx', client);
+  try {
+    const React = require('react');
+    const { renderToStaticMarkup } = require('react-dom/server');
+    const P = loadTs('app/(site)/learn/page.tsx', page);
+    return renderToStaticMarkup(await P.default({ searchParams: Promise.resolve(sp) }));
+  } finally {
+    for (const k of ['next/link', '@/lib/seo/metadata', '@/services/learning/learn-index.service', '@/components/learning/learn-search']) delete STUBS[k];
+  }
+}
+
+async function checkRender(client = SRC.client, page = SRC.page) {
+  const hub = await renderPage(page, client);
+  assert(/href="\/learn\?exam=ssc-cgl&amp;subject=quantitative-aptitude"[^>]*data-learn-subject="quantitative-aptitude"/.test(hub) && !/data-learn-topic=""/.test(hub), 'the tab lists subjects linking ?subject= (no topic list on the tab)');
+  assert(/data-learn-exams=""/.test(hub) && /data-learn-add-exam=""[^>]*>[\s\S]*?Add exam</.test(hub.replace(/<svg[\s\S]*?<\/svg>/g, '')), 'exam chips from 1 exam + Add exam');
+  assert(!/data-learn-add-exam/.test(await renderPage(page, client, { addExamHref: null })), '"Add exam" only when the loader offers it');
+  const subj = await renderPage(page, client, (v) => ({ subject: v.subjects[0] }));
+  const rows = subj.match(/<a [^>]*data-learn-status="[A-Z_]+"[^>]*>[\s\S]*?<\/a>/g) || [];
+  assert(rows.some((r) => /data-learn-status="COMPLETED"/.test(r) && /Read · /.test(r)) && rows.some((r) => /data-learn-status="NOT_STARTED"/.test(r) && /Not started · /.test(r)), `status words Read / Not started on the subject screen: ${rows.length} rows`);
+  assert(/Counts for: SSC CHSL/.test(subj) && /Hindi coming soon/.test(subj), 'Counts for + Hindi coming soon tags');
+  const soon = subj.match(/<li[^>]*data-learn-soon-topic=""[\s\S]*?<\/li>/g) || [];
+  assert(soon.length === 1 && /Time and Work/.test(soon[0]) && /Lesson coming soon/.test(soon[0]) && />Practice 10</.test(soon[0]) && !/href="\/(hi\/)?learn/.test(soon[0]), `coming-soon row: ${soon[0]}`);
+  assert(/data-learn-crumb=""/.test(subj) && /data-learn-subject-panel="quantitative-aptitude"/.test(subj), 'the subject screen (crumb back to the exam)');
+  assert(!/Pro|lucide-lock/i.test((hub + subj).replace(/Practice|progress|Proportion/g, '')), 'Pro / lock markup on the tab');
+  const found = await renderPage(page, client, {}, { q: 'successive' });
+  assert(/data-learn-results=""/.test(found) && /Successive change/.test(found) && !/data-learn-subject="/.test(found) && /href="\/learn\?exam=all&amp;q=successive"/.test(found), 'search results + Search all exams');
+  assert(!/data-learn-search-all/.test(await renderPage(page, client, { mode: 'ALL', exam: null }, { q: 'successive' })), '"Search all exams" only outside "all"');
   // page wiring (static)
-  assert(/loadLearnIndex\(first\(sp\.exam\)\)/.test(page) && /view\.mode === "ALL" && view\.chooseExamHref &&/.test(page) && />\s*Choose exam\s*</.test(page), 'Choose exam card (ALL + no exam)');
+  assert(/loadLearnIndex\(first\(sp\.exam\), first\(sp\.subject\)\)/.test(page) && /view\.mode === "ALL" && view\.chooseExamHref &&/.test(page) && />\s*Choose exam\s*</.test(page), 'Choose exam card (ALL + no exam)');
   assert(/view\.mode === "PARTIAL"/.test(page) && /lessons are being written/.test(page) && /title=\{`No lessons for \$\{view\.exam\.title\} yet`\}/.test(page) && /See all lessons/.test(page), 'not live / empty states');
-  assert(/view\.exams\.length >= 2/.test(page), 'exam picker only with 2 or more exams');
-  return 'badges, tags, coming-soon rows, search, page states';
+  assert(/view\.exams\.length >= 1/.test(page) && /\{view\.addExamHref && \(/.test(page), 'exam chips from 1 exam; Add exam only when offered');
+  return 'subjects → ?subject=, subject screen status words, coming-soon rows, search, Add exam, page states';
 }
 
 function checkLessonEnd(lesson = SRC.lesson, model = SRC.model) {
   const M = loadTs('lib/learning/learn-index.ts', model);
   assert(M.lessonEndPracticeLabel(10) === 'Practice 10 on this topic' && M.lessonEndPracticeLabel(3) === 'Practice 3 on this topic', 'lesson end label');
-  const after = (lesson.match(/const after = \([\s\S]*?\n {2}\);/) || [])[0] || '';
+  const after = (lesson.match(/const endActions = \(learned: boolean\) => \([\s\S]*?\n {2}\);/) || [])[0] || '';
   assert(/variant="primary"[^>]*data-testid="lesson-practice">\s*\{lessonEndPracticeLabel\(practice\.count\)\}/.test(after), 'lesson end: Practice N on this topic (primary)');
   assert(/<Link href=\{nb\.next\.href\}[^>]*data-testid="lesson-next-after">\s*Next lesson: \{nb\.next\.name\}/.test(after), 'lesson end: the next lesson link with its name');
   assert(!/practis(e|ed|ing)/i.test(after + SRC.client + SRC.page), 'one spelling (UX-FIX-1)');
-  return 'Practice N on this topic + Next lesson: <name>';
+  // UI-4 D12: the learned line only in the completed variant, and only when the course knows every other lesson is read
+  assert(/\{learned && \(\s*<p data-lesson-learned="">/.test(after) && /const after = endActions\(false\);/.test(lesson) && /after=\{endActions\(topicLearnedAfter\)\}/.test(lesson), 'learned line only after completion');
+  assert(/const topicLearnedAfter = !!courseTopic && courseTopic\.lessons\.every\(\(x\) => x\.documentId === lessonId \|\| x\.status === "COMPLETED"\);/.test(lesson), '"learned" only inside a course, every other lesson read');
+  assert(!/coins?\b|\+10/i.test(after.replace(/\/\/.*$/gm, '')), 'no coin in the lesson end (the coin row stays in LessonComplete behind its switch)');
+  return 'Practice N on this topic + Next lesson: <name>; learned line after completion only';
 }
 
 function checkNav(nav = SRC.nav) {
@@ -420,6 +453,38 @@ function checkHomeMock(dash = SRC.dash, nav = SRC.nav) {
   return 'the Mocks tab (phone) + Mocks item (sidebar), both /mock-tests, on Today too';
 }
 
+async function checkUi4(model = SRC.model, service = SRC.service) {
+  const M = loadTs('lib/learning/learn-index.ts', model);
+  const CS = loadTs('lib/learning/course-structure.ts');
+  const subjects = M.subjectsFromCourse(STRUCTURE(M, CS), { partial: false, language: 'en' });
+  assert(M.pickSubject(subjects, 'quantitative-aptitude') === subjects[0] && M.pickSubject(subjects, 'nope') === null && M.pickSubject(subjects, null) === null, 'subject pick: listed slugs only');
+  const pct = subjects[0].topics.find((t) => t.title === 'Percentage');
+  const tw = subjects[0].topics.find((t) => t.title === 'Time and Work');
+  assert(!M.topicLearned(pct) && !M.topicLearned(tw) && M.topicLearned({ ...pct, lessons: pct.lessons.map((x) => ({ ...x, status: 'COMPLETED' })) }), 'learned = has lessons and every one read');
+  const B = ['a', 'b', 'c', 'd'].map((x) => ({ id: x }));
+  const per = (bs) => bs.length * 2;
+  const p1 = M.readingPosition(B, 'b', per);
+  assert(p1 && p1.percent === 50 && p1.minutesLeft === 4, `position at block 2 of 4: ${JSON.stringify(p1)}`);
+  assert(M.readingPosition(B, 'd', per) === null && M.readingPosition(B, 'zz', per) === null && M.readingPosition(B, null, per) === null && M.readingPosition(B, 'a', () => null) === null, 'no numbers at the last / an unknown block or without minutes');
+  const p2 = M.readingPosition(B, 'a', () => 0.2);
+  assert(p2.percent >= 1 && p2.percent <= 99 && p2.minutesLeft === 1, `clamped: ${JSON.stringify(p2)}`);
+  // loader: Add exam + the subject screen
+  const CGL = courseData('ssc-cgl', 'SSC CGL', { examId: id(901) });
+  const CHSL = courseData('ssc-chsl', 'SSC CHSL', { lessons: 'one', examId: id(902) });
+  const run = async (opts, ...args) => (setupLoader(opts), loadTs('services/learning/learn-index.service.ts', service).loadLearnIndex(...args));
+  let v = await run({ picks: ['ssc-cgl'], courses: { 'ssc-cgl': CGL }, live: [id(901)] }, null, 'quantitative-aptitude');
+  assert(v.addExamHref === '/settings/exams' && v.subject && v.subject.slug === 'quantitative-aptitude', `1 exam: Add exam + subject screen (${v.addExamHref}, ${v.subject && v.subject.slug})`);
+  v = await run({ picks: ['ssc-cgl', 'ssc-chsl', 'ssc-gd'], courses: { 'ssc-cgl': CGL, 'ssc-chsl': CHSL, 'ssc-gd': courseData('ssc-gd', 'SSC GD', { lessons: 'none', examId: id(903) }) }, live: [id(901)] }, null, 'nope');
+  assert(v.addExamHref === null && v.subject === null, `3 exams: no Add exam; unknown subject → the tab (${v.addExamHref})`);
+  v = await run({ signedIn: false }, null);
+  assert(v.addExamHref === null, 'a visitor gets no Add exam');
+  v = await run({ picks: ['ssc-cgl'], courses: { 'ssc-cgl': CGL }, live: [id(901)], onboarding: false }, null);
+  assert(v.addExamHref === null, 'no Add exam while onboarding is off (Settings › My exams not reachable)');
+  v = await run({ picks: ['ssc-cgl'], courses: { 'ssc-cgl': CGL }, live: [id(901)], progress: [{ document_id: D1, status: 'READING', updated_at: '2026-12-20T10:00:00Z', last_block_id: 'gone' }] }, null);
+  assert(v.continueLesson && v.continueLesson.title === 'Percentage' && v.continueLesson.percent === undefined, `a block not in the lesson → Continue reading without numbers: ${JSON.stringify(v.continueLesson)}`);
+  return 'subject pick, learned, reading position, Add exam 1–2 exams only';
+}
+
 // ------------------------------------------------------------------------------------------------ run
 (async () => {
   await test('L2-01 status words: Read / In progress / Not started only', () => checkStatus());
@@ -430,14 +495,15 @@ function checkHomeMock(dash = SRC.dash, nav = SRC.nav) {
   await test('L2-06 search over loaded lessons: title + topic', () => checkSearch());
   await test('L2-07 "Choose exam" target follows the /settings/exams route', () => checkChooseExam());
   await test('L2-08 loader modes against recording mocks', () => checkLoader());
-  await test('L2-09 page + list render', () => checkRender());
+  await test('L2-09 page + search render (UI-4: the server page + the search island)', () => checkRender());
   await test('L2-10 lesson end: Practice N on this topic + next lesson', () => checkLessonEnd());
   await test('L2-11 nav: Today · Practice · Mocks · Learn, no More', () => checkNav());
   await test('L2-12 Home keeps a one-tap mocks entry for every student', () => checkHomeMock());
+  await test('L2-14 UI-4 model + loader: subject screen, learned, reading position, Add exam', () => checkUi4());
   await test('L2-13 negative controls: each broken variant is caught', async () => {
     const controls = [
       ['old status word "Done"', () => checkStatus(mut(SRC.model, 'COMPLETED: "Read"', 'COMPLETED: "Done"'))],
-      ['a Pro badge on a lesson', () => checkFree(SRC.model, mut(SRC.client, '<StatusBadge status={lesson.status} />', '<StatusBadge status={lesson.status} />\n        <Badge tone="pro" />'))],
+      ['a Pro badge on a lesson', () => checkFree(SRC.model, mut(SRC.client, '<span className={l.lineTitle}>{h.title}</span>', '<span className={l.lineTitle}>{h.title}</span>\n                      <Badge tone="pro" />'))],
       ['the loader reads lesson access', () => checkFree(SRC.model, SRC.client, SRC.page, SRC.service + '\nimport { accessMany } from "@/lib/access/policy";\n')],
       ['not live keeps coming-soon topics', () => checkTopics(mut(SRC.model, '      if (opts.partial && t.state !== "READY") continue;\n', ''))],
       ['a current-affairs topic listed', () => checkTopics(mut(SRC.model, '      if (t.state === "CURRENT_AFFAIRS") continue;\n', ''))],
@@ -451,8 +517,17 @@ function checkHomeMock(dash = SRC.dash, nav = SRC.nav) {
       ['Choose exam shown to a student with an exam', () => checkLoader(mut(SRC.service, 'chooseExamHref: slugs.length ? null : chooseExamHref(', 'chooseExamHref: chooseExamHref('))],
       ['course context on a course that is not live', () => checkLoader(mut(SRC.service, 'const query = live ? `?${', 'const query = true ? `?${'))],
       ['one failed exam read breaks the page', () => checkLoader(mut(SRC.service, 'slugs.map((s) => learnCourseData(s).catch(() => null))', 'slugs.map((s) => learnCourseData(s))'))],
-      ['coming-soon row links a lesson', () => checkRender(mut(SRC.client, '<span className="min-w-0 flex-1 text-body text-fg-secondary">{t.title}</span>', '<a href="/learn/x" className="min-w-0 flex-1 text-body text-fg-secondary">{t.title}</a>'))],
+      ['coming-soon row links a lesson', () => checkRender(SRC.client, mut(SRC.page, '<span className={l.lineMeta}>Lesson coming soon</span>', '<a href="/learn/x" className={l.lineMeta}>Lesson coming soon</a>'))],
       ['Choose exam card always shown', () => checkRender(SRC.client, mut(SRC.page, 'view.mode === "ALL" && view.chooseExamHref &&', 'view.chooseExamHref !== undefined &&'))],
+      ['Add exam always shown', () => checkRender(SRC.client, mut(SRC.page, '{view.addExamHref && (', '{(view.addExamHref || "/settings/exams") && ('))],
+      ['status words dropped from the subject screen', () => checkRender(SRC.client, mut(SRC.page, '<span className={l.lineMeta}>{lessonLine(x)}</span>', '<span className={l.lineMeta}>{x.minutes} min</span>'))],
+      ['the subject screen ignores ?subject=', () => checkRender(SRC.client, mut(SRC.page, 'loadLearnIndex(first(sp.exam), first(sp.subject))', 'loadLearnIndex(first(sp.exam))'))],
+      ['learned claimed outside a course', () => checkLessonEnd(mut(SRC.lesson, 'const topicLearnedAfter = !!courseTopic &&', 'const topicLearnedAfter = true ||'))],
+      ['learned line before completion', () => checkLessonEnd(mut(SRC.lesson, 'const after = endActions(false);', 'const after = endActions(true);'))],
+      ['a subject slug that is not listed', () => checkUi4(mut(SRC.model, 'return (slug && subjects.find((s) => s.slug === slug)) || null;', 'return (slug && subjects[0]) || null;'))],
+      ['learned with one lesson unread', () => checkUi4(mut(SRC.model, 't.lessons.every((l) => l.status === "COMPLETED")', 't.lessons.some((l) => l.status === "COMPLETED")'))],
+      ['a position at the last block', () => checkUi4(mut(SRC.model, 'if (i < 0 || i >= ids.length - 1) return null;', 'if (i < 0) return null;'))],
+      ['Add exam at 3 exams', () => checkUi4(SRC.model, mut(SRC.service, 'slugs.length < MAX_EXAMS &&', 'true &&'))],
       ['lesson end back to "Practice N questions"', () => checkLessonEnd(mut(SRC.lesson, '{lessonEndPracticeLabel(practice.count)}', '{practice.label}'))],
       ['lesson end without the next lesson name', () => checkLessonEnd(mut(SRC.lesson, 'Next lesson: {nb.next.name} →', 'Next lesson'))],
       ['Learn back right after Today in the sidebar', () => checkNav(mut(mut(SRC.nav, '  if (learnReady) items.push({ key: "learn", href: "/learn", label: t.learn, icon: "learn" });\n', ''), '  if (f.practice) items.push(', '  if (learnReady) items.push({ key: "learn", href: "/learn", label: t.learn, icon: "learn" });\n  if (f.practice) items.push('))],
