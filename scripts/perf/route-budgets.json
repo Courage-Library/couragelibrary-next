@@ -3,9 +3,10 @@
  "unit": "kB — the 'First Load JS' column printed by `next build` (route table)",
  "routes": {
   "/": {
-   "max": 110,
+   "max": 111,
    "baseline": 107,
-   "recorded": "2026-10-28 (PERF-LESSON-1)"
+   "recorded": "2026-10-28 (PERF-LESSON-1)",
+   "raised": "2027-01-01 owner: 110 → 111 — shared +14 B webpack runtime shift from (focus) group; 110,771 B gzip; owner OK 1 Jan"
   },
   "/articles/[slug]": {
    "max": 110,
