@@ -389,7 +389,7 @@ const check = (name, ok, detail = '') => {
       const tables = await q(`select c.relname, c.relrowsecurity, (select count(*)::int from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname) policies, has_table_privilege('anon', c.oid, 'SELECT') anon_read, has_table_privilege('authenticated', c.oid, 'SELECT') auth_read, has_table_privilege('authenticated', c.oid, 'INSERT') auth_write from pg_class c where c.oid in ('public.passages'::regclass, 'public.passage_versions'::regclass)`);
       check('P-1 the passage tables: RLS on, no policy, no read or write for anon / authenticated', tables.length === 2 && tables.every((t) => t.relrowsecurity && t.policies === 0 && !t.anon_read && !t.auth_read && !t.auth_write), JSON.stringify(tables));
       const servable = await q(`select pg_get_functiondef('public.fn_qf_version_is_servable(uuid)'::regprocedure) d, (select prosecdef from pg_proc where oid = 'public.fn_qf_version_is_servable(uuid)'::regprocedure) s`);
-      check('P-1 the servable check leaves a question of a set out, still SECURITY INVOKER', /q\.time_sensitive OR v\.passage_version_id IS NOT NULL/.test(servable[0].d) && !servable[0].s, 'servable body');
+      check('P-1 the servable check leaves passage members and undated / stale time-sensitive questions out (196 body), still SECURITY INVOKER', /v\.passage_version_id IS NOT NULL\s+OR \(q\.time_sensitive AND \(q\.stale_after IS NULL OR q\.stale_after <= /.test(servable[0].d) && !servable[0].s, 'servable body');
     } catch (e) {
       check('P-1', false, e.message);
     } finally {
