@@ -116,6 +116,24 @@ Each item has an owner condition. It is not started until the architect schedule
   (rule 5: avatars, Veer, coins, charts, progress rings, watermark, social logos).
 - The other stroke widths in the code (about 50 `strokeWidth` overrides) go to Lucide's 2 px in the same sweep.
 
+## RELEASE-TRAIN-2 (owner brief + D1–D8, 2027-01-01): release train for code-only lanes (BUILT, local on ci/release-train-2 in C:/cl-release-train-2; CI change → releases alone, no dispatch; queue: after CI-HYGIENE-2, on "release")
+
+- **What:** `scripts/ci/train.cjs` (READY-TRAIN admission with the D1 code-only scope, cherry-pick train in its own
+  worktree — lane branches never move, pure-addition conflicts only in BACKLOG.md / the Offline gates list /
+  offline_added, the FULL offline list + server checks + prepush once, D3 drop with max 2, #175 security FAIL = stop and
+  ask, D4 dispatch need; it never pushes main), `scripts/ci/affected-gates.cjs` + `gate-trace-hook.cjs` (local speed
+  aid only, fails closed, gate map in `E:\cl-tools\notes\train\gate-map`), `scripts/ci/heavy-lock.cjs` (HEAVY-LOCK).
+- **Rules:** "Release train (#141 v2)" in `docs/ops/RELEASE_RUNBOOK.md` + one CLAUDE.md bullet; the old ADMIN-BUTTONS
+  train paragraph is now a pointer.
+- Gate **RELEASE-TRAIN-2** (`scripts/ci/test_release_train.cjs`, offline list): 20 checks with negative controls,
+  incl. an end-to-end train in a temp git repo (3 conflict kinds resolved, a real conflict drops its lane, D1 refusals,
+  lane branches unmoved).
+- **Pins (owner named OK 1 Jan 2027, exactly):** Offline gates + `q RELEASE-TRAIN-2 node scripts/ci/test_release_train.cjs || fail=1`
+  after the AUTH-RESIL line (local list 289 → 290 incl. TSC/LINT); `offline_added` + "RELEASE-TRAIN-2" after "CA-8-4"
+  (58 → 59). Real counts are re-reported after the rebase onto CI-HYGIENE-2.
+- **Not proven yet:** no gate map exists until the first `--build-map` on main after this release; the first real train
+  is the proof of the train side.
+
 ## RESIL-ACCESS (owner brief + decisions D1–D6, 2026-12-31): store redemption, honest "couldn't check access", blocked captcha, HSTS, Gemini removal, offline page (BUILT part 1, local on feat/resil-access in C:/cl-resil-access; push after RESIL-MOCK and CA-8.2 (rebase), on "release", then ONE live dispatch (payments/auth/security))
 
 - **R15 store redemption** (D1): `/api/store/redeem` runs sign-in → coins switch (409 `{code:"paused"}` while off, before any coin read) → a UUID key from the confirm button (reused on a retry) → `fn_claim_reward_item` as is (one transaction, row locks on the reward and wallet, ledger key UNIQUE). A retry with the same key returns the first claim (`replayed`). No migration. The live definition was checked read-only on 31 Dec after CI-DB-WAIT: one overload, SECURITY DEFINER, `search_path=""`, EXECUTE postgres + service_role only, body = migration 006.

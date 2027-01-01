@@ -92,12 +92,9 @@ skipped it because its name contains "LIVE".
     failed jobs: `gh run rerun <run-id> --failed --repo Courage-Library/couragelibrary-next` — never a new full dispatch
     (a full live run re-reads the whole QA data set on 5 runners). The time-cap and SPEED-RULES-1 flake rules still
     decide what a red job means.
-  - **Release train (per owner release train):** ADMIN-BUTTONS-1 → ADMIN-SEC-1 → ADMIN-DATA-1 release in this order. Each
-    lane: offline list, build, server-checks, the owner's "release", push run, deploy and prod-smoke — and **no live
-    dispatch of its own**. After the last lane is deployed, **one** live dispatch covers the whole batch. For these three
-    lanes this batch dispatch replaces the per-release and per-migration dispatch above. A migration in the train is still
-    applied before its lane's push (owner "go" → backup --resilient → TLS → CI-DB-WAIT → dry-run → apply → verify →
-    ledger), and its new and changed live gates run locally, one at a time, before the push.
+  - **Release train:** code-only lanes now release in a train with one push and at most one live dispatch — see
+    "Release train (#141 v2)" below. (The first, hand-run train — ADMIN-BUTTONS-1 → ADMIN-SEC-1 → ADMIN-DATA-1, one
+    batch dispatch after the last deploy — is history.)
   - **CI-COST-1: the nightly also skips after a full live dispatch of the same commit.** `nightly-skip.cjs` skips when
     exactly main's SHA passed a full live dispatch (run success, every live job green, run in **the nightly's own mode** —
     `NIGHTLY_ADMIN_MFA`, the live jobs' `ADMIN_MFA_REQUIRED` expression, today `false` for a schedule — compared with the
@@ -166,6 +163,84 @@ skipped it because its name contains "LIVE".
   (`git worktree add ../cl-<topic> -b <branch>`). Never two chats in one folder: a branch switch or an edit in one
   changes the other's files. Only one of them ships at a time; the other rebases onto the new main and re-runs the
   offline list before its own push.
+
+## Release train (#141 v2) — RELEASE-TRAIN-2 (owner, 2027-01-01, decisions D1–D8)
+
+Owner goal: fewer full runs. Code-only lanes ride one train: **one** full local check of the whole train, **one** push of
+main, **one** push CI + deploy and **at most one** live dispatch. Scripts: `scripts/ci/train.cjs`,
+`scripts/ci/affected-gates.cjs` (+ `gate-trace-hook.cjs`, `heavy-lock.cjs`); offline gate RELEASE-TRAIN-2.
+Unchanged: HEAVY-LOCK, one pusher, the owner's "release" for every push of main (one "release" = one train), CI-DB-WAIT,
+live gates never in parallel, a red live run or red nightly freezes pushes until the owner lifts it, push CI always runs
+the FULL lists.
+
+**Who rides (D1).** A lane whose changes are code only: pages, components, `lib/`, `services/`, text, CSS, docs and
+offline gate scripts, including server actions, API routes and DB reads **without** a migration. **Who releases alone:**
+anything under `supabase/`, `scripts/db/`, `.github/`, `scripts/ci/` (so also route caps and worker-size pins),
+`ops/`, package files, `next.config.*`, `open-next.config.*`, `wrangler.jsonc`, `middleware.ts`, auth paths (`lib/auth/`,
+`lib/access/`, `lib/supabase/`, `app/(auth)/`, `app/(site)/auth/`, `app/(site)/(admin-auth)/`, `app/(site)/verify/`,
+`app/api/auth/`, team access), payment and coin paths (`lib/payments/`, `lib/coins/`, `app/api/{payments,billing,webhooks,coins,store}/`,
+the billing / wallet / store / pricing pages, the billing, refunds and premium services), privacy / security paths. The
+only exception: the lane's **own new gate line(s)** in the Offline gates step of `ci-gates.yml` plus the same id(s)
+appended to `offline_added` in `scripts/ci/ci-speed1-gate-pin.json` — pure additions with the owner's named OK.
+`train.cjs` enforces this list (fail closed); if in doubt, the lane releases alone.
+
+### Lane side — READY
+
+1. Build on the lane branch as always (Step 0, owner OKs, gate changes with exact before/after and a named OK).
+2. **Affected gates (local speed aid only):** `node scripts/ci/affected-gates.cjs --lane <LANE>` (Node 20, HEAVY-LOCK
+   kind=offline) runs only the offline gates that read the lane's changed files and prints
+   `AFFECTED: N/N passed on main <sha> (map <sha>; …)`. `--list` shows the choice with a reason per gate. It fails
+   closed: TSC, LINT, new gates and gates whose trace failed or is flagged always run; a change to package files,
+   TS / lint / Next / Tailwind / PostCSS / OpenNext / wrangler config, `.github/**` or `scripts/ci/**` runs the whole
+   list; with no usable gate map (none on main's line, or > 20 commits / > 7 days behind — D7) it runs the whole list.
+   It never replaces the train's or CI's full lists.
+3. **Gate map (D7):** `node scripts/ci/affected-gates.cjs --build-map` in a **clean checkout of main** (e.g. the train
+   worktree right after a release) runs every offline gate once with the trace hook and writes
+   `E:\cl-tools\notes\train\gate-map\<sha>.json` (never in the repo). Rebuild it after each train release.
+4. Screenshots stay outside the repo (personal data rule); the READY line names their folder.
+5. Commit the code. Then ONE last commit that changes only `docs/ops/BACKLOG.md`: the lane's entry with exactly one line
+   `- **READY-TRAIN** lane=<ID> branch=<branch> commit=<code sha> affected=<N>/<N> main=<sha> map=<sha|none> shots=<folder|none> dispatch=<none|live|live-mfa> oks=<named gate OKs, or none>`
+   (`dispatch`: what SPEED-RULES-1 asks for this lane alone — `none` for UI / text / CSS; `live-mfa` = admin_mfa=true).
+6. `node scripts/ci/train.cjs --check <branch>` → `TRAIN-CHECK PASS`. Report READY to the owner; do not rebase onto
+   other lanes, do not push.
+
+### Train side — the pusher
+
+1. The owner names the lanes and their order (D6). With the shared Node 20 on PATH:
+   `node scripts/ci/train.cjs --lanes <branch-a>,<branch-b>,… [--dir C:\cl-train] [--port 3300]`
+2. **Admission:** every lane passes the READY / D1 checks above (refused lanes are listed, the rest go on).
+3. **Build:** `train/<date>` from `origin/main` in the train's own worktree (default `C:\cl-train`; `npm ci` when
+   package-lock changed). Each lane's commits are cherry-picked (merge-base..tip); **lane branches never move.** Conflicts
+   are resolved only where both sides purely ADD lines in `docs/ops/BACKLOG.md` or in the Offline gates list, or both
+   only append to `offline_added` (D2); any other conflict drops that lane and the train goes on with the next. After
+   each lane the train proves the lane's diff is unchanged.
+4. **Checks, once on the whole train:** delete `.next` → the FULL offline list (`run-offline-local.cjs`) → the server
+   checks (`server-checks-local.cjs`) → prepush (`prepush.cjs --lane train-<date>`: the worker build and
+   WORKER-SIZE / RATCHET in CI, no "release" needed). Heavy steps take HEAVY-LOCK slots (the server checks as the one
+   build on the machine).
+5. **Red:** a time-cap failure (exit 124 / timeout, 0 FAIL lines) gets one rerun of that gate. **A FAIL of a security,
+   auth, payment or data-integrity gate (incl. the server-check auth modes and LOG-SCAN) stops the train: exit 3,
+   report and ask the owner (#175) — no drop, no retry.** Any other red drops ONE lane (D3): the only lane whose
+   affected gates include the red gates, else the only lane whose changed files the red output names, else the
+   last-added lane; the train is rebuilt from main and checked again. After 2 drops it stops: report. The report names
+   the lane and the gates; the dropped lane fixes on its own branch and waits for the next train.
+6. **Green:** `TRAIN GREEN train/<date> <sha>` with the lanes in and out, `OFFLINE-LOCAL N/N`,
+   `SERVER-CHECKS-LOCAL N/N`, the prepush run and the dispatch need (D4). A report is kept in
+   `E:\cl-tools\notes\train\runs\`.
+
+### Release — on the owner's "release" (one per train)
+
+1. Check the last nightly and live run: red = freeze until the owner lifts it. A running live run is no reason to wait
+   (pushes queue, LIVE-QUEUE-1). `origin/main` must still be the train's base; **if main moved, rebuild the train —
+   never merge a stale one.**
+2. In the main checkout on a clean `main` = `origin/main`: `git merge --ff-only train/<date>` → `git push origin main`
+   (one pusher). Wait for the push run and `cloudflare-deploy` (staged 0 % smoke, promotion, post-promotion smoke);
+   check production anonymously.
+3. **Dispatch (D4):** none when every lane said `dispatch=none`; otherwise **ONE** live dispatch on main after the
+   deploy (`live=true`, `admin_mfa=true` if any lane said `live-mfa`). Red → `gh run rerun <id> --failed` only
+   (OPS-LEAN-1); the time-cap and flake rules decide; a red live run freezes pushes.
+4. Afterwards: each lane's backlog entry gets its RELEASED note (rides the next push), the train branch is deleted once
+   main contains it, and the gate map is rebuilt on the new main.
 
 ## The production gate — DEPLOY-GATE-1 (owner, 2026-11-23; Cloudflare since RELEASE-1, 2026-12-07)
 

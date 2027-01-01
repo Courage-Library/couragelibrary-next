@@ -32,6 +32,17 @@ live in the runbooks: `docs/ops/RELEASE_RUNBOOK.md` (push, CI, deploy) and `docs
   data-integrity, payment and auth gates always block.
 - **SPEED-RULES-1: parallel work in worktrees.** Each chat works in its own folder, a `git worktree` (e.g.
   `git worktree add ../cl-<topic> -b <branch>`). Never run two chats in one folder.
+- **Release train (#141 v2, owner 2027-01-01, RELEASE-TRAIN-2):** CODE-ONLY lanes release together in a train; DB /
+  migration, auth / security / RLS, payment and CI / deploy lanes (incl. `scripts/ci/**`, packages, Next / OpenNext /
+  wrangler config) still release alone. A lane finishes with a `READY-TRAIN` line in its backlog entry (branch, code
+  commit, `AFFECTED: N/N` from `node scripts/ci/affected-gates.cjs`, screenshots outside the repo, named gate OKs,
+  dispatch need) and passes `node scripts/ci/train.cjs --check <branch>`. The pusher builds the train with
+  `node scripts/ci/train.cjs --lanes <a>,<b>,…` (owner's order): the FULL offline list + server checks + prepush run once;
+  a conflict or a red check drops a lane (max 2 drops); **a security / auth / payment / data-integrity gate FAIL stops
+  the train: report and ask (#175).** Then **one** push of main and at most **one** live dispatch per train, on the
+  owner's "release". `affected-gates` is a local speed aid only (fails closed; push CI always runs the full lists); its
+  gate map stays outside the repo (`E:\cl-tools\notes\train`). HEAVY-LOCK and one pusher unchanged. Details:
+  `docs/ops/RELEASE_RUNBOOK.md` "Release train (#141 v2)".
 - **During a CI live run, leave the database alone:** no smoke, dry-run, backup or apply until the run has finished.
 - **CI-DB-WAIT (owner, 2026-12-10): check CI before ANY database action.** Before every backup, dry run, live gate
   (including `--pre`), migration or fixture script, run `gh run list --workflow ci-gates.yml --status in_progress` (and
