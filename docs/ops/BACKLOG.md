@@ -2,6 +2,18 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## HI-LEARN-INDEX-404 (owner, 2027-01-02 — from UI-4 LEARN): /hi/learn (the index) answers 404 (OPEN; LOW — nothing links to it)
+
+Production (main a2eadf0b) answers 404 for https://couragelibrary.in/hi/learn: only app/(site)/hi/learn/[...path] exists,
+there is no index page or redirect for the bare /hi/learn. Not caused by UI-4 (no index page on main before it either).
+**Read-only check, 2 Jan 2027: unlinked.** No link in the code points to the index: every Hindi Learn link is built as
+`/hi/learn/<lesson path>` (lib/learn/paths.ts learnHref, lib/learning/learn-index.ts:119, services/learning/course.service.ts:122);
+the two bare mentions are not links (app/(site)/admin/lessons/actions.ts:47 revalidatePath, lib/nav/student-nav.ts:131
+active-tab match). The production sitemap (120 URLs) has no /hi/learn entry, and /hi, / and /learn link no /hi/learn.
+**The task:** make /hi/learn land somewhere useful — a 308 to /learn (the Learn tab serves both languages; lessons carry
+their own EN · हिं switch) or a Hindi index, the owner's pick. **Done when** /hi/learn no longer answers 404, with a gate.
+Priority goes up to "fix soon" if a link, sitemap entry or hreflang ever points to it.
+
 ## FIXTURE-MEMLOCK-500 (owner, UI-CSS-MAP-WEIGHT, 2027-01-02): Memory Lock session is HTTP 500 under the fixture only (OPEN, for UI-6)
 
 - **What:** in an EXAM_UX_FIXTURE build against the fake Supabase (student data set), `/memory-lock/session` answers 500
