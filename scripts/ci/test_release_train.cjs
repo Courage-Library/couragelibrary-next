@@ -370,6 +370,100 @@ function lock() {
     assert(!/3072/.test(yml), 'no CI workflow change');
     return 'heap rule + lock + refusal ok';
   });
+  /**
+   * EXCLUSIVE-STARVATION (owner named OK, 2 Jan 2027). A waiting exclusive acquirer writes <LANE>.pending-exclusive;
+   * new offline / build acquirers wait while it exists. The negative control strips the one `// PENDING-CHECK` line.
+   */
+  const starvationScenario = (modPath) => {
+    const mod = require(modPath);
+    const dir = tmp('heavy-starve-');
+    const base = { dir, waitMin: 0.1, pollMs: 5, freeMem: () => 4 * 2 ** 30 };
+    const out = {};
+    try {
+      // (a) an exclusive acquirer that waits writes its marker; it is gone once it acquires
+      fs.writeFileSync(path.join(dir, 'HELD.lock'), `lane=HELD\npid=${process.pid}\nkind=offline\n`);
+      let markerWhileWaiting = false;
+      const r1 = mod.take('EXCL', 'exclusive', { ...base, log: (l) => { if (/waiting/.test(l) && fs.existsSync(path.join(dir, 'HELD.lock'))) { markerWhileWaiting = fs.existsSync(path.join(dir, 'EXCL.pending-exclusive')); fs.unlinkSync(path.join(dir, 'HELD.lock')); } } });
+      out.a = { markerWhileWaiting, markerAfter: fs.existsSync(path.join(dir, 'EXCL.pending-exclusive')) };
+      r1();
+      // (b) a new offline acquirer waits while a (live) marker exists, with a free slot
+      fs.writeFileSync(path.join(dir, 'X.pending-exclusive'), `lane=X\npid=${process.pid}\nkind=pending-exclusive\n`);
+      let waited = false; let earlyLock = false;
+      const r2 = mod.take('OFF', 'offline', { ...base, log: (l) => { if (/waiting/.test(l) && !waited) { waited = true; earlyLock = fs.existsSync(path.join(dir, 'OFF.lock')); fs.unlinkSync(path.join(dir, 'X.pending-exclusive')); } } });
+      out.b = { waited, earlyLock };
+      r2();
+      // (c) a build acquirer waits too
+      fs.writeFileSync(path.join(dir, 'X.pending-exclusive'), `lane=X\npid=${process.pid}\nkind=pending-exclusive\n`);
+      waited = false;
+      const r3 = mod.take('BLD', 'build', { ...base, log: (l) => { if (/waiting/.test(l) && !waited) { waited = true; fs.unlinkSync(path.join(dir, 'X.pending-exclusive')); } } });
+      out.c = { waited };
+      r3();
+      // (d) a stale marker (> 90 min, dead pid) is deleted and does not block
+      const stale = path.join(dir, 'GONE.pending-exclusive');
+      fs.writeFileSync(stale, 'lane=GONE\npid=999999\nkind=pending-exclusive\n');
+      const old = new Date(Date.now() - 2 * 3600 * 1000); fs.utimesSync(stale, old, old);
+      const logs = [];
+      const r4 = mod.take('OFF', 'offline', { ...base, log: (l) => logs.push(l) });
+      out.d = { staleDeleted: !fs.existsSync(stale) && logs.some((l) => /stale marker deleted: GONE/.test(l)), waited: logs.some((l) => /waiting/.test(l)) };
+      r4();
+      // (e) the marker is removed when the exclusive acquirer gives up
+      fs.writeFileSync(path.join(dir, 'HELD.lock'), `lane=HELD\npid=${process.pid}\nkind=offline\n`);
+      try { mod.take('EXCL2', 'exclusive', { ...base, waitMin: 0.001 }); out.e = { threw: false }; } catch { out.e = { threw: true, markerLeft: fs.existsSync(path.join(dir, 'EXCL2.pending-exclusive')) }; }
+    } catch (e) { out.error = e.message; }
+    fs.rmSync(dir, { recursive: true, force: true });
+    return out;
+  };
+  const starvationOk = (o) => !o.error && o.a.markerWhileWaiting && !o.a.markerAfter && o.b.waited && !o.b.earlyLock && o.c.waited && o.d.staleDeleted && !o.d.waited && o.e.threw && !o.e.markerLeft;
+  /** processes: O1 holds, X (exclusive) starts waiting, then O2 (offline) arrives with a slot free → X must run before O2 */
+  const starvationRace = (modPath) => {
+    const dir = tmp('heavy-starve-p-');
+    const child = path.join(dir, 'acq.cjs');
+    fs.writeFileSync(child, [
+      "const fs = require('fs');",
+      'const [mod, d, lane, kind, startAt, holdMs, out] = process.argv.slice(2);',
+      'const hl = require(mod);',
+      'while (Date.now() < Number(startAt)) { /* wait for my start */ }',
+      'const rel = hl.take(lane, kind, { dir: d, waitMin: 1, pollMs: 20, freeMem: () => 4 * 2 ** 30, log: () => {} });',
+      'fs.appendFileSync(out, `${lane} ACQ ${Date.now()}\\n`);',
+      'const until = Date.now() + Number(holdMs); while (Date.now() < until) { /* hold */ }',
+      'fs.appendFileSync(out, `${lane} REL ${Date.now()}\\n`);',
+      'rel();',
+    ].join('\n'));
+    const runner = path.join(dir, 'run.cjs');
+    fs.writeFileSync(runner, [
+      "const { spawn } = require('child_process'); const fs = require('fs'); const path = require('path');",
+      'const [mod, d, child] = process.argv.slice(2);',
+      'const lockDir = path.join(d, "locks"); fs.mkdirSync(lockDir); const out = path.join(d, "out.txt"); fs.writeFileSync(out, "");',
+      'const t0 = Date.now() + 800;',
+      "const jobs = [['O1', 'offline', 0, 900], ['X', 'exclusive', 200, 300], ['O2', 'offline', 450, 300]];",
+      'Promise.all(jobs.map(([lane, kind, at, hold]) => new Promise((ok) => spawn(process.execPath, [child, mod, lockDir, lane, kind, String(t0 + at), String(hold), out], { stdio: "ignore" }).on("exit", ok))))',
+      '  .then(() => process.stdout.write(fs.readFileSync(out, "utf8")));',
+    ].join('\n'));
+    const r = spawnSync(process.execPath, [runner, modPath, dir, child], { encoding: 'utf8', timeout: 120000 });
+    fs.rmSync(dir, { recursive: true, force: true });
+    const acq = Object.fromEntries((r.stdout || '').trim().split('\n').map((l) => l.split(' ')).filter((x) => x[1] === 'ACQ').map(([lane, , t]) => [lane, Number(t)]));
+    return { status: r.status, acq, xBeforeO2: acq.X > 0 && acq.O2 > 0 && acq.X < acq.O2 };
+  };
+  test('lock', 'HL-9 EXCLUSIVE-STARVATION: a waiting exclusive acquirer writes a pending-exclusive marker; new offline / build acquirers wait while it exists; stale marker rule; processes: exclusive runs before a later offline job; negative control without the check FAILS', () => {
+    const realPath = path.join(__dirname, 'heavy-lock.cjs');
+    const real = starvationScenario(realPath);
+    assert(starvationOk(real), `real module: ${JSON.stringify(real)}`);
+    assert(hl.canStart([], 'offline', 4e9, [{ lane: 'X' }]).ok === false && hl.canStart([], 'build', 4e9, [{ lane: 'X' }]).ok === false && hl.canStart([], 'exclusive', 4e9, [{ lane: 'Y' }]).ok, 'canStart: a marker blocks offline + build, not another exclusive');
+    const race = starvationRace(realPath);
+    assert(race.status === 0 && race.xBeforeO2, `processes: exclusive should acquire before the later offline job: ${JSON.stringify(race)}`);
+    const src = fs.readFileSync(realPath, 'utf8');
+    const stripped = src.split('\n').filter((l) => !/\/\/ PENDING-CHECK\s*$/.test(l)).join('\n');
+    assert(src.split('\n').length - stripped.split('\n').length === 1, 'negative control strips exactly the 1 PENDING-CHECK line');
+    const d = tmp('heavy-neg2-');
+    const negPath = path.join(d, 'heavy-lock-no-pending.cjs');
+    fs.writeFileSync(negPath, stripped);
+    const neg = starvationScenario(negPath);
+    const negRace = starvationRace(negPath);
+    fs.rmSync(d, { recursive: true, force: true });
+    assert(!starvationOk(neg) && !neg.b.waited, `negative control passed the scenario: ${JSON.stringify(neg)}`);
+    assert(negRace.status === 0 && !negRace.xBeforeO2, `negative control: without the check the later offline job should get in first: ${JSON.stringify(negRace)}`);
+    return `marker rules hold; X acquired ${race.acq.O2 - race.acq.X} ms before O2; without the check O2 got in ${negRace.acq.X - negRace.acq.O2} ms before X`;
+  });
 }
 
 // ───────────────────────────── train ─────────────────────────────

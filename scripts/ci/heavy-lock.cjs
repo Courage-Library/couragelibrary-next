@@ -8,6 +8,10 @@
  *   - kind=build (next build / server checks / fixture build) also needs no other build lock and >= 1.5 GB free memory
  *   - kind=exclusive (LOCAL-BUILD-HEAP, owner 2 Jan 2027; server-checks-local.cjs takes it itself): starts only when NO
  *     other lock is held (and >= 1.5 GB free); while it is held every other acquirer waits
+ *   - EXCLUSIVE-STARVATION (owner named OK, 2 Jan 2027): an exclusive acquirer that has to wait writes
+ *     <dir>/<LANE>.pending-exclusive; while such a marker exists NEW offline / build acquirers wait too, so the running
+ *     jobs drain and the exclusive job gets the machine. The marker goes when it acquires, gives up or exits; a marker
+ *     older than 90 min whose PID is not running is stale (same rule as a lock)
  *   - 2 locks (or a build / an exclusive job already running, or too little memory) → wait, check every minute
  *   - the lock is deleted when the job ends, also on failure, exit or Ctrl-C
  *   - a lock older than 90 min whose PID is not running is stale: deleted and reported
@@ -23,6 +27,7 @@ const DEFAULT_DIR = 'E:\\cl-tools\\notes\\heavy-locks';
 const MAX_SLOTS = 2;
 const STALE_MS = 90 * 60 * 1000;
 const BUILD_FREE_BYTES = 1.5 * 1024 * 1024 * 1024;
+const PENDING_EXT = '.pending-exclusive';
 
 const lockDir = () => process.env.HEAVY_LOCK_DIR || DEFAULT_DIR;
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -56,8 +61,21 @@ function listLocks(dir = lockDir()) {
   return out;
 }
 
-/** may this job start now? — pure: { ok, why } */
-function canStart(locks, kind, freeBytes) {
+/** the pending-exclusive markers in the folder: [{ file, lane, pid, ageMs }] */
+function listPending(dir = lockDir()) {
+  let names = [];
+  try { names = fs.readdirSync(dir).filter((n) => n.endsWith(PENDING_EXT)); } catch { return []; }
+  const out = [];
+  for (const n of names) {
+    const f = path.join(dir, n);
+    try { out.push({ file: f, lane: n.slice(0, -PENDING_EXT.length), pid: parseLock(fs.readFileSync(f, 'utf8')).pid, ageMs: Date.now() - fs.statSync(f).mtimeMs }); } catch { /* deleted meanwhile */ }
+  }
+  return out;
+}
+
+/** may this job start now? — pure: { ok, why }; pending = the pending-exclusive markers of OTHER lanes */
+function canStart(locks, kind, freeBytes, pending = []) {
+  if (kind !== 'exclusive' && pending.length) return { ok: false, why: `an exclusive job is waiting (${pending.map((p) => p.lane).join(', ')})` }; // PENDING-CHECK
   const x = locks.find((l) => l.kind === 'exclusive'); // EXCLUSIVE-CHECK
   if (x) return { ok: false, why: `an exclusive job is running (${x.lane})` }; // EXCLUSIVE-CHECK
   if (kind === 'exclusive' && locks.length) return { ok: false, why: `exclusive: waiting for ${locks.length} lock(s) (${locks.map((l) => l.lane).join(', ')})` }; // EXCLUSIVE-CHECK
@@ -88,6 +106,17 @@ function take(lane, kind, { waitMin = 180, log = console.log, dir = lockDir(), p
   if (!['offline', 'build', 'exclusive'].includes(kind)) throw new Error('HEAVY-LOCK refused: kind must be offline, build or exclusive');
   fs.mkdirSync(dir, { recursive: true });
   const mine = path.join(dir, `${lane}.lock`);
+  // EXCLUSIVE-STARVATION: an exclusive acquirer that waits announces itself (removed on acquire / give-up / exit)
+  const marker = path.join(dir, `${lane}${PENDING_EXT}`);
+  let marked = false;
+  const unmark = () => { if (!marked) return; marked = false; try { fs.unlinkSync(marker); } catch { /* gone */ } };
+  const mark = () => {
+    if (kind !== 'exclusive' || marked) return;
+    fs.writeFileSync(marker, `lane=${lane}\npid=${process.pid}\nstart=${new Date().toISOString()}\nkind=pending-exclusive\n`);
+    marked = true;
+    process.on('exit', unmark);
+  };
+  const giveUp = (msg) => { unmark(); return new Error(msg); };
   const deadline = Date.now() + waitMin * 60000;
   let said = '';
   let lost = 0;
@@ -98,15 +127,20 @@ function take(lane, kind, { waitMin = 180, log = console.log, dir = lockDir(), p
         try { fs.unlinkSync(l.file); log(`HEAVY-LOCK stale lock deleted: ${path.basename(l.file)} (${Math.round(l.ageMs / 60000)} min, pid ${l.pid || '?'} not running)`); } catch { /* gone */ }
       }
     }
+    for (const p of listPending(dir)) {
+      if (p.lane !== lane && p.ageMs > STALE_MS && !pidRunning(p.pid)) {
+        try { fs.unlinkSync(p.file); log(`HEAVY-LOCK stale marker deleted: ${path.basename(p.file)} (${Math.round(p.ageMs / 60000)} min, pid ${p.pid || '?'} not running)`); } catch { /* gone */ }
+      }
+    }
     locks = listLocks(dir);
-    const c = canStart(locks, kind, freeMem());
+    const c = canStart(locks, kind, freeMem(), listPending(dir).filter((p) => p.lane !== lane));
     let why = c.why;
     if (c.ok) {
       try {
         fs.writeFileSync(mine, `lane=${lane}\npid=${process.pid}\nstart=${new Date().toISOString()}\nkind=${kind}\n${what ? `what=${String(what).replace(/\s+/g, ' ').slice(0, 200)}\n` : ''}`, { flag: 'wx' });
       } catch (e) {
         if (e.code !== 'EEXIST') throw e;
-        throw new Error(`HEAVY-LOCK refused: ${path.basename(mine)} already exists — this lane already holds a slot`);
+        throw giveUp(`HEAVY-LOCK refused: ${path.basename(mine)} already exists — this lane already holds a slot`);
       }
       if (onCreated) onCreated();
       const after = listLocks(dir);
@@ -116,6 +150,7 @@ function take(lane, kind, { waitMin = 180, log = console.log, dir = lockDir(), p
       if (kind === 'exclusive' && others > 0) won = false; // EXCLUSIVE-CHECK
       if (kind !== 'exclusive' && after.some((l) => l.kind === 'exclusive')) won = false; // EXCLUSIVE-CHECK
       if (won) {
+        unmark();
         let released = false;
         const release = () => { if (released) return; released = true; try { fs.unlinkSync(mine); } catch { /* already gone */ } };
         process.on('exit', release);
@@ -125,12 +160,14 @@ function take(lane, kind, { waitMin = 180, log = console.log, dir = lockDir(), p
       try { fs.unlinkSync(mine); } catch { /* gone */ }
       lost++;
       why = `slot race lost (${after.length} locks, ${builds} build${after.some((l) => l.kind === 'exclusive') ? ', exclusive' : ''}) — retry ${lost}`;
-      if (Date.now() > deadline) throw new Error(`HEAVY-LOCK gave up after ${waitMin} min: ${why}`);
+      if (Date.now() > deadline) throw giveUp(`HEAVY-LOCK gave up after ${waitMin} min: ${why}`);
       log(`HEAVY-LOCK ${why}`);
+      mark();
       sleep(Math.min(30000, (1000 + Math.random() * 4000) * Math.min(lost, 6)) * (pollMs < 1000 ? pollMs / 1000 : 1));
       continue;
     }
-    if (Date.now() > deadline) throw new Error(`HEAVY-LOCK gave up after ${waitMin} min: ${why}`);
+    if (Date.now() > deadline) throw giveUp(`HEAVY-LOCK gave up after ${waitMin} min: ${why}`);
+    mark();
     if (why !== said) { log(`HEAVY-LOCK waiting: ${why} — checking every minute`); said = why; }
     sleep(pollMs + (pollMs >= 1000 ? Math.floor(Math.random() * 5000) : 0));
   }
@@ -145,6 +182,7 @@ function cli(argv) {
   if (opts.includes('--status')) {
     const locks = listLocks();
     for (const l of locks) console.log(`${l.lane}\t${l.kind}\tpid ${l.pid || '?'}\t${Math.round(l.ageMs / 60000)} min${l.ageMs > STALE_MS && !pidRunning(l.pid) ? '\tSTALE' : ''}`);
+    for (const p of listPending()) console.log(`${p.lane}\tpending-exclusive\tpid ${p.pid || '?'}\t${Math.round(p.ageMs / 60000)} min${p.ageMs > STALE_MS && !pidRunning(p.pid) ? '\tSTALE' : ''}`);
     console.log(`HEAVY-LOCK: ${locks.length}/${MAX_SLOTS} slots held, ${locks.filter((l) => l.kind === 'build').length} build${locks.some((l) => l.kind === 'exclusive') ? ', EXCLUSIVE' : ''}; free memory ${(os.freemem() / 2 ** 30).toFixed(2)} GB`);
     return 0;
   }
@@ -163,6 +201,6 @@ function cli(argv) {
   return r.status === null ? 1 : r.status;
 }
 
-module.exports = { take, listLocks, parseLock, canStart, pidRunning, cli, MAX_SLOTS, STALE_MS, BUILD_FREE_BYTES };
+module.exports = { take, listLocks, listPending, parseLock, canStart, pidRunning, cli, MAX_SLOTS, STALE_MS, BUILD_FREE_BYTES, PENDING_EXT };
 
 if (require.main === module) process.exit(cli(process.argv.slice(2)));

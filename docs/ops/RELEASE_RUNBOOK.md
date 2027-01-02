@@ -12,9 +12,11 @@ lanes collided it deletes its own lock and retries after a random backoff (at 14
 locks were taken at once: 3 heavy jobs, 2 builds). `--status` shows the slots. **Local server checks
 (LOCAL-BUILD-HEAP, owner named OK 2027-01-02):** `server-checks-local.cjs` takes a `kind=exclusive` lock itself (the
 whole machine: it waits until no other lock is held, and every other acquirer waits while it is held) — run it
-directly, not inside another slot (it refuses). Its build gets `--max-old-space-size=3072` only when ≥ 3 GB is free
+directly, not inside another slot (it refuses). While it waits it writes `<LANE>.pending-exclusive`; new offline /
+build acquirers wait while that marker exists, so it is not starved (EXCLUSIVE-STARVATION, owner named OK 2027-01-02;
+stale rule as for locks). Its build gets `--max-old-space-size=3072` only when ≥ 3 GB is free
 at start, else Node's default as before; CI workflows and the deploy build are unchanged. Out of memory with the
-machine exclusive is the laptop's RAM limit: stop and report. Gate: RELEASE-TRAIN-2 HL-1–HL-8.
+machine exclusive is the laptop's RAM limit: stop and report. Gate: RELEASE-TRAIN-2 HL-1–HL-9.
 
 1. Stage every new file first (several gates scan tracked files only).
 2. Run exactly the CI offline list, parsed from the workflow:

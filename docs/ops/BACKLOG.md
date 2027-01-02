@@ -157,6 +157,29 @@ Each item has an owner condition. It is not started until the architect schedule
   `E:\cl-tools\notes\HEAVY-LOCK.md` (owner text kept; a "How" section added). Until RELEASE-TRAIN-2 is on main the
   note points lanes to the script in C:\cl-release-train-2.
 
+## LOCAL-SERVER-CHECKS-POLICY (owner to decide, 2027-01-02 — from RELEASE-TRAIN-2) (OPEN)
+
+- **Seen:** the local server checks cannot build on the 8 GB laptop even with the machine exclusive: 7b5e305c, HEAVY-LOCK
+  kind=exclusive, free 2.47 GB at start (< 3 GB, so Node's default heap), SC-BUILD exit 134 HeapOutOfMemory, free min
+  434 MB. Earlier: 3f6db261 ×2, 05b78f03 (all OOM).
+- **This release only (owner named OK, 2 Jan):** RELEASE-TRAIN-2's local server checks are waived because its diff
+  changes no app runtime code (proof: changed paths listed, none under app/, components/, lib/, middleware*,
+  next.config*, package*.json, open-next*, wrangler*, public/); proof = offline N/N + prepush green on the exact commit,
+  and the push CI `server-checks` job (4 GB heap) green. Note: prepush.yml runs only scope + worker-probe; the CI
+  server-checks job runs in push CI of main, and cloudflare-deploy.yml waits for it before any deploy.
+- **Owner decides:** may tooling / docs-only lanes (the same path list) always use the CI server-checks job instead of
+  the local run, until the RAM upgrade? Today's rule (RELEASE_RUNBOOK "Before every push" item 5) still requires local.
+
+## EXCLUSIVE-STARVATION (owner named OK, 2027-01-02 — from RELEASE-TRAIN-2) (BUILT in RELEASE-TRAIN-2)
+
+- **Seen:** the exclusive server checks on 7b5e305c waited behind a rotating set of lanes (UI-3, UI-4,
+  UI-CSS-MAP-WEIGHT): every time one lock went, another lane took a free slot.
+- **Fix:** an exclusive acquirer that has to wait writes `<dir>/<LANE>.pending-exclusive`; new offline / build
+  acquirers wait while a marker exists; the marker goes on acquire, give-up or exit; stale rule as for locks (> 90 min +
+  dead PID). Gate RELEASE-TRAIN-2 HL-9 (marker written / removed, offline + build wait, stale marker deleted, give-up
+  removes it; separate processes: exclusive acquires before a later offline job) with an in-gate negative control (the
+  copy without the one `PENDING-CHECK` line lets the later offline job in first).
+
 ## LOCAL-BUILD-HEAP (owner, 2027-01-01 — from RELEASE-TRAIN-2): local server-checks build runs out of JS heap at ~2 GB on the 8 GB laptop (BUILT in RELEASE-TRAIN-2, owner named OK 2 Jan 2027)
 
 - **Seen:** `node scripts/ci/server-checks-local.cjs` on 3f6db261 (RELEASE-TRAIN-2), twice: SC-BUILD exit 134,
