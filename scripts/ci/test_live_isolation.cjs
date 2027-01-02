@@ -68,7 +68,7 @@ const WRITERS = {
   'PRIVACY-181-LIVE': { key: 'cycle 2071 PRIVACY-181', evidence: ['scripts/live/test_privacy1_181.cjs:286'], note: RB + 'own cycle year (CYCLE_YEARS), own template slug, stub accounts only; no DDL outside --pre / --local' },
   'CONTENT-PURGE-169-LIVE': { key: 'its own fixture question (NC-9 / NC-10)', evidence: ['scripts/live/test_content_purge_169_live.cjs:399'], note: RB + 'one question on a real exam + non-QA topic, dated before / after the purge; no UPDATE / DELETE' },
   // live-gates / security
-  QBKEY1: { key: 'cycle 2067 QBKEY1', evidence: ['scripts/test_qb_key1.cjs:333'], note: RB + 'own question ids' },
+  QBKEY1: { key: 'cycle 2067 QBKEY1', evidence: ['scripts/test_qb_key1.cjs:338'], note: RB + 'own question ids' },
   'SECDEF-S2-1': { key: "bank tag 'SECDEF-S2-1 room'", evidence: ['scripts/live/_qa-mock.cjs:106'], note: RB + 'bank questions only (the import lock is topic + checksum; the tag is in every stem)' },
   'CA3-LESSONS-LIVE': { key: 'the QA lesson document', evidence: ['scripts/live/test_ca3_lessons.cjs:204'], note: RB + 'no other live gate writes it (C-19 exception)' },
   'FLAGS-LIVE': { key: 'cycle 2060 FLAGS-LIVE', evidence: ['scripts/live/test_flags_live.cjs:181'], note: RB },

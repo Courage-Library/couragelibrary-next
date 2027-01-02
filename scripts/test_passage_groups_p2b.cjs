@@ -166,6 +166,10 @@ const transpileSource = (src, filename) => ts.transpileModule(src, {
 const transpile = (module, filename) => module._compile(transpileSource(fs.readFileSync(filename, 'utf8'), filename), filename);
 require.extensions['.ts'] = transpile;
 require.extensions['.tsx'] = transpile;
+// UI-3: the runner is on the shared answer player (CSS Modules) → class name = its key
+require.extensions['.css'] = (module) => {
+  module.exports = new Proxy({}, { get: (_, k) => (k === '__esModule' ? false : typeof k === 'string' ? k : undefined) });
+};
 globalThis.fetch = async () => { throw new Error('network disabled offline'); };
 const fromSource = (rel, src) => {
   const filename = path.join(ROOT, rel);

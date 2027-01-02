@@ -395,12 +395,13 @@ function ruleComponent(overrides = {}) {
 const SCREENS = {
   'components/assessment/question-renderer.tsx': 'exam, adaptive',
   'components/assessment/question-options.tsx': 'exam options',
-  'components/assessment/question-review-card.tsx': 'result review',
+  // UI-3 (owner D5, 1 Jan 2027): practice, Memory Lock, the drill and the result review draw a question through the ONE
+  // answer player — its stem draws the figure, its option list the option images (wiring: PLAYER_USERS below)
+  'components/student/answer/question-stem.tsx': 'answer player figure (practice, drill, result review)',
+  'components/student/answer/option-list.tsx': 'answer player options (practice, drill, result review; answer-options.tsx adds the marks)',
   'components/ui/domain/question-renderer.tsx': 'admin: Bank, Review, bulk preview',
-  'components/practice/practice-runner.tsx': 'practice, Memory Lock',
   'app/(site)/mistakes/[id]/page.tsx': 'Mistake Vault question',
   'components/questions/corrected-version.tsx': 'corrected version',
-  'components/mistakes/mistake-drill-runner.tsx': 'mistake drill',
   'components/mistakes/mistake-drill-result.tsx': 'drill result',
 };
 function ruleScreens(files = {}) {
@@ -408,9 +409,20 @@ function ruleScreens(files = {}) {
   for (const [f, what] of Object.entries(SCREENS)) {
     const s = code(get(f));
     // the two exam player parts show one image each (the figure / the options); every other screen shows both
-    const want = /assessment\/question-(renderer|options)/.test(f) ? 1 : 2;
+    const want = /assessment\/question-(renderer|options)|student\/answer\//.test(f) ? 1 : 2;
     assert((s.match(/<QuestionImage\b/g) || []).length === want, `${what} (${f}): ${want === 2 ? 'the figure AND the option images' : 'its image'}`);
     assert(!/<img\b/.test(s), `${what} (${f}) has its own <img>`);
+  }
+  // the player's users pass BOTH the figure and the option images, and draw no image of their own
+  const PLAYER_USERS = {
+    'components/practice/practice-runner.tsx': [/<QuestionStem [^>]*imageUrl=\{view\.imageUrl\}/, /<AnswerOptions\b/, /options=\{view\.options\}|options=\{[^}]*imageUrl/],
+    'components/mistakes/mistake-drill-runner.tsx': [/<QuestionStem [^>]*imageUrl=\{currentQ\.image_url\}/, /<OptionList\b/, /imageUrl: opt\.image_url/],
+    'components/assessment/result-review.tsx': [/<QuestionStem [^>]*imageUrl=\{q\.questionImageUrl\}/, /<AnswerOptions\b/, /options=\{q\.options\}/],
+  };
+  for (const [f, res] of Object.entries(PLAYER_USERS)) {
+    const s = code(get(f));
+    for (const re of res) assert(re.test(s), `${f}: the answer player does not get the images (${re})`);
+    assert(!/<img\b|<QuestionImage\b/.test(s), `${f} draws its own question image`);
   }
   const review = code(get('components/admin/questions/review-queue.tsx'));
   // ADMIN-POLISH-2 (owner OK 28 Dec, #175): the drawer draws the question itself (ReviewQuestionView) with QuestionImage
@@ -423,12 +435,16 @@ function ruleScreens(files = {}) {
   const svc = get('services/question-factory/admin-question-factory.service.ts');
   assert(/imageUrl: o\.option_image_url \?\? null/.test(svc) && /imageUrl: data\.question_image_url \?\? null/.test(svc), 'the Review panel does not read the images');
   // an option that can be tapped has its enlarge button NEXT to the control, never inside it
-  for (const f of ['components/assessment/question-options.tsx', 'components/practice/practice-runner.tsx', 'components/mistakes/mistake-drill-runner.tsx']) {
+  for (const f of ['components/assessment/question-options.tsx', 'components/student/answer/option-list.tsx']) {
     const s = code(get(f));
-    assert(/zoom=\{false\}/.test(s) && /<\/(button|label)>\s*(\{\s*\}\s*)?<EnlargeImageButton/.test(s), `${f}: the enlarge button is not next to the option`);
+    // UI-3: the player closes its label / review row inside a ternary, so the button follows ")}" there
+    assert(/zoom=\{false\}/.test(s) && /<\/(button|label|div)>\s*(\)\}\s*)?(\{\s*\}\s*)?<EnlargeImageButton/.test(s), `${f}: the enlarge button is not next to the option`);
   }
   // the tick and the enlarge button have their own column: choosing an option never resizes or covers its image
-  for (const [f, re] of [['components/assessment/question-options.tsx', /hasImage && "pr-16 sm:pr-16"[\s\S]*hasImage \? "absolute right-5 top-4"/], ['components/practice/practice-runner.tsx', /o\.imageUrl && "pr-16"[\s\S]*o\.imageUrl && "absolute right-5 top-4"[\s\S]*o\.imageUrl && "absolute right-5 top-4"/], ['components/mistakes/mistake-drill-runner.tsx', /opt\.image_url \? "pr-16 "/]]) assert(re.test(code(get(f))), `${f}: choosing an option resizes its image`);
+  for (const [f, re] of [['components/assessment/question-options.tsx', /hasImage && "pr-16 sm:pr-16"[\s\S]*hasImage \? "absolute right-5 top-4"/], ['components/student/answer/option-list.tsx', /o\.imageUrl \? a\.withZoom : ""/]]) assert(re.test(code(get(f))), `${f}: choosing an option resizes its image`);
+  // the player's own column for the enlarge button (answer.module.css): the option keeps a right padding, the button sits in it
+  const acss = get('components/student/answer/answer.module.css');
+  assert(/\.withZoom \{\s*padding-right: (5[6-9]|[6-9]\d)px;/.test(acss) && /\.zoom \{\s*position: absolute;/.test(acss), 'the player: choosing an option resizes its image');
   const tsx = (dir) => fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? tsx(`${dir}/${e.name}`) : e.name.endsWith('.tsx') ? [`${dir}/${e.name}`] : []));
   const raw = [...tsx('components'), ...tsx('app')].filter((f) => f !== IMAGE && [...code(get(f)).matchAll(/<(?:img|Image)\b[\s\S]{0,200}?src=\{([^}]*)\}/g)].some((m) => /question|option|\bopt\b|\bq\.|figure/i.test(m[1])));
   assert(raw.length === 0, `a question image outside QuestionImage: ${raw.join(', ')}`);
@@ -563,7 +579,9 @@ async function ruleEdit(files = {}) {
   await test('I-09 every question screen uses it', async () => {
     const n = ruleScreens();
     const c = await controls(async (f) => ruleScreens(f), [
-      ['practice options without images', 'components/practice/practice-runner.tsx', '<QuestionImage key={o.imageUrl', '<span key={o.imageUrl'],
+      ['player options without images', 'components/student/answer/option-list.tsx', '<QuestionImage key={o.imageUrl', '<span key={o.imageUrl'],
+      ['the drill drops the option images', 'components/mistakes/mistake-drill-runner.tsx', 'imageUrl: opt.image_url', 'imageUrl: null'],
+      ['player enlarge inside the option', 'components/student/answer/option-list.tsx', '        {/* next to the option, never inside it: enlarging a picture never chooses the option */}\n        <EnlargeImageButton src={o.imageUrl} alt={optionImageAlt(o.key)} className={a.zoom} />\n', ''],
       ['the Review panel without the figure', 'components/admin/questions/review-queue.tsx', '<QuestionImage key={imageUrl ?? "none"} src={imageUrl} alt={figureAlt(1)} />', ''],
       ['the Review panel without the option images', 'components/admin/questions/review-queue.tsx', '<QuestionImage key={o.imageUrl ?? "none"} src={o.imageUrl ?? null} alt={optionImageAlt(o.key)} kind="option" zoom />', ''],
       ['a raw <img> is back', 'components/practice/report-question-button.tsx', 'export function ReportQuestionButton', 'export const Extra = (question: { imageUrl: string }) => <img src={question.imageUrl} alt="" />;\nexport function ReportQuestionButton'],

@@ -301,7 +301,7 @@ test('B-05 email templates: 2b-2 checks + brand layout, token colours only, cont
   return `${files.length} templates; links unchanged (2b-2 T-12); colours = frozen palette B (until EMAIL-PALETTE-V3)`;
 });
 
-test('B-06 exam rules: timer blue → amber ≤ 5:00 → red ≤ 1:00 (EXAM-UX-1, supersedes #84 for the timer; never flashing); a wrong answer → the locked red (D5, DESIGN-V2-1 P2; never coral) + text labels + one "Explanation" (RESULT-UX-1); practice keeps "Here\'s why"', () => {
+test('B-06 exam rules: timer blue → amber ≤ 5:00 → red ≤ 1:00 (EXAM-UX-1, supersedes #84 for the timer; never flashing); a wrong answer → the locked red (D5, DESIGN-V2-1 P2; never coral) + text labels + one "Explanation" (RESULT-UX-1); one shared answer player (UI-3)', () => {
   const t = read('components/assessment/assessment-timer.tsx');
   const tl = read('lib/assessment/timer.ts');
   // EXAM-UX-1 (owner decision 22 Nov 2026, spec §1.6) SUPERSEDES #84's "never red" for the exam timer: blue → amber at
@@ -311,17 +311,21 @@ test('B-06 exam rules: timer blue → amber ≤ 5:00 → red ≤ 1:00 (EXAM-UX-1
   assert(/tone === "red"\s*\? "border-cl-timer-red bg-cl-timer-red-tint text-cl-timer-red-text"\s*: tone === "amber"\s*\? "border-cl-timer-amber bg-cl-timer-amber-tint text-cl-timer-amber-text"\s*: "border-cl-blue-line bg-cl-blue-tint text-cl-blue-text"/.test(t), 'timer is not blue → amber → red via the cl-timer tokens');
   // non-colour cues: the visible "Time left" label + ONE polite announcement at 5 min and ONE at 1 min (on tone change only)
   assert(/Time left/.test(t) && /aria-live="polite"/.test(t) && /\}, \[tone\]\);/.test(t) && /"5 minutes left\."/.test(tl) && /"1 minute left\."/.test(tl), 'timer lacks the label or the 5 / 1 min announcements');
-  const qc = read('components/assessment/question-review-card.tsx');
-  // RESULT-UX-1 (owner spec 23 Nov 2026 §2.9–§2.10) supersedes the mock review's "Here's why" + red tint: a wrong answer
-  // is a TINTED surface (never a solid fill) with the TEXT label "✕ Your answer", the right one "✓ Correct answer",
-  // and ONE "Explanation" label for every state (gated in detail: RESULT-UX-1 R-9). Practice keeps its "Here's why".
-  // DESIGN-V2-1 P2 (D5): the wrong answer is the locked red (cl-red border, cl-red-tint, cl-red-text) — coral never marks
-  // a wrong answer, here or in the result list / tiles
-  assert(/wrongMine \? "border-cl-red bg-cl-red-tint text-cl-charcoal"/.test(qc) && !/bg-(?:red|danger)-[5-9]00|bg-cl-red(?![\w-])|Here&apos;s why|data-heres-why/.test(qc) && />Explanation<\/h4>/.test(qc), 'review: the locked red tint + one "Explanation" label');
-  const rv = read('components/assessment/result-view-client.tsx');
-  const coralWrong = [qc, rv].some((s) => /(?:state|st) === "wrong" \? "[^"]*cl-coral|wrongMine \? "[^"]*cl-coral|tone === "coral"|tone="coral"/.test(s));
-  assert(!coralWrong && /tone="red"/.test(rv) && /st === "wrong" \? "bg-cl-red-tint text-cl-red-text"/.test(rv), 'result: a wrong answer (tile, list chip, review card) is still coral');
-  assert(/C\.heresWhy/.test(read('components/practice/practice-runner.tsx')) && /heresWhy: "Here's why"/.test(read('content/practice.ts')), 'practice: "Here\'s why" after a wrong answer');
+  // UI-3 (owner D1–D10, 1 Jan 2027; approved mockup): ONE shared answer player (components/student/answer/) for practice,
+  // Memory Lock, the drill and the mock review. Rules kept from RESULT-UX-1 + DESIGN-V2-1 P2 (D5): a wrong answer is a
+  // TINTED surface in the locked red (cl-red border, cl-red-tint; never a solid fill, never coral) with the TEXT label
+  // "Your answer" + icon, the right one "Correct" + icon, and ONE "Explanation" label for every state. Practice now says
+  // "Explanation" too (the one player; its "Here's why" is retired with the old practice card).
+  // the player's two stylesheets: answer.module.css (question + options) and player.module.css (feedback, grid)
+  const css = read('components/student/answer/answer.module.css') + read('components/student/answer/player.module.css');
+  const opt = read('components/student/answer/answer-options.tsx');
+  const fb = read('components/student/answer/answer-feedback.tsx');
+  const rule = (sel) => (css.match(new RegExp(`(?:^|\\n)\\${sel}(?:,[^{]*)?\\s*\\{([^}]*)\\}`)) || [])[1] || '';
+  assert(/border-color: var\(--color-cl-red\);\s*background: var\(--color-cl-red-tint\);/.test(rule('.bad')) && !/coral/.test(css), 'review: a wrong answer is not the locked red tint (or coral appears in the player)');
+  assert((fb.match(/>Explanation</g) || []).length === 1 && !/Here.s why|heresWhy|data-heres-why/.test(fb + read('components/practice/practice-runner.tsx')), 'not ONE "Explanation" label');
+  const rv = read('components/assessment/result-view.tsx') + read('components/assessment/result-review.tsx');
+  const coralWrong = [opt, rv].some((x) => /(?:state|st) === "wrong" \? "[^"]*cl-coral|wrongMine \? "[^"]*cl-coral|tone === "coral"|tone="coral"/.test(x));
+  assert(!coralWrong && /\.cellWrong \{\s*background: var\(--color-cl-red-tint\);\s*color: var\(--color-cl-red-text\);/.test(css) && /\.verdictBad \{\s*color: var\(--color-cl-red-text\);/.test(css), 'result: a wrong answer (grid cell, verdict) is not the locked red');
   // owner 20 Dec 2026: the wrong answer in the landing / expo / sign-in carousel pictures is the locked red too; coral stays
   // only where it means room to improve (#125: weak-topic bars, score-went-down, "too slow", the expo flat-score line)
   const PICS = { 'app/(landing)/landing.css': ['.lp-popt--y', '.lp-popt--y em', '.lp-op--y', '.lp-op--y i', '.lp-qverdict {'], 'app/(expo)/expo/expo.css': ['.xp-ans.is-wrong', '.xp-card--vault'], 'app/globals.css': ['.cl-car__opt--wrong'] };
@@ -337,10 +341,9 @@ test('B-06 exam rules: timer blue → amber ≤ 5:00 → red ≤ 1:00 (EXAM-UX-1
   assert(picBad.length === 0, `a wrong answer in the pictures is not the locked red: ${picBad.join(', ')}`);
   const picMut = { ...picSrc, 'app/(expo)/expo/expo.css': picSrc['app/(expo)/expo/expo.css'].replace(/(\.xp-ans\.is-wrong \{\n  border-color: )var\(--color-cl-red\)/, '$1var(--color-cl-coral)') };
   assert(picMut['app/(expo)/expo/expo.css'] !== picSrc['app/(expo)/expo/expo.css'] && picCoral(picMut).length === 1, 'negative control: a coral wrong answer in the expo picture is not caught');
-  const q = read('components/assessment/question-review-card.tsx');
-  assert(/\{wrongMine \? "✕ " : right \? "✓ " : ""\}Your answer/.test(q) && /✓ Correct answer/.test(q), 'option rows lack the correct / wrong text label (icon + text)');
-  // RESULT-UX-1: the labels are VISIBLE text now (stronger than screen-reader-only), and the verdict chip says it in words
-  assert(/data-label="your-answer"/.test(q) && /data-label="correct-answer"/.test(q) && /return `\$\{s === "correct" \? "Correct" : "Wrong"\} · \$\{fmtSigned\(q\.marksAwarded\)\}`;/.test(read('lib/assessment/result-ux.ts')) && /\{chip\}/.test(q), 'option rows / verdict lack the text label');
+  assert(/\{wrongMine && <Icon icon=\{X\} size=\{16\} \/>\}\s*Your answer/.test(opt) && /<Icon icon=\{Check\} size=\{16\} \/>\s*Correct/.test(opt), 'option rows lack the correct / wrong text label (icon + text)');
+  // the labels are VISIBLE text, and the verdict chip says it in words
+  assert(/data-label="your-answer"/.test(opt) && /data-label="correct-answer"/.test(opt) && /return `\$\{s === "correct" \? "Correct" : "Wrong"\} · \$\{fmtSigned\(q\.marksAwarded\)\}`;/.test(read('lib/assessment/result-ux.ts')) && /\{statusChip\(q\)\}/.test(read('components/assessment/result-review.tsx')), 'option rows / verdict lack the text label');
   const r = read('components/ui/domain/question-renderer.tsx');
   assert(/Your answer/.test(r) && /Correct answer/.test(r), 'design-system question renderer lost its labels');
   return 'timer accent-only; review: icon + text; 8 wrong-answer pictures red (control caught)';

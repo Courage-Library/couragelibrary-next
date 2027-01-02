@@ -150,7 +150,8 @@ const REQUIRED = {
   '/mistakes': ['a mistake detail link', (pg) => pg.locator('a[href^="/mistakes/"]:not([href^="/mistakes/drill"])').first()],
   'mistake-detail': ['"Question prompt" heading', H(/question prompt/i)],
   '/mock-tests': ['"Mock Tests" heading', H(/^Mock Tests$/)],
-  'mock-result': ['"Question Review" heading', H(/Question Review/i)],
+  // UI-3 (owner D6, 1 Jan 2027): the result page's review is the one "Answer review" (components/assessment/result-review.tsx)
+  'mock-result': ['"Answer review" heading', H(/^Answer review$/i)],
   // UI-1 TODAY (owner 1 Jan 2027): the dashboard is "Today" — one h1 (screen-reader only; the big number leads the eye)
   '/dashboard': ['"Today" heading', H(/^Today$/)],
   '/community': ['"Community Knowledge Exchange" heading', H(/Community Knowledge Exchange/)],

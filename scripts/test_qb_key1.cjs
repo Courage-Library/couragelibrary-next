@@ -93,6 +93,8 @@ function loadTs(rel, stubs = {}) {
   m.paths = Module._nodeModulePaths(path.dirname(file));
   const req = (id) => {
     if (stubs[id]) return stubs[id];
+    // UI-3: a CSS Module (the answer player's answer.module.css) → its class names (key = class)
+    if (id.endsWith('.css')) return { __esModule: true, default: new Proxy({}, { get: (_, k) => String(k) }) };
     if (id.startsWith('./') || id.startsWith('../') || id.startsWith('@/')) {
       const t = id.startsWith('@/') ? id.slice(2) : path.relative(ROOT, path.resolve(path.dirname(file), id)).split(path.sep).join('/');
       const cand = [`${t}.ts`, `${t}.tsx`, `${t}/index.ts`].find((c) => fs.existsSync(path.join(ROOT, c)));
@@ -263,15 +265,18 @@ function supaMock(results) {
       'next/link': { __esModule: true, default: ({ href, children, ...p }) => React.createElement('a', { href: String(href), ...p }, children) },
       // F2: the card's "Report this question" control (server action) is covered by scripts/test_f2_practice.cjs
       '@/components/practice/report-question-button': { ReportQuestionButton: () => null },
+      '@/components/memory-lock/add-to-memory-lock-button': { AddToMemoryLockButton: () => null },
     };
-    const { QuestionReviewCard } = loadTs('components/assessment/question-review-card.tsx', stubs);
-    const base = { questionOrder: 1, sectionName: 'S', questionText: 'Q?', options: ['A', 'B', 'C', 'D'].map((k) => ({ key: k, text: `opt ${k}` })), selectedOption: 'B', isCorrect: false, marksAwarded: 0, explanation: null, topicName: null, topicSlug: null };
-    const none = renderToStaticMarkup(React.createElement(QuestionReviewCard, { ...base, correctOption: null }));
+    // UI-3 (owner D5/D6, 1 Jan 2027; re-pointed, rule kept): the mock review is ResultReview on the ONE answer player
+    const { ResultReview } = loadTs('components/assessment/result-review.tsx', stubs);
+    const base = { questionOrder: 1, mockQuestionId: 'm1', questionId: null, sectionName: 'S', questionText: 'Q?', questionImageUrl: null, options: ['A', 'B', 'C', 'D'].map((k) => ({ key: k, text: `opt ${k}` })), selectedOption: 'B', isCorrect: false, marks: 1, marksAwarded: 0, explanation: null, topicName: null, topicSlug: null, isMarked: false, correction: null };
+    const card = (q) => renderToStaticMarkup(React.createElement(ResultReview, { questions: [q], passages: {}, memoryLockEnabled: false, initialFilter: 'all', initialQ: 1 }));
+    const none = card({ ...base, correctOption: null });
     assert(none.includes('Answer key unavailable') && none.includes('Not scored'), 'notice / not-scored badge missing');
     // RESULT-UX-1 (re-pointed, rule kept): "marked" = the option's state + its text label, not a colour class
-    assert(!/data-option="correct"|data-option="your-wrong"|Correct answer/.test(none), 'an option is marked correct / wrong without a key');
-    const keyed = renderToStaticMarkup(React.createElement(QuestionReviewCard, { ...base, correctOption: 'C' }));
-    assert(!keyed.includes('Answer key unavailable') && /data-option="correct"/.test(keyed) && keyed.includes('✓ Correct answer') && /data-option="your-wrong"/.test(keyed), 'valid key no longer marked');
+    assert(!/data-option="correct"|data-option="your-wrong"|data-label="correct-answer"|>Correct</.test(none), 'an option is marked correct / wrong without a key');
+    const keyed = card({ ...base, correctOption: 'C' });
+    assert(!keyed.includes('Answer key unavailable') && /data-option="correct"/.test(keyed) && /data-label="correct-answer"[^>]*>(<svg[\s\S]*?<\/svg>)?Correct</.test(keyed) && /data-option="your-wrong"/.test(keyed), 'valid key no longer marked');
     return 'no fallbacks; card + 5 views';
   });
 

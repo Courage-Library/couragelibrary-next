@@ -177,7 +177,10 @@ const MIG = 'supabase/migrations/20261025000095_f5_memory_lock.sql';
     assert(!/streak|hurry|don['’]t lose|miss out/i.test(code(read('content/memory-lock.ts'))), 'no streak shaming / fake urgency (R11)');
     assert(/canAddToMemoryLock=\{isMemoryLockEnabled\(\)\}/.test(code(read('app/(focus)/practice/session/page.tsx'))) && /memoryLockEnabled: isMemoryLockEnabled\(\)/.test(code(read('services/assessment.service.ts'))), 'add button only with the flag');
     const runner = code(read('components/practice/practice-runner.tsx'));
-    assert(/props\.canAddToMemoryLock && !props\.memoryLock && result && <AddToMemoryLockButton/.test(runner) && /data-memory-lock-back-in=""/.test(runner), 'runner: add after an answer (practice), "Back in N days" (Memory Lock)');
+    // UI-3: the shared answer player — the add button sits in the feedback (shown only after an answer), and Memory Lock's
+    // "Back in N days" is the feedback's leading note (components/student/answer/answer-feedback.tsx, data-strong-note)
+    const fb = runner.slice(runner.indexOf('{result && verdict && ('), runner.indexOf('</AnswerFeedback>'));
+    assert(/props\.canAddToMemoryLock && !props\.memoryLock && <AddToMemoryLockButton/.test(fb) && /strongNote=\{result\.backIn \?\? null\}/.test(fb) && /data-strong-note=""/.test(read('components/student/answer/answer-feedback.tsx')), 'runner: add after an answer (practice), "Back in N days" (Memory Lock)');
   });
 
   await test('ML-07 Mistake Vault stays mistakes-only', () => {

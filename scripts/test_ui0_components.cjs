@@ -165,7 +165,10 @@ function checkServerOnly(files = walk(DIR, /\.tsx$/), readFn = read) {
     const s = readFn(f);
     assert(!/^\s*["']use client["']/m.test(s), `${f}: client code (the pieces must add 0 client JS)`);
     assert(!/className="[^"]*"|className=\{`[^`$]*`\}|className=\{"[^"]*"\}/.test(s), `${f}: a literal class name (styles only through the CSS Module)`);
-    assert(/from "\.\/student-ui\.module\.css"|from "\.\/buttons"/.test(s), `${f}: not on the shared CSS Module`);
+    // UI-3 (owner D5, 1 Jan 2027): the shared answer player (components/student/answer/) styles through its own modules
+    // (answer.module.css: question + options; player.module.css: feedback, progress, bar, review grid)
+    const mod = f.startsWith(`${DIR}/answer/`) ? /from "\.\/(answer|player)\.module\.css"/ : /from "\.\/student-ui\.module\.css"|from "\.\/buttons"/;
+    assert(mod.test(s), `${f}: not on the shared CSS Module`);
   }
   return `${files.length} server pieces, module classes only`;
 }

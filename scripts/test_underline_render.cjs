@@ -8,7 +8,7 @@
  *   U-02 every student screen: the question, the options and the explanation are underlined, no raw mark is left
  *   U-03 an unclosed [[u]] is plain text on every student screen, and nothing else is underlined
  *   U-04 <script>, <img onerror> and friends stay text on every student screen, also between the marks
- *   U-05 the result page (the fixture's own data): the open card and the one-line row
+ *   U-05 the result page (the fixture's own data): the open question (UI-3: one question at a time, every one shows its marks)
  *   U-06 the mock console, Daily 10Q, live tests and battles all use the two shared parts (question + options)
  *   U-07 admin views: the source shows no question text without the renderer; shortened previews say so; tooltips are clean
  *   U-08 the whole app: no other screen shows a question's text raw (a new screen fails here until it uses the renderer)
@@ -33,8 +33,13 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\
 const UNDER = 'components/questions/underline-text.tsx';
 const Q = 'components/assessment/question-renderer.tsx';
 const O = 'components/assessment/question-options.tsx';
-const CARD = 'components/assessment/question-review-card.tsx';
-const RESULT = 'components/assessment/result-view-client.tsx';
+// UI-3 (owner D5/D6, 1 Jan 2027): the mock review (CARD) and the server result page (RESULT); practice, the drill and the
+// review all show a question through the ONE shared answer player (STEM · OPTS · FEEDBACK)
+const CARD = 'components/assessment/result-review.tsx';
+const RESULT = 'components/assessment/result-view.tsx';
+const STEM = 'components/student/answer/question-stem.tsx';
+const OPTS = 'components/student/answer/option-list.tsx'; // the option rows (answer-options.tsx only adds the marks)
+const FEEDBACK = 'components/student/answer/answer-feedback.tsx';
 const LIVE = 'components/live-test/live-test-result-client.tsx';
 const PRACTICE = 'components/practice/practice-runner.tsx';
 const VAULT = 'components/mistakes/mistake-card.tsx';
@@ -157,7 +162,7 @@ const reviewOf = (x) => ({ questionText: x.q, options: opts(x), explanation: x.e
 const SCREENS = {
   'exam question': [Q, 'q', (L, x) => html(el(L(Q).QuestionRenderer, { questionNumber: 1, questionText: x.q, marks: 2, negativeMark: 0.5 }))],
   'exam options': [O, 'o', (L, x) => html(el(L(O).QuestionOptions, { options: opts(x), selectedOption: null, onSelectOption: nothing }))],
-  'result card': [CARD, 'qoe', (L, x) => html(el(L(CARD).QuestionReviewCard, { ...reviewOf(x), questionId: 'q1', questionVersionId: 'v1', questionImageUrl: null, optionsType: 'text', correction: null, memoryLockEnabled: false }))],
+  'result card': [CARD, 'qoe', (L, x) => html(el(L(CARD).ResultReview, { questions: [{ ...reviewOf(x), mockQuestionId: 'm1', questionId: 'q1', questionVersionId: 'v1', questionImageUrl: null, topicName: null, isMarked: false, correction: null }], passages: {}, memoryLockEnabled: false, initialFilter: 'all', initialQ: 1 }))],
   'live test result': [LIVE, 'qoe', (L, x) =>
     html(
       el(L(LIVE).LiveTestResultClient, {
@@ -276,27 +281,30 @@ async function ruleText(over = {}) {
 // ---------------------------------------------------------------------------------------------------------------- U-05
 async function ruleResult(over = {}) {
   const L = loader(over);
-  const page = await L(RESULT_FX).default({ searchParams: Promise.resolve({ underline: '1' }) });
+  const page = await L(RESULT_FX).default({ searchParams: Promise.resolve({ underline: '1', filter: 'all', q: '1' }) });
   const h = html(page);
-  const list = h.slice(h.indexOf('data-review-list=""'));
-  assert(h.includes('data-review-list=""'), 'the review list');
-  const visible = list.replace(/This mark has no pair[^<]*|One \[\[u\]\]two|Three \[\[\/u\]\] four/g, '');
+  assert(h.includes('data-result-section="review"'), 'the review');
+  const review = h.slice(h.indexOf('data-result-section="review"'));
+  const visible = review.replace(/This mark has no pair[^<]*|One \[\[u\]\]two|Three \[\[\/u\]\] four/g, '');
   assert(!/\[\[\/?u\]\]/.test(visible), 'a raw mark on the result page');
-  assert(/<div class="whitespace-pre-wrap[^"]*">[^<]*The judge gave a <u [^>]*>candid<\/u>/.test(list), 'the open card: question 1 is not underlined');
-  assert(/<u [^>]*>Proud<\/u>/.test(list) && /as in a <u [^>]*>frank<\/u> talk/.test(list) && /<u [^>]*>Candid<\/u> means frank/.test(list), 'the open card: options and explanation');
-  const rows = [...list.matchAll(/data-review-row="[^"]*">([\s\S]*?)<\/button>/g)].map((m) => m[1]);
-  assert(rows.length > 10, 'the one-line rows');
+  assert(/data-question-stem=""[\s\S]*?The judge gave a <u [^>]*>candid<\/u>/.test(review), 'the open question: question 1 is not underlined');
+  assert(/<u [^>]*>Proud<\/u>/.test(review) && /as in a <u [^>]*>frank<\/u> talk/.test(review) && /<u [^>]*>Candid<\/u> means frank/.test(review), 'the open question: options and explanation');
+  assert((review.match(/data-review-cell=/g) || []).length > 10, 'the question grid');
   assert(!/<script>window\.__pwned|<img src=x/.test(h), 'HTML on the result page');
-  // the same row with an underlined question, whichever card is open
+  // every question shows its marks when it is the open one
   const V = L(RESULT);
-  const find = (n) => (!n || typeof n !== 'object' ? null : Array.isArray(n) ? n.map(find).find(Boolean) : n.type === V.ResultViewClient ? n.props.data : find(n.props && n.props.children));
+  const find = (n) => (!n || typeof n !== 'object' ? null : Array.isArray(n) ? n.map(find).find(Boolean) : n.type === V.ResultView ? n.props.data : find(n.props && n.props.children));
   const data = find(page);
   assert(data, 'the fixture data');
   const all = { ...data, reviewQuestions: data.reviewQuestions.map((q) => ({ ...q, questionText: 'A [[u]]row[[/u]] of text.' })) };
-  const every = html(el(V.ResultViewClient, { data: all }));
-  const closed = [...every.matchAll(/data-review-row="[^"]*">([\s\S]*?)<\/button>/g)].map((m) => m[1]);
-  assert(closed.length > 10 && closed.every((r) => /A <u [^>]*>row<\/u> of text\./.test(r)) && !/\[\[u\]\]/.test(every), 'a one-line row shows the marks');
-  return `${closed.length} closed rows`;
+  const orders = all.reviewQuestions.slice(0, 12).map((q) => q.questionOrder);
+  for (const n of orders) {
+    const every = html(el(V.ResultView, { data: all, coinsEnabled: false, initialFilter: 'all', initialQ: n }));
+    const card = every.slice(every.indexOf('data-review-card='));
+    const vis = every.replace(/This mark has no pair[^<]*|One \[\[u\]\]two|Three \[\[\/u\]\] four/g, ''); // the fixture's own unpaired marks stay as typed
+    assert(/A <u [^>]*>row<\/u> of text\./.test(card) && !/\[\[u\]\]/.test(vis), `question ${n}: the open question does not show the marks`);
+  }
+  return `${orders.length} questions opened`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------- U-06
@@ -441,23 +449,21 @@ function ruleSafe(over = {}) {
   await go('U-02 every student screen underlines, no raw mark', ruleScreens, [
     ['exam question', Q, W('questionText'), '{questionText}'],
     ['exam options', O, W('option.text'), '{option.text}'],
-    ['result question', CARD, W('questionText'), '{questionText}'],
-    ['result option', CARD, W('opt.text'), '{opt.text}'],
-    ['result explanation', CARD, W('explanation'), '{explanation}'],
+    // UI-3: the ONE answer player — each control breaks practice, the drill and the mock review at once
+    ['player question (practice · drill · review)', STEM, W('text'), '{text}'],
+    ['player option', OPTS, W('o.text'), '{o.text}'],
+    ['player explanation', FEEDBACK, W('text'), '{text}'],
     ['live result question', LIVE, W('q.questionText'), '{q.questionText}'],
     ['live result option', LIVE, W('opt.text'), '{opt.text}'],
     ['live result explanation', LIVE, W('q.explanation'), '{q.explanation}'],
-    ['practice question', PRACTICE, W('view.text'), '{view.text}'],
-    ['practice option', PRACTICE, W('o.text'), '{o.text}'],
-    ['practice explanation', PRACTICE, W('result.explanation ?? C.noExplanation'), '{result.explanation ?? C.noExplanation}'],
     ['mistake card', VAULT, W('mistake.questionText'), '{mistake.questionText}'],
     ['mistake card name', VAULT, 'plainUnderline(mistake.questionText).slice', 'mistake.questionText.slice'],
     ['revise today', HEALTH, W('item.questionText'), '{item.questionText}'],
     ['mistake detail question', DETAIL, W('mistake.questionText'), '{mistake.questionText}'],
     ['mistake detail option', DETAIL, W('opt.text'), '{opt.text}'],
     ['mistake detail explanation', DETAIL, W('mistake.explanation'), '{mistake.explanation}'],
-    ['drill question', DRILL, W('currentQ.question_text'), '{currentQ.question_text}'],
-    ['drill option', DRILL, W('opt.content_text || opt.option_text'), '{opt.content_text || opt.option_text}'],
+    ['drill question off the player', DRILL, '<QuestionStem text={currentQ.question_text}', '<QuestionStem text={currentQ.question_text.replace(/\\[\\[\\/?u\\]\\]/g, "")}'],
+    ['practice question off the player', PRACTICE, '<QuestionStem text={view.text}', '<QuestionStem text={view.text.replace(/\\[\\[\\/?u\\]\\]/g, "")}'],
     ['drill result question', DRILLED, W('ev.question_text'), '{ev.question_text}'],
     ['drill result option', DRILLED, W('opt.content_text || opt.option_text'), '{opt.content_text || opt.option_text}'],
     ['drill result explanation', DRILLED, W('ev.explanation'), '{ev.explanation}'],
@@ -485,9 +491,9 @@ function ruleSafe(over = {}) {
     ['an option as HTML', O, W('option.text'), '<i dangerouslySetInnerHTML={{ __html: option.text }} />'],
     ['tags are removed, not shown', UNDER, 'const raw = text.slice(from, to);', 'const raw = text.slice(from, to).replace(/<[^>]*>/g, "");'],
   ]);
-  await go('U-05 the result page: open card and one-line rows', ruleResult, [
-    ['the one-line row', RESULT, W('q.questionText'), '{q.questionText}'],
-    ['the open card', CARD, W('questionText'), '{questionText}'],
+  await go('U-05 the result page: the open question shows the marks', ruleResult, [
+    ['the open question', STEM, W('text'), '{text}'],
+    ['the open question\'s options', OPTS, W('o.text'), '{o.text}'],
     ['the fixture lost its marks', RESULT_FX, 'a [[u]]candid[[/u]] reply', 'a candid reply'],
   ]);
   const PLAYER = 'app/(exam)/mock-tests/[id]/take/player-client.tsx';

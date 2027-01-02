@@ -551,11 +551,13 @@ async function ruleLanguageSubject(overrides = {}) {
 // ------------------------------------------------------------------------------------------------- R-11 F18
 function rulePracticeHeader(overrides = {}) {
   const r = overrides[RUNNER] ?? read(RUNNER);
-  const block = r.slice(r.indexOf('data-practice-progress=""'), r.indexOf('</div>', r.indexOf('<ProgressBar', r.indexOf('data-practice-progress=""'))));
-  assert(block.length > 0, 'no practice progress block');
-  assert(/<span className="font-medium text-fg">\{C\.progress\(index \+ 1, questions\.length\)\}<\/span>/.test(block), 'the question number is not on the left');
-  assert(/data-practice-score="">\{C\.scoreSoFar\(questions\.filter\(\(x\) => results\[x\.questionId\]\?\.isCorrect\)\.length\)\}/.test(block), 'the right side is not the running score');
-  assert(/<ProgressBar [^>]*hideLabel showValue=\{false\}/.test(block), 'the bar shows the question number a second time');
+  // UI-3 (re-pointed, rule kept): the shared player's meta line — the number once on the left, the running score on the
+  // right (+ the per-question clock); the progress dots say only "So far: n right, …" (never the number a second time)
+  const block = r.slice(r.indexOf('data-practice-progress=""'), r.indexOf('</div>', r.indexOf('<ProgressDots', r.indexOf('data-practice-progress=""'))));
+  assert(block.length > 0 && /<ProgressDots /.test(block), 'no practice progress block');
+  assert(/<p className=\{a\.meta\}>\s*<span>\{C\.progress\(index \+ 1, questions\.length\)\}<\/span>/.test(block), 'the question number is not on the left');
+  assert(/data-practice-score="">\{C\.scoreSoFar\(correct\)\}/.test(block) && /const correct = questions\.filter\(\(x\) => results\[x\.questionId\]\?\.isCorrect\)\.length;/.test(r), 'the right side is not the running score');
+  assert(/<ProgressDots states=\{questions\.map\(\(x\) => dot\(x\)\)\} current=\{index\} \/>/.test(block) && !/label=/.test(block.slice(block.indexOf('<ProgressDots'))), 'the dots say the question number a second time');
   const copy = loader({}, overrides)(PRACTICE_COPY);
   const C = (copy.PRACTICE_COPY || copy.default || copy).runner;
   assert(C && C.scoreSoFar(1) === '1 correct' && C.scoreSoFar(0) === '0 correct' && C.progress(1, 3) === 'Question 1 of 3', 'the copy');
@@ -711,7 +713,7 @@ function ruleMistakesCopy(overrides = {}) {
   await test('R-11 F18 practice header: number left, score right', async () => {
     rulePracticeHeader();
     return controls(rulePracticeHeader, [
-      ['number twice', RUNNER, 'hideLabel showValue={false}', 'showValue'],
+      ['number twice', RUNNER, 'current={index} />', 'current={index} label={C.progress(index + 1, questions.length)} />'],
       ['no score', PRACTICE_COPY, 'scoreSoFar: (n: number) => `${n} correct`,', 'scoreSoFar: (n: number) => `Question ${n}`,'],
     ]);
   });

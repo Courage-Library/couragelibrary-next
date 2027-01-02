@@ -7,7 +7,8 @@
  *   F4-04 percentile threshold: null below RANK_MIN_COHORT real students (test accounts / retakes excluded); exact rank
  *   F4-05 trend: abandoned attempts never shown; null below 2; a later retake is not "previous"
  *   F4-06 review filters All / Wrong / Skipped / Marked (keyless questions never "wrong")
- *   F4-07 page (RESULT-UX-1 layout): section order, ONE primary action in summary + next steps, no amber, standing omitted entirely when null, no
+ *   F4-07 page (UI-3 layout, owner D1–D10 1 Jan 2027): section order, ONE primary action in summary + next step, no amber, standing
+ *         omitted entirely when null and a BAND only when real (never a rank number, "of N" or the percentile number), no
  *         fabricated numbers (score card shows the server values; no average / topper / estimated rank)
  *   F4-08 builder: standing from cohortStanding (fail closed), trend excludes abandoned, practice links behind the flag
  * Run: node scripts/test_f4_result.cjs
@@ -49,6 +50,10 @@ const transpile = (module, filename) => {
 };
 require.extensions['.ts'] = transpile;
 require.extensions['.tsx'] = transpile;
+// UI-3: CSS Modules → class name = its key
+require.extensions['.css'] = (module) => {
+  module.exports = new Proxy({}, { get: (_, k) => (k === '__esModule' ? false : typeof k === 'string' ? k : undefined) });
+};
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const h = React.createElement;
@@ -59,7 +64,8 @@ const MOCKS = {
   // RESULT-UX-1: the page now reads its review filter from the URL, imports its CSS and the Memory Lock action
   'next/navigation': { useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push() {}, replace() {} }) },
   '@/lib/coins/flag-context': { useCoinsEnabled: () => false },
-  '@/components/result/result-ux.css': {},
+  // UI-3: the result page is server-rendered with one client review (components/assessment/result-view.tsx + result-review.tsx)
+  'next/image': { __esModule: true, default: (p) => h('img', { src: p.src, alt: p.alt }) },
   '@/app/(site)/memory-lock/actions': { addToMemoryLockAction: async () => 'ADDED' },
 };
 const origLoad = Module._load;
@@ -69,6 +75,8 @@ Module._load = function (request, parent, isMain) {
 };
 
 const RA = require(path.join(ROOT, 'lib/assessment/result-analysis.ts'));
+// UI-3 (1 Jan 2027, re-pointed, rule kept): the review filters live in review-filter.ts (built on RA.isWrong / isSkipped)
+const RF = require(path.join(ROOT, 'lib/assessment/review-filter.ts'));
 const { RANK_MIN_COHORT } = require(path.join(ROOT, 'lib/assessment/display-rules.ts'));
 
 // ---------- fixtures ----------
@@ -188,16 +196,17 @@ const input = (o = {}) => ({ questions: paper(), maxScore: 50, accuracyPercentag
 
   await test('F4-06 review filters', () => {
     const qs = paper();
-    const c = RA.reviewCounts(qs);
+    const c = RF.reviewCounts(qs);
     eq(c, { all: 25, wrong: 8, skipped: 4, marked: 1 }, 'counts');
-    assert(RA.filterReview(qs, 'wrong').every((x) => x.correctOption !== null && x.selectedOption !== null && !x.isCorrect), 'wrong = answered, keyed, incorrect');
-    assert(!RA.filterReview(qs, 'wrong').some((x) => x.correctOption === null), 'keyless never wrong');
-    eq(RA.filterReview(qs, 'marked').length, 1, 'marked');
-    eq(RA.REVIEW_FILTERS.map((f) => f.label), ['All', 'Wrong', 'Skipped', 'Marked'], 'filter labels');
+    assert(RF.filterReview(qs, 'wrong').every((x) => x.correctOption !== null && x.selectedOption !== null && !x.isCorrect), 'wrong = answered, keyed, incorrect');
+    assert(!RF.filterReview(qs, 'wrong').some((x) => x.correctOption === null), 'keyless never wrong');
+    eq(RF.filterReview(qs, 'marked').length, 1, 'marked');
+    eq(RF.REVIEW_FILTERS.map((f) => f.label), ['All', 'Wrong', 'Skipped', 'Marked'], 'filter labels');
   });
 
   // ---------- page render ----------
-  const { ResultViewClient } = require(path.join(ROOT, 'components/assessment/result-view-client.tsx'));
+  const { ResultView } = require(path.join(ROOT, 'components/assessment/result-view.tsx'));
+  const view = (data) => h(ResultView, { data, coinsEnabled: false, initialFilter: 'wrong', initialQ: null });
   const review = paper().map((x, i) => ({ ...x, mockQuestionId: `mq${i}`, questionId: null, questionVersionId: null, questionText: `Question ${i + 1}`, options: [{ key: 'A', text: 'a' }, { key: 'B', text: 'b' }], explanation: null, topicSlug: null }));
   const fixture = (o = {}) => ({
     result: { id: 'r', attemptId: 'att', totalQuestions: 24, attemptedCount: 20, correctCount: 12, incorrectCount: 8, unansweredCount: 4, totalScore: 20, maxScore: 48, accuracyPercentage: 60, timeSpentSeconds: 2730, rank: null, percentile: null },
@@ -216,26 +225,29 @@ const input = (o = {}) => ({ questions: paper(), maxScore: 50, accuracyPercentag
   });
   const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
-  // RESULT-UX-1 (re-pointed, rules kept): the page layout is the owner's RESULT-UX-1 spec (gated in full by
-  // scripts/test_result_ux1.cjs); F4 keeps its own rules on it — server numbers only, ONE primary action in the summary /
-  // next-steps area, no amber, no cohort numbers without a real standing, the standing exactly as computed.
+  // UI-3 (re-pointed, rules kept; owner D1–D10, 1 Jan 2027): the page layout is the approved mockup tab "Mock result"
+  // (gated in full by scripts/test_result_ux1.cjs and scripts/test_ui3_player.cjs); F4 keeps its own rules on it — server
+  // numbers only, ONE primary action in the summary / next-step area, no amber, no cohort numbers without a real standing,
+  // and with one only the band (D1: no rank number, no "of N", no percentile number).
   await test('F4-07 page: order, one primary, no amber, standing omitted when null, server numbers only', () => {
-    const html = renderToStaticMarkup(h(ResultViewClient, { data: fixture() }));
+    const html = renderToStaticMarkup(view(fixture()));
     const order = [...html.matchAll(/data-result-section="([\w-]+)"/g)].map((m) => m[1]);
-    eq(order, ['summary', 'next-steps', 'weak-topics', 'sections', 'review'], 'section order (no past attempts without a series)');
-    const top = html.slice(html.indexOf('data-result-section="summary"'), html.indexOf('data-result-section="weak-topics"'));
-    eq((top.match(/bg-cl-blue text-cl-white/g) || []).length, 1, 'exactly one primary action in the summary + next steps');
+    eq(order, ['summary', 'next-step', 'topics', 'sections', 'review'], 'section order (no past attempts without a series)');
+    const top = html.slice(html.indexOf('data-result-section="summary"'), html.indexOf('data-result-section="topics"'));
+    eq((top.match(/class="primary"/g) || []).length, 1, 'exactly one primary action in the summary + next step');
     const ambers = html.match(/\b(?:bg|text|border|border-l|from|to|via|ring)-(?:accent|amber|yellow|warning)-\d+|cl-timer-amber/g) || [];
     eq(ambers.length, 0, `ambers: ${ambers.join(', ')}`);
     const t = text(html);
     assert(!/\b(average|topper|highest score|all india)\b/i.test(t) && !/Rank \d|percentile \d|\d+(st|nd|rd|th) percentile/i.test(t) && !/data-standing/.test(html), 'no standing / cohort numbers when standing is null');
-    for (const s of ['20 <', '/ 48', '60%', 'Wrong · −4', 'Skipped · 0 marks', '45:30', '12', '8', '4']) assert(html.includes(s) || t.includes(s), `score card misses "${s}"`);
-    assert(t.includes('6.5 / 24') && t.includes('41.7%') && t.includes('25:00'), 'section numbers visible (not colour-only)');
+    for (const s of ['>20<', 'of 48 marks', 'wrong (−4)', 'skipped', 'time used 45:30', '>12<', '>8<', '>4<']) assert(html.includes(s) || t.includes(s), `score card misses "${s}"`);
+    assert(t.includes('6.5 / 24') && t.includes('41.7%') && t.includes('2m 05s per question'), 'section numbers visible (not colour-only)');
     assert(/data-filter-count="all">25</.test(html) && /data-filter-count="wrong">8</.test(html) && /data-filter-count="skipped">4</.test(html), 'filter counts');
-    // the standing renders only with real data, exactly as computed
-    const withAll = renderToStaticMarkup(h(ResultViewClient, { data: fixture({ standing: { rank: 20, percentile: 34, n: 30 } }) }));
+    // the standing renders only with real data, as a band (D1): percentile 34 → "Keep going", 81 → "Top 25%"; never 20 / 30 / 34
+    const withAll = renderToStaticMarkup(view(fixture({ standing: { rank: 20, percentile: 34, n: 30 } })));
     const tw = text(withAll);
-    assert(tw.includes('Rank 20 of 30') && tw.includes('percentile 34'), 'standing states rank, n and percentile');
+    assert(/data-band="Keep going"/.test(withAll) && !/Rank 20|of 30|percentile|\b34\b/i.test(tw), 'standing is the band only');
+    const top25 = renderToStaticMarkup(view(fixture({ standing: { rank: 5, percentile: 81, n: 30 } })));
+    assert(/data-band="Top 25%"/.test(top25) && !/\b81\b/.test(text(top25)), 'percentile 81 → "Top 25%", number hidden');
     return `${order.join(' → ')}; ambers ${ambers.length}`;
   });
 
@@ -251,10 +263,11 @@ const input = (o = {}) => ({ questions: paper(), maxScore: 50, accuracyPercentag
     assert(/status: att\.get\(x\.attempt_id\)\?\.status \?\? "abandoned"/.test(fn) && /buildTrend\(/.test(fn), 'trend: unknown / abandoned attempts excluded');
     assert(/if \(isPracticeEnabled\(\) && wrongTopicIds\.length > 0\)/.test(fn) && /servableTopicCounts\(sb, wrongTopicIds, examId \?\? "PUBLIC_EXAMS"\)/.test(fn), 'practice links only with practice on and servable questions');
     assert(/rank: standing\?\.rank \?\? null,\s*percentile: standing\?\.percentile \?\? null,/.test(fn), 'result.rank / percentile only from the standing');
-    const card = code(read('components/assessment/question-review-card.tsx'));
-    // RESULT-UX-1: "Learn more" is now the ONE primary "Learn: <topic>" button; LEARN-CANONICAL L1 (decision 118): its target is the
-    // direct /learn link (learnHref(slug, href); /articles/<slug> only as the legacy fallback)
-    assert(!/\/practice\?topic=/.test(card) && /<Link href=\{learnHref\(learningSlug, learningHref\)\}[^>]*data-learn-button="">[\s\S]{0,120}Learn: \{topicName/.test(card) && /<ReportQuestionButton/.test(card), 'review card: report kept, "Learn: <topic>", no dead practice link');
+    const card = code(read('components/assessment/result-review.tsx'));
+    // UI-3: the review card is the shared player's feedback; "Learn: <topic>" (components/student/answer/answer-feedback.tsx);
+    // LEARN-CANONICAL L1 (decision 118): its target is the direct /learn link (learnHref(slug, href); /articles/<slug> only as the legacy fallback)
+    assert(!/\/practice\?topic=/.test(card) && /learn=\{q\.learningSlug \? \{ href: learnHref\(q\.learningSlug, q\.learningHref\), topic: q\.topicName \} : null\}/.test(card) && /<ReportQuestionButton/.test(card), 'review card: report kept, "Learn: <topic>", no dead practice link');
+    assert(/\`Learn: \$\{learn\.topic/.test(code(read('components/student/answer/answer-feedback.tsx'))), 'the player says "Learn: <topic>"');
   });
 
   console.log(`\nF4 result: ${passed}/${passed + failed} passed`);

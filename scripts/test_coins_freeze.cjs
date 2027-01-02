@@ -100,7 +100,9 @@ test('CF-06 BRAND-3 fix 1: with COINS_ENABLED off NO coin UI renders (balance, e
   }
   // every coin-UI block (marked data-coin-ui) sits inside a flag check
   const GUARDED = {
-    'components/assessment/result-view-client.tsx': /\{coinsEnabled && rewards && rewards\.totalCoinsEarned > 0 &&/,
+    // UI-3: the server result page gets the switch from the page (isCoinsEnabled()); gated in full by UI3-PLAYER PL-2
+    'components/assessment/result-view.tsx': /\{coinsEnabled && rewards && rewards\.totalCoinsEarned > 0 && \(/,
+    'app/(site)/mock-tests/[id]/result/page.tsx': /coinsEnabled=\{isCoinsEnabled\(\)\}/,
     'components/gamification/streak-recovery-modal.tsx': /\{coinsEnabled && \(\s*<Link\s*href="\/store"/,
     'app/(site)/battles/[id]/arena-client.tsx': /\{coinsEnabled && \(/,
     'components/flashcards/flashcard-completion.tsx': /\{coinsEnabled && \(/,

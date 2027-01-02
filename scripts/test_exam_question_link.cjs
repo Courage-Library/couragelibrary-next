@@ -237,7 +237,7 @@ check('R-3 landing totals stay site-wide (no exam filter)', () => {
   must(/\.from\("questions"\)/.test(s) && !/exam_id/.test(s), 'the landing question total gained an exam filter');
   return true;
 });
-const STAY_BY_TOPIC = ['services/mistake.service.ts', 'services/mistakes/drill-payload.ts', 'lib/memory-lock/server.ts', 'lib/memory-lock/scheduler.ts', 'services/adaptive/adaptive-analytics.service.ts', 'services/mistake-longitudinal-intelligence.service.ts', 'components/assessment/question-review-card.tsx'];
+const STAY_BY_TOPIC = ['services/mistake.service.ts', 'services/mistakes/drill-payload.ts', 'lib/memory-lock/server.ts', 'lib/memory-lock/scheduler.ts', 'services/adaptive/adaptive-analytics.service.ts', 'services/mistake-longitudinal-intelligence.service.ts', 'components/assessment/result-review.tsx'];
 const r4 = (srcOf) => {
   const hits = STAY_BY_TOPIC.filter((f) => /exam_id/.test(srcOf(f)));
   must(hits.length === 0, `an exam filter entered a stay-by-topic feature: ${hits.join(', ')}`);

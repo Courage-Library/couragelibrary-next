@@ -308,7 +308,7 @@ function offSizeUses(s) {
   return out;
 }
 // illustrations / charts / logos with their own approved designs (rule 5) — not icons
-const SVG_EXEMPT = new Set(['components/avatar/courage-avatar.tsx', 'components/onboarding/veer.tsx', 'components/coins/coin.tsx', 'components/coins/coin-large.tsx', 'components/result/trend-chart.tsx', 'components/ui/progress.tsx', 'components/assessment/candidate-security-watermark.tsx', 'components/auth/auth-carousel.tsx', 'app/(site)/admin/_dashboard/dashboard-view.tsx', 'components/admin/questions/review-polish.tsx', 'components/footer/social-icon.tsx', TWINS_REL]);
+const SVG_EXEMPT = new Set(['components/avatar/courage-avatar.tsx', 'components/onboarding/veer.tsx', 'components/coins/coin.tsx', 'components/coins/coin-large.tsx', 'components/ui/progress.tsx', 'components/assessment/candidate-security-watermark.tsx', 'components/auth/auth-carousel.tsx', 'app/(site)/admin/_dashboard/dashboard-view.tsx', 'components/admin/questions/review-polish.tsx', 'components/footer/social-icon.tsx', TWINS_REL]);
 const handDrawn = (f, s) => (SVG_EXEMPT.has(f) || !/\.(tsx|jsx)$/.test(f) ? 0 : (s.match(/<svg\b/g) || []).length);
 function checkRatchets(over = {}) {
   let off = 0;

@@ -404,15 +404,16 @@ async function ruleSwitch(overrides = {}) {
 
 // ---------------------------------------------------------------------------------------------------------- B-11
 const TAG_FILES = [
-  'app/(site)/mistakes/[id]/page.tsx', 'components/assessment/question-review-card.tsx', 'components/assessment/result-view-client.tsx', 'components/mistakes/mistake-card.tsx', 'components/practice/practice-runner.tsx', 'components/questions/past-paper-tag.tsx',
+  // UI-3: the mock review is result-review (the old review card and client view are gone); it and practice hand the tag
+  // to the answer player's stem slot — the stem itself never knows the tag (the drill passes none and does not load it)
+  'app/(site)/mistakes/[id]/page.tsx', 'components/assessment/result-review.tsx', 'components/mistakes/mistake-card.tsx', 'components/practice/practice-runner.tsx', 'components/questions/past-paper-tag.tsx',
   ENGINE, PRACTICE, 'lib/questions/versions-server.ts', RESULT, 'services/mistake.service.ts',
 ];
 function ruleStudentTag(overrides = {}) {
   const src = (f) => overrides[f] ?? read(f);
   for (const [f, re] of [
-    ['components/practice/practice-runner.tsx', /<PastPaperTag tag=\{q\.pyqTag\} \/>/],
-    ['components/assessment/question-review-card.tsx', /<PastPaperTag tag=\{pyqTag\}/],
-    ['components/assessment/result-view-client.tsx', /pyqTag: q\.pyqTag,/],
+    ['components/practice/practice-runner.tsx', /<QuestionStem [^>]*tag=\{<PastPaperTag tag=\{q\.pyqTag\} \/>\}/],
+    ['components/assessment/result-review.tsx', /<QuestionStem [^>]*tag=\{<PastPaperTag tag=\{q\.pyqTag\} \/>\}/],
     ['components/mistakes/mistake-card.tsx', /<PastPaperTag tag=\{mistake\.pyqTag\} \/>/],
     ['app/(site)/mistakes/[id]/page.tsx', /<PastPaperTag tag=\{mistake\.pyqTag\}/],
   ]) assert(re.test(src(f)), `${f} does not show the tag`);
@@ -548,7 +549,8 @@ function ruleMigration(overrides = {}) {
     ['no guard', QF_ACTIONS, 'export async function qfSetTimeSensitiveAction(questionId: string, value: boolean) {\n  const __auth = await guardAdminAction({ permission: "questions.edit" });', 'export async function qfSetTimeSensitiveAction(questionId: string, value: boolean) {\n  const __auth = { ok: true } as const;'],
   ]);
   await run('B-11 the student tag: practice, results, Mistake Vault; never in a timed mock', ruleStudentTag, [
-    ['not in practice', 'components/practice/practice-runner.tsx', '<PastPaperTag tag={q.pyqTag} />', ''],
+    ['not in practice', 'components/practice/practice-runner.tsx', ' tag={<PastPaperTag tag={q.pyqTag} />} eager />', ' eager />'],
+    ['not in the review', 'components/assessment/result-review.tsx', ' tag={<PastPaperTag tag={q.pyqTag} />} compact />', ' compact />'],
     ['in the mock player', 'components/assessment/question-renderer.tsx', 'export', '/* PastPaperTag */ export'],
     ['the mock player reads it', RESULT, 'static async getTestResult', 'static x = "question_sources("; static async getTestResult'],
   ]);

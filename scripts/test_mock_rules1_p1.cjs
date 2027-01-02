@@ -234,9 +234,10 @@ const cohort = (n, f = () => ({})) => Array.from({ length: n }, (_, i) => row(i,
   await test('N-01 the note: plain text for a later attempt only, never with a rank', () => {
     const React = require('react');
     const { renderToStaticMarkup } = require('react-dom/server');
-    const rv = code(read('components/assessment/result-view-client.tsx'));
+    // UI-3: the result page is components/assessment/result-view.tsx (server); the position is the band (D1) before the note
+    const rv = code(read('components/assessment/result-view.tsx'));
     assert(/\) : unrankedPractice \? \(/.test(rv) && /data-rank-note="practice"/.test(rv), 'note branch after the standing branch');
-    const note = rv.slice(rv.indexOf('data-rank-note="practice"'), rv.indexOf('</p>', rv.indexOf('data-rank-note="practice"')));
+    const note = rv.slice(rv.indexOf('data-rank-note="practice"'), rv.indexOf('</span>', rv.indexOf('data-rank-note="practice"')));
     assert(/Practice attempt, unranked\. Only your first attempt of a mock is ranked\./.test(note) && !/<(a|Link|button|strong|Icon)\b/.test(note), 'plain text, no link / emphasis');
     const svcTypes = read('services/assessment.service.ts');
     assert(/unrankedPractice: boolean;/.test(svcTypes), 'typed on the summary');

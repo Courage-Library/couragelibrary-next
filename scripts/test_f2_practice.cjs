@@ -15,8 +15,10 @@
  *   T-07 set selection: never-seen first, then least recently answered; set sizes 5 / 10 / 20; the diagnostic mixes
  *        the exam's sections (round-robin, no duplicates, 10)
  *   T-08 topics with 0 servable questions are hidden (examSections with a fake PostgREST)
- *   T-09 one amber primary per screen (question, result, end of set, chooser); touch targets ≥ 48 px
- *   T-10 end-of-set takeaways: 2–3 task-focused lines, nothing about the person (R3)
+ *   T-09 one primary per screen (question, result, end of set, chooser); touch targets ≥ 48 px (UI-3: the shared answer
+ *        player + the finish-screen pattern; the primary is the student-ui "primary" button)
+ *   T-10 end of set (UI-3, approved mockup "Practice · summary"): the score, the vault count, "Your mistakes" with a
+ *        Review each; every line about the task, nothing about the person (R3); no generated takeaways
  *   T-11 flag OFF: /practice is the Mistake-drills hub, /practice/session is 404, reports use the pre-093 path
  *   T-12 migration 093 static: practice_answers owner-only read + no client writes; SECDEF search_path ''; errata
  *        client INSERT / SELECT revoked; allow-list entries; report button on practice, mock review and drills
@@ -60,6 +62,10 @@ const transpile = (module, filename) => {
 };
 require.extensions['.ts'] = transpile;
 require.extensions['.tsx'] = transpile;
+// UI-3: the shared answer player and the chooser use CSS Modules → class name = its key
+require.extensions['.css'] = (module) => {
+  module.exports = new Proxy({}, { get: (_, k) => (k === '__esModule' ? false : typeof k === 'string' ? k : undefined) });
+};
 class NotFoundSignal extends Error {}
 let checkCalls = [];
 let reportCalls = [];
@@ -83,7 +89,8 @@ const html = (el) => renderToStaticMarkup(el);
 const text = (s) => s.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ').replace(/&#x27;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ');
 // BRAND-3 (#84, R4 revised): the ONE primary = solid blue-700 (bg-brand; it was the amber fill). Name kept for history.
 // a native <dialog> (e.g. "Report this question") is its own screen when open — its primary is not counted here
-const amber = (s) => (s.replace(/<dialog\b[\s\S]*?<\/dialog>/g, '').match(/class="[^"]*\bbg-brand\b/g) || []).length;
+// UI-3: + the student-ui "primary" button (components/student/buttons.tsx; a CSS Module class, here its key)
+const amber = (s) => (s.replace(/<dialog\b[\s\S]*?<\/dialog>/g, '').match(/class="(?:[^"]*\s)?(?:bg-brand|primary)(?=[\s"])/g) || []).length;
 
 /** A fake PostgREST: from(table) → chainable filters; the result is whatever `data[table]` returns for the filters. */
 function fakeSupabase(data) {
@@ -282,13 +289,18 @@ const ROW = (qid, vid, lang = 'en', extra = {}) => ({
     const q = E.toPracticeQuestion(ROW('q1', 'v1'), [], 't1');
     const runner = html(h(PracticeRunner, { setId: 's', mode: 'TOPIC', title: 'T', questions: [q], topicNames: {}, articles: {}, againHref: '/a', nextTopicHref: '/n', chooseHref: '/practice' }));
     assert(amber(runner) === 1, `question screen: ${amber(runner)} amber`);
-    assert((runner.match(/<label class="[^"]*min-h-12/g) || []).length === 4, 'options ≥ 48 px');
-    assert(/data-report-question=""[^>]*class="[^"]*min-h-12|class="[^"]*min-h-12[^"]*"[^>]*data-report-question/.test(runner), 'report button ≥ 48 px');
+    const css = read('components/student/answer/answer.module.css') + read('components/student/answer/player.module.css');
+    const minH = (sel) => Number(((css.match(new RegExp(`\\n\\${sel} \\{[^}]*?min-height: (\\d+)px`)) || [])[1]) || 0);
+    assert((runner.match(/<label class="option[\s"]/g) || []).length === 4 && minH('.option') >= 48, `options ≥ 48 px (${minH('.option')})`);
     const src = read('components/practice/practice-runner.tsx');
-    // F5: the Memory Lock end screen (a separate return) has its own single amber "Back to Memory Lock" → 4 in the file
-    const mlEnd = src.slice(src.indexOf('data-memory-lock-end'), src.indexOf('if (finished || !q || !view) {\n    const rows'));
-    assert((mlEnd.match(/variant="primary"/g) || []).length === 1, 'Memory Lock end: ONE primary');
-    assert((src.match(/variant="primary"/g) || []).length === 4 && /\{result \? \(\s*<PillButton variant="primary" onClick=\{next\}>[\s\S]*?\) : \(\s*<PillButton variant="primary" onClick=\{check\}/.test(src), 'result screen: Next replaces Check (still one amber); end: Practice again only');
+    // UI-3: "Report" sits with the feedback after the check (approved mockup), as a quiet ≥ 48 px control
+    assert(/<ReportQuestionButton [^>]*className=\{a\.quiet\}/.test(src) && minH('.quiet') >= 48 && minH('.lnk') >= 48 && minH('.chip') >= 48, 'report button / quiet links / filter chips ≥ 48 px');
+    // F5: the Memory Lock end screen (a separate return) has ONE primary "Back to Memory Lock"
+    const mlEnd = src.slice(src.indexOf('data-memory-lock-end'), src.indexOf('const misses ='));
+    assert((mlEnd.match(/primary=\{/g) || []).length === 1 && !/secondary=\{/.test(mlEnd), 'Memory Lock end: ONE primary');
+    assert((src.match(/<BarButton kind="primary"/g) || []).length === 2 && /\{result \? \(\s*<BarButton kind="primary" onClick=\{next\}[\s\S]*?\) : \([\s\S]*?<BarButton kind="primary" onClick=\{check\}/.test(src), 'result screen: Next replaces Check (still one primary)');
+    const end = src.slice(src.indexOf('const misses ='), src.indexOf('const misses =') + 4000);
+    assert((end.match(/primary=\{/g) || []).length === 1, 'end of set: one primary ("N more")');
     // chooser
     process.env.PRACTICE_ENABLED = 'true';
     MOCKS['@/lib/supabase/server'] = { createServerSupabaseClient: async () => ({}) };
@@ -296,29 +308,37 @@ const ROW = (qid, vid, lang = 'en', extra = {}) => ({
     MOCKS['@/lib/practice/server'] = {
       practiceExams: async () => [{ id: 'e1', slug: 'ssc-cgl', title: 'SSC CGL', mine: true }],
       examSections: async () => [{ id: 's1', name: 'Quant', topics: [{ id: 't1', name: 'Algebra', count: 12 }] }, { id: 's2', name: 'English', topics: [] }],
+      // UI-3 (owner D7): "Suggested for you" = open mistakes per topic (the student's own Mistake Vault rows)
+      openMistakesByTopic: async () => new Map([['t1', 2]]),
     };
     const page = require(path.join(ROOT, 'app/(site)/practice/page.tsx')).default;
     const chooser = html(await page({ searchParams: Promise.resolve({}) }));
-    assert(/data-practice-chooser/.test(chooser) && amber(chooser) === 1, `chooser: ${amber(chooser)} amber`);
+    // UI-3 (owner, 2 Jan 2027): the chooser draws the UI-0 buttons from its own copies (chooser-parts.tsx, same data hooks)
+    // so the one primary is data-student-button="primary" (no student-ui class on this route: ROUTE-JS-BUDGET)
+    const primaries = amber(chooser) + (chooser.match(/data-student-button="primary"/g) || []).length;
+    assert(/data-practice-chooser/.test(chooser) && primaries === 1, `chooser: ${primaries} primary`);
     assert(/Algebra/.test(text(chooser)) && /12 questions/.test(text(chooser)) && /Mistake drills/.test(text(chooser)) && /href="\/mistakes\/drill"/.test(chooser), 'topics + drills entry');
-    const cards = chooser.split(/(?=<div class="[^"]*" data-(?:topic-card|drills-entry)="">)/).slice(1).map((c) => c.slice(0, c.indexOf('</li>') > 0 ? c.indexOf('</li>') : c.indexOf('</section>')));
-    assert(cards.length === 2 && cards.every((c) => (c.match(/<a\b/g) || []).length === 1), 'single-link cards');
-    assert((chooser.match(/class="[^"]*size-12[^"]*"[^>]*>(5|10|20)</g) || []).length === 3, 'set size controls ≥ 48 px');
+    // UI-3: rows, each ONE link (suggested · topics · drills); 5 / 10 / 20 one segmented choice, each ≥ 48 px
+    const rows = [...chooser.matchAll(/<li\b[\s\S]*?<\/li>/g)].map((m) => m[0]);
+    assert(rows.length >= 3 && rows.every((r) => (r.match(/<a\b/g) || []).length === 1), `single-link rows (${rows.length})`);
+    assert(/data-practice-suggested=""/.test(chooser) && /2 open mistakes/.test(text(chooser)) && /Start 10 questions · Algebra/.test(text(chooser)), 'suggested by open mistakes + the one button names what starts');
+    const seg = (chooser.match(/<nav aria-label="Questions per set"[^>]*>([\s\S]*?)<\/nav>/) || [])[1] || '';
+    const ccss = read('app/(site)/practice/chooser.module.css');
+    assert((seg.match(/<a\b[^>]*>(5|10|20)<\/a>/g) || []).length === 3 && /aria-current="true"[^>]*>10</.test(seg) && /\.seg a \{[^}]*min-height: (4[89]|[5-9]\d)px/.test(ccss) && /\.page \[data-student-button\] \{[^}]*min-height: (4[89]|[5-9]\d)px/.test(ccss) && /\.page \[data-row-link\] \{[^}]*min-height: (4[89]|[5-9]\d)px/.test(ccss), 'set size controls, buttons and row links ≥ 48 px');
     return 'question 1 · chooser 1 · end 1';
   });
 
-  await test('T-10 takeaways: 2–3 task-focused lines, nothing about the person (R3)', () => {
-    const rows = [
-      { questionId: '1', topicName: 'Algebra', isCorrect: false, answered: true },
-      { questionId: '2', topicName: 'Algebra', isCorrect: true, answered: true },
-      { questionId: '3', topicName: 'Series', isCorrect: false, answered: false },
-    ];
-    const t = E.takeaways(rows);
-    assert(t.length >= 2 && t.length <= 3, String(t.length));
-    assert(/1 question to revisit/.test(t[0]) && /1 question was left unanswered/.test(t[1]), t.join(' | '));
-    const all = [...t, ...E.takeaways([{ questionId: '1', topicName: 'A', isCorrect: true, answered: true }])].join(' ');
+  await test('T-10 end of set: score, vault count, "Your mistakes" with Review; nothing about the person (R3)', () => {
+    const { PracticeRunner } = require(path.join(ROOT, 'components/practice/practice-runner.tsx'));
+    const P = require(path.join(ROOT, 'content/practice.ts')).PRACTICE_COPY.player;
+    const lines = [P.vaultCount(1), P.vaultCount(3), P.mistakes, P.picked('B', 'A'), P.skipped('C'), P.notAnswered, P.more(10), P.done, P.savedToVault, P.valueLabel(10), P.meta('Algebra')];
+    const all = lines.join(' ');
     assert(!/\byou are\b|\byou're\b|great job|well done|smart|weak student|lazy|careless|bad at|failed|fail\b/i.test(all), `person-directed: ${all}`);
-    return t.join(' | ');
+    assert(P.vaultCount(1) === '1 question saved to your Mistake Vault.' && P.picked('B', 'A') === 'Picked B · correct A', 'end-of-set lines');
+    const src = read('components/practice/practice-runner.tsx');
+    assert(/data-review-question=\{i \+ 1\}/.test(src) && /setFinished\(false\);\s*setIndex\(i\);/.test(src) && /list=\{/.test(src), 'each mistake has a Review that returns to it');
+    assert(!('takeaways' in E) && !/takeaway/i.test(src), 'generated takeaways are gone (UI-3: the mistakes list replaces them)');
+    return lines.slice(0, 3).join(' | ');
   });
 
   await test('T-11 flag OFF: drills hub, session 404, reports via the pre-093 path', async () => {
@@ -357,9 +377,9 @@ const ROW = (qid, vid, lang = 'en', extra = {}) => ({
       const e = al.functions[k];
       assert(e && e.class === 'A' && JSON.stringify(e.client) === '["authenticated"]' && e.search_path === '""', `allow-list ${k}`);
     }
-    assert(read('components/assessment/question-review-card.tsx').includes('<ReportQuestionButton questionId={questionId}') && /questionId: q\.questionId,/.test(read('components/assessment/result-view-client.tsx')) && read('components/assessment/question-review-card.tsx').includes('{questionId && <ReportQuestionButton questionId={questionId} questionVersionId={questionVersionId ?? null} iconOnly'), 'mock review'); // RESULT-UX-1: props via cardProps(); the report control is the icon variant
+    assert(read('components/assessment/result-review.tsx').includes('{q.questionId && <ReportQuestionButton key={`rp-${q.questionId}`} questionId={q.questionId} questionVersionId={q.questionVersionId ?? null} className={a.quiet} />}'), 'mock review'); // UI-3: the answer review (components/assessment/result-review.tsx)
     assert(read('components/mistakes/mistake-drill-result.tsx').includes('<ReportQuestionButton questionId={ev.question_id} questionVersionId={null} />'), 'drills');
-    assert(read('components/practice/practice-runner.tsx').includes('<ReportQuestionButton questionId={q.questionId} questionVersionId={view.versionId} />'), 'practice');
+    assert(read('components/practice/practice-runner.tsx').includes('<ReportQuestionButton questionId={q.questionId} questionVersionId={view.versionId} className={a.quiet} />'), 'practice');
     return 'RLS · SECDEF · grants · allow-list · 3 surfaces';
   });
 

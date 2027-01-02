@@ -86,7 +86,8 @@ const MIG = read('supabase/migrations/20261227000192_passage_groups_p2a.sql');
 const ROLL = read('docs/database/rollback/192_rollback.sql');
 const SVC = read('services/assessment.service.ts');
 const PLAYER = read('app/(exam)/mock-tests/[id]/take/player-client.tsx');
-const RESULT = read('components/assessment/result-view-client.tsx');
+// UI-3: the answer review (one layout on every width) is components/assessment/result-review.tsx
+const RESULT = read('components/assessment/result-review.tsx');
 const BLOCK = read('components/assessment/passage-block.tsx');
 const FOLD = read('components/assessment/passage-fold.tsx');
 const PALETTE = read('components/assessment/question-palette.tsx');
@@ -228,7 +229,7 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
     const html = renderToStaticMarkup(h(PassageReview, { group: 'p2', passage: { kind: 'reading', title: null, text: 'Some passage text' }, members, current: 20, onGo: () => {} }));
     assert(html.includes('Set 2 · 3 of 5 right'), 'score line');
     assert(html.includes('Other questions from this passage') && html.includes('Q 18') && !html.includes('Q 20<'), 'other questions, without the current one');
-    assert(/\{isOpen && q\.passage && passages\[q\.passage\.group\] \? \(/.test(RESULT) && /\{q\?\.passage && passages\[q\.passage\.group\] && \(/.test(RESULT), 'PassageReview only for a question with a passage (list + phone review)');
+    assert(/\{q\.passage && passages\[q\.passage\.group\] && \(\s*<PassageReview /.test(RESULT) && (RESULT.match(/<PassageReview /g) || []).length === 1, 'PassageReview only for a question with a passage (one review layout)');
     const r = SVC.slice(SVC.indexOf('static async getTestResult'));
     assert(/passage_version_id, passage_position, passage_versions\(title, passage_text, passages\(kind\)\)/.test(r.slice(0, 4000)) && /passage: passageRefs\[i\],/.test(r) && /reviewQuestions,\n\s+passages,\n/.test(r), 'result: the pinned passage + refs + passages');
   });

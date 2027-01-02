@@ -136,7 +136,9 @@ async function checkPage(pageSrc) {
         getAttemptSubmissionStatus: async (id, viewer) => { calls.push(['status', id, viewer]); return null; },
       },
     },
-    '@/components/assessment/result-view-client': { ResultViewClient: () => null },
+    // UI-3: the server-rendered result view + the coins switch it is given (the loaders above return null, so never reached)
+    '@/components/assessment/result-view': { ResultView: () => null },
+    '@/lib/coins/flag': { isCoinsEnabled: () => false },
     // MOCK-RULES 2a: the attempts card's modules (the loaders above return null, so they are never reached)
     '@/components/assessment/mock-rule-box': { MockAttemptsPanel: () => null },
     '@/services/mock-rules.service': { MockRulesService: { myAttempts: async () => { throw new Error('not reached'); }, decision: async () => { throw new Error('not reached'); } } },

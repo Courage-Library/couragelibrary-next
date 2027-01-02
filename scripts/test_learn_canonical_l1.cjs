@@ -262,9 +262,11 @@ function checkLearnHref(U) {
   const steps = U.nextSteps({ weak: stats, wrongCount: 1, practiceEnabled: false, practiceTopicIds: new Set(), examSlug: null, idealSeconds: 36 });
   assert(steps[0] && steps[0].kind === 'learn' && steps[0].href === NODE_HREF, `next step "Open lesson" → ${steps[0] && steps[0].href}`);
 }
+// UI-3 (re-pointed, rule kept): card = the answer review (components/assessment/result-review.tsx, the shared player's
+// "Learn: <topic>"); view = the server result page, whose one learn target is the next step from result-ux nextSteps()
 function checkResultWiring(card, view, svc, content) {
-  assert(/<Link href=\{learnHref\(learningSlug, learningHref\)\}/.test(card) && /learningHref = null,/.test(card), 'review card: "Learn: <topic>" uses the direct link');
-  assert(/<Link href=\{learnHref\(t\.learningSlug, t\.learningHref\)\}/.test(view) && /learningHref: q\.learningHref,/.test(view), 'weak-topic list + card props pass the direct link');
+  assert(/learn=\{q\.learningSlug \? \{ href: learnHref\(q\.learningSlug, q\.learningHref\), topic: q\.topicName \} : null\}/.test(card), 'review card: "Learn: <topic>" uses the direct link');
+  assert(/nextSteps\(\{ weak,/.test(view) && /<PrimaryButton href=\{step\.href\}>/.test(view) && /href: learnHref\(learn\.learningSlug!, learn\.learningHref\)/.test(UX_SRC), 'the next step passes the direct link');
   assert(/learningHref: learningRes\?\.learningHref \|\| null,/.test(svc), 'assessment service passes the link');
   assert(/learningHref: top\.href,/.test(content), "content service: the resolver's own href");
   assert(!/learnHref\((learningSlug|t\.learningSlug|learn\.learningSlug!)\)/.test(card + view + UX_SRC), 'no slug-only learn link left');
@@ -323,7 +325,7 @@ function checkSitemapSource(src) {
   });
   await test('L1-07 test-result "Learn more": direct /learn link; only a /learn path is trusted; wiring', () => {
     checkLearnHref(U);
-    checkResultWiring(read('components/assessment/question-review-card.tsx'), read('components/assessment/result-view-client.tsx'), read('services/assessment.service.ts'), read('services/content.service.ts'));
+    checkResultWiring(read('components/assessment/result-review.tsx'), read('components/assessment/result-view.tsx'), read('services/assessment.service.ts'), read('services/content.service.ts'));
   });
   await test('L1-08 sitemap section C lists only servable rows (MDX, stale, unpublished, inactive unit refused)', async () => {
     checkRule(S);
@@ -355,10 +357,10 @@ function checkSitemapSource(src) {
     await caught('learnHref trusts any href', () => checkLearnHref(uxMut(HREF_RULE, 'href ? href : `/articles/${slug}`')));
     await caught('topicStats drops the link', () => checkLearnHref(uxMut('      t.learningHref = q.learningHref ?? null;\n', '')));
     await caught('review card back to the slug-only link', () =>
-      checkResultWiring(mut(read('components/assessment/question-review-card.tsx'), 'learnHref(learningSlug, learningHref)', 'learnHref(learningSlug)'), read('components/assessment/result-view-client.tsx'), read('services/assessment.service.ts'), read('services/content.service.ts'))
+      checkResultWiring(mut(read('components/assessment/result-review.tsx'), 'learnHref(q.learningSlug, q.learningHref)', 'learnHref(q.learningSlug)'), read('components/assessment/result-view.tsx'), read('services/assessment.service.ts'), read('services/content.service.ts'))
     );
     await caught('content service without the href', () =>
-      checkResultWiring(read('components/assessment/question-review-card.tsx'), read('components/assessment/result-view-client.tsx'), read('services/assessment.service.ts'), mut(read('services/content.service.ts'), '        learningHref: top.href,\n', ''))
+      checkResultWiring(read('components/assessment/result-review.tsx'), read('components/assessment/result-view.tsx'), read('services/assessment.service.ts'), mut(read('services/content.service.ts'), '        learningHref: top.href,\n', ''))
     );
     const smMut = mut(SITEMAP_SRC, '        if (!doc.canonical_slug || !isServableDocumentRow(doc)) continue;', '        if (!doc.canonical_slug) continue;');
     await caught('sitemap filter removed (source)', () => checkSitemapSource(smMut));

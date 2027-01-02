@@ -13,17 +13,18 @@
  *       → fewer shown
  *   R-6 formatting: "−0.5 / 200" with the proper minus, no space after it; delta "+11.0" / "−4.0"; clock; no
  *       "% of maximum" anywhere
- *   R-7 review filters: All / Wrong / Skipped / Correct with counts; opens on Wrong when wrong > 0; URL query parsed
- *       safely; Next wrong
+ *   R-7 review filters (pure rules of result-ux): All / Wrong / Skipped / Correct with counts; opens on Wrong when
+ *       wrong > 0; URL query parsed safely; Next wrong. (UI-3: the page's review uses F4's All / Wrong / Skipped / Marked.)
  *   R-8 verdict: deterministic rule set (no AI)
- *   R-9 page (real render, fixtures): order + one h1; "Your answer" / "Correct answer" / "Not answered" as text; ONE
- *       "Explanation" label, no "Here's why"; Learn → the existing learning target; icon buttons with aria-labels;
- *       Mistake Vault icon on wrong answers only; Practice hidden for topics that cannot be practised (UXFIX1 X-10 spelling); filters written to
- *       the URL; past attempts collapsed (aria-expanded=false, hidden list); chart text alternative; rank note vs real
- *       standing; Re-attempt absent; no emoji in the rendered DOM
- *   R-10 phone: bottom bar stacked above the student nav (68 px + safe area — the nav's own height), only with wrong
- *       answers; review mode hides the student nav (CSS scoped to <html data-result-review>, < 1024 px) and shows
- *       Prev · n / N · Next wrong
+ *   R-9 page (UI-3 layout, owner D1–D10 1 Jan 2027 — approved mockup tabs "Mock result" + "Answer review"; real render,
+ *       fixtures): order + one h1; ONE big number "of max marks"; delta vs the same group; right / wrong (−marks) /
+ *       skipped; position as a band only (D1) else the plain note; ONE next step; by topic (slowest named); by section
+ *       with pace as text; review opens on Wrong with counts, ONE question, "Your answer" / "Correct" as text, ONE
+ *       "Explanation" label, no "Here's why", Learn → the existing learning target, Report + Memory Lock, "Next wrong";
+ *       the view kept in the URL (?filter=&q=); past attempts folded (<details> closed); no trend chart, jump bar,
+ *       tiles or Re-attempt; no emoji in the rendered DOM
+ *   R-10 phone: nothing fixed over the student nav and the nav is never hidden (the old summary / review-mode bars and
+ *       html[data-result-review] are gone); the review bar sits in the page flow
  *   R-11 negative controls: each broken variant is caught
  * Run: node scripts/test_result_ux1.cjs
  */
@@ -66,6 +67,10 @@ const transpile = (module, filename) => {
 };
 require.extensions['.ts'] = transpile;
 require.extensions['.tsx'] = transpile;
+// UI-3: CSS Modules → class name = its key
+require.extensions['.css'] = (module) => {
+  module.exports = new Proxy({}, { get: (_, k) => (k === '__esModule' ? false : typeof k === 'string' ? k : undefined) });
+};
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const h = React.createElement;
@@ -75,7 +80,7 @@ const MOCKS = {
   'next/link': { __esModule: true, default: ({ href, children, prefetch: _p, ...rest }) => h('a', { href, ...rest }, children) },
   'next/navigation': { useSearchParams: () => SEARCH, useRouter: () => ({ push() {}, replace() {}, refresh() {} }), usePathname: () => '/mock-tests/att/result' },
   '@/lib/coins/flag-context': { useCoinsEnabled: () => false },
-  '@/components/result/result-ux.css': {},
+  'next/image': { __esModule: true, default: (p) => h('img', { src: p.src, alt: p.alt }) },
   '@/app/(site)/practice/actions': { reportQuestionAction: async () => 'REPORTED' },
   '@/app/(site)/memory-lock/actions': { addToMemoryLockAction: async () => 'ADDED' },
 };
@@ -91,9 +96,10 @@ const freshRequire = (rel) => {
 };
 
 const UX_REL = 'lib/assessment/result-ux.ts';
-const VIEW_REL = 'components/assessment/result-view-client.tsx';
-const CARD_REL = 'components/assessment/question-review-card.tsx';
-const SRC = { ux: read(UX_REL), view: read(VIEW_REL), card: read(CARD_REL), css: read('components/result/result-ux.css'), nav: read('app/nav-student.css') };
+// UI-3: the server-rendered page (VIEW) and its one client part, the answer review (CARD)
+const VIEW_REL = 'components/assessment/result-view.tsx';
+const CARD_REL = 'components/assessment/result-review.tsx';
+const SRC = { ux: read(UX_REL), view: read(VIEW_REL), card: read(CARD_REL), css: read('components/assessment/result.module.css'), player: read('components/student/answer/answer.module.css') + read('components/student/answer/player.module.css') };
 const withOverride = (map, fn) => {
   for (const [rel, src] of Object.entries(map)) OVERRIDE.set(path.join(ROOT, rel), src);
   try {
@@ -183,8 +189,10 @@ function data(o = {}) {
 }
 const render = (d, query = '') => {
   SEARCH = new URLSearchParams(query);
-  const { ResultViewClient } = freshRequire(VIEW_REL);
-  return renderToStaticMarkup(h(ResultViewClient, { data: d }));
+  const { ResultView } = freshRequire(VIEW_REL);
+  const { initialReview } = require(path.join(ROOT, 'lib/assessment/review-filter.ts'));
+  const sp = Object.fromEntries(SEARCH.entries());
+  return renderToStaticMarkup(h(ResultView, { data: d, coinsEnabled: false, ...(({ filter, q }) => ({ initialFilter: filter, initialQ: q }))(initialReview(d.reviewQuestions, sp)) }));
 };
 const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&#x27;|&apos;/g, "'").replace(/\s+/g, ' ');
 
@@ -307,58 +315,56 @@ function checkVerdict() {
   return 'rules, same input → same sentence';
 }
 
-function checkPage() {
+function checkPage(cardSrc = SRC.card) {
   const d = data();
   const html = render(d);
   const t = text(html);
-  // order + headings
-  eq([...html.matchAll(/data-result-section="([\w-]+)"/g)].map((m) => m[1]), ['summary', 'next-steps', 'weak-topics', 'sections', 'review', 'past-attempts'], 'page order');
+  // order + headings; gone: jump bar, trend chart, tiles, Re-attempt (UI-3 D6)
+  eq([...html.matchAll(/data-result-section="([\w-]+)"/g)].map((m) => m[1]), ['summary', 'next-step', 'topics', 'sections', 'review', 'past-attempts'], 'page order');
   eq((html.match(/<h1\b/g) || []).length, 1, 'one h1');
-  assert(/data-jump-bar=""/.test(html) && ['Summary', 'Next steps', 'Weak topics', 'Sections', 'Question review', 'Past attempts'].every((l) => html.includes(`>${l}</a>`)), 'jump bar chips');
+  assert(!/data-jump-bar|data-trend|<svg[^>]*data-chart|<caption>/.test(html), 'jump bar / trend chart back (UI-3 D6)');
   assert(!/Re-attempt/i.test(t), 'Re-attempt shown (hidden in this phase: RESULT-REATTEMPT-1)');
   // summary
-  assert(/82\.5 <span[^>]*>\/ 200<\/span>/.test(html), 'score "82.5 / 200"');
-  assert(t.includes('▲ +11.0 vs your last SSC CGL full mock (71.5)') && /data-delta="up"/.test(html), 'delta chip vs the same group');
-  for (const s of ['Correct', 'Wrong · −5.5', 'Skipped · 0 marks', 'Accuracy', 'Time used', '58:10', '45%']) assert(t.includes(s), `tiles miss "${s}"`);
+  assert(/data-score="">82\.5<span[^>]*>of 200 marks<\/span>/.test(html), 'score "82.5 of 200 marks"');
+  assert(t.includes('+11.0 vs your last SSC CGL full mock (71.5)') && /data-delta="up"/.test(html) && /<span class="up">\+11\.0<\/span>/.test(html), 'delta vs the same group (coral only when up)');
+  assert(/<dt>right<\/dt><dd>9<\/dd>/.test(html) && /<dt>wrong \(−5\.5\)<\/dt><dd>11<\/dd>/.test(html) && /<dt>skipped<\/dt><dd>2<\/dd>/.test(html) && t.includes('time used 58:10'), 'right / wrong (−marks) / skipped / time used');
   assert(!/of the maximum/.test(t), '"% of maximum" is back');
-  assert(t.includes('Rank & percentile appear once enough students take this mock') && !/data-standing/.test(html), 'rank note without standing');
-  assert(/<caption>Your score in percent, oldest first<\/caption>/.test(html) && /<svg[^>]*aria-hidden="true"/.test(html), 'chart text alternative');
-  // steps / weak / sections
-  eq([...html.matchAll(/data-step="(\w+)"/g)].map((m) => m[1]), ['learn', 'practice', 'mistakes'], 'next steps');
-  assert(t.includes('Saved to Mistake Vault.'), 'mistake vault wording matches the auto-save');
-  assert(/aria-label="Learn Number System"[^>]*>|href="\/articles\/number-system"[^>]*aria-label="Learn Number System"/.test(html), 'weak topic Learn');
-  assert(/aria-label="Practice Number System"/.test(html) && /aria-label="Practice Average"/.test(html) && !/aria-label="Practice Syllogism"/.test(html), 'Practise only for practicable topics');
-  assert(!/aria-label="Learn Average"/.test(html), 'Learn hidden without a learning link');
-  assert(t.includes('Pace / question') && t.includes('2m 10s · too slow') && /data-pace="on pace"/.test(html), 'pace labels as text');
-  // review (opens on Wrong; the first wrong is expanded)
-  assert(/data-filter="wrong"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*data-filter="wrong"/.test(html), 'opens on Wrong');
-  for (const [f, nn] of [['all', 22], ['wrong', 11], ['skipped', 2], ['correct', 8]]) assert(new RegExp(`data-filter-count="${f}">${nn}<`).test(html), `filter count ${f}`);
-  eq((html.match(/data-review-card=/g) || []).length, 1, 'one expanded card, the rest collapsed rows');
-  assert((html.match(/data-review-row="wrong"[^>]*>|aria-expanded="false"[^>]*data-review-row/g) || []).length >= 10, 'collapsed rows');
-  assert(/<button[^>]*aria-expanded="false"[^>]*data-review-row/.test(html) && /aria-label="Collapse question 3"[^>]*>|aria-expanded="true" aria-label="Collapse question 3"/.test(html), 'expanders carry aria-expanded');
-  assert(t.includes('✕ Your answer') && t.includes('✓ Correct answer'), 'labels as text');
+  assert(t.includes('Your position shows once enough students take this mock.') && !/data-standing/.test(html), 'rank note without standing');
+  // ONE next step (practice preferred), by topic, by section
+  eq([...html.matchAll(/data-step="(\w+)"/g)].map((m) => m[1]), ['practice'], 'one next step');
+  eq((html.slice(0, html.indexOf('data-result-section="review"')).match(/class="primary"/g) || []).length, 1, 'one blue button above the review');
+  assert(new RegExp(`href="/practice/session\\?topic=${TOPIC.ns}[^"]*"`).test(html.replace(/&amp;/g, '&')), 'next step practises the slowest practicable topic');
+  assert(t.includes('Average 1 of 4 right') && t.includes('Number System 2 of 6 right · 2m 10s per question · slowest'), 'by topic: right of attempted, the slowest named');
+  assert(t.includes('2.5 / 20 · 30% accuracy · 2m 10s per question · too slow') && t.includes('on pace'), 'pace labels as text');
+  // review (opens on Wrong; the first wrong is shown)
+  assert(/aria-pressed="true"[^>]*data-filter="wrong"/.test(html), 'opens on Wrong');
+  for (const [f, nn] of [['all', 22], ['wrong', 11], ['skipped', 2], ['marked', 0]]) assert(new RegExp(`data-filter-count="${f}">${nn}<`).test(html), `filter count ${f}`);
+  eq((html.match(/data-review-card=/g) || []).length, 1, 'one question at a time');
+  eq((html.match(/data-review-cell=/g) || []).length, 22, 'the grid lists every question');
+  assert(/data-label="your-answer"[^>]*>.*?Your answer</.test(html) && /data-label="correct-answer"[^>]*>.*?Correct</.test(html), 'labels as text');
   eq((html.match(/>Explanation</g) || []).length, 1, 'one Explanation label');
   assert(!/Here.s why|Here&#x27;s why|heres-why/i.test(html), '"Here\'s why" is back');
-  assert(/href="\/articles\/number-system"[^>]*data-learn-button=""/.test(html) && t.includes('Learn: Number System'), 'Learn button → the existing learning target');
-  assert(/aria-label="Saved in Mistake Vault"/.test(html) && /aria-label="Report this question"|data-report-question="" aria-label|aria-label="[^"]*[Rr]eport[^"]*"/.test(html) && /aria-label="Add to Memory Lock"|aria-label="[^"]*Memory Lock[^"]*"/.test(html), 'icon buttons have aria-labels');
-  assert(/data-next-wrong=""/.test(html) && t.includes('Next wrong'), 'Next wrong on desktop');
-  // skipped view: "Not answered" + only the correct label; correct view: no Mistake Vault icon
+  assert(/href="\/articles\/number-system"[^>]*data-learn-link=""/.test(html) && t.includes('Learn: Number System'), 'Learn → the existing learning target');
+  assert(t.includes('saved to your Mistake Vault') && t.includes('Report') && /Memory Lock/.test(t), 'wrong note + Report + Memory Lock');
+  assert(/data-player-action="review-next"[^>]*>Next wrong</.test(html), 'Next wrong');
+  // skipped view: no "Your answer", the correct label only; marked view empty
   const sk = render(d, 'filter=skipped');
-  assert(/data-not-answered=""/.test(sk) && text(sk).includes('Not answered') && !/data-label="your-answer"/.test(sk) && /data-label="correct-answer"/.test(sk), 'skipped: "Not answered" + the correct label only');
-  const ok = render(d, 'filter=correct');
-  assert(!/data-mistake-vault/.test(ok) && /data-review-card="correct"/.test(ok), 'Mistake Vault icon only on wrong answers');
-  // past attempts collapsed
-  assert(/aria-expanded="false" aria-controls="past-list"/.test(html) && /<ol id="past-list" hidden=""/.test(html), 'past attempts collapsed by default');
-  // filters in the URL
-  assert(/window\.history\[push \? "pushState" : "replaceState"\]/.test(SRC.view) && /onFilter=\{\(f\) => setQuery\(\{ filter: f \}\)\}/.test(SRC.view) && /onClick=\{\(\) => setQuery\(\{ section: s \}\)\}/.test(SRC.view) && /parseReviewQuery\(params, counts, sectionNames\)/.test(SRC.view), 'filters not kept in the URL');
-  // standing kept when real
+  assert(/data-review-card="skipped"/.test(sk) && !/data-label="your-answer"/.test(sk) && /data-label="correct-answer"/.test(sk) && text(sk).includes('Skipped'), 'skipped: the correct label only');
+  assert(text(render(d, 'filter=marked')).includes('No questions in this view.'), 'an empty view says so');
+  const ok = render(d, 'filter=all&q=1');
+  const okCard = ok.slice(ok.indexOf('data-review-card='), ok.indexOf('data-player-action="review-prev"'));
+  assert(/data-review-card="correct"/.test(ok) && okCard.length > 0 && !/Mistake Vault/.test(okCard), 'no Mistake Vault note on a right answer');
+  // past attempts folded
+  assert(/<details[^>]*data-result-section="past-attempts"/.test(html) && !/<details[^>]*\bopen\b[^>]*data-result-section="past-attempts"/.test(html), 'past attempts folded by default');
+  // the view in the URL
+  assert(/u\.searchParams\.set\("filter", filter\);/.test(cardSrc) && /window\.history\.replaceState\(/.test(cardSrc), 'the review view is not kept in the URL');
+  // standing: the band only (D1)
   const st = render(data({ standing: { rank: 3, percentile: 88, n: 40 } }));
-  assert(/data-standing=""/.test(st) && text(st).includes('Rank 3 of 40') && !/data-rank-note/.test(st), 'real standing kept');
-  // first attempt: no delta, trend + past attempts hidden
+  assert(/data-band="Top 25%"/.test(st) && !/Rank 3|of 40|\b88\b/.test(text(st)) && !/data-rank-note/.test(st), 'real standing → the band only');
+  // first attempt: no delta, no past attempts
   const first = render(data({ analysis: { ...data().analysis, trendGroup: UX().trendGroup([tsrc({ attemptId: 'att' })], 'att') } }));
-  assert(!/data-delta/.test(first) && /data-trend-empty=""/.test(first) && text(first).includes('Take this mock again to see your trend') && !/data-result-section="past-attempts"/.test(first), 'first attempt: no delta / trend / past attempts');
-  // no wrong answers: no bottom bar; empty weak topics state
-  return 'order · labels · explanation · actions · URL · collapsed';
+  assert(!/data-delta/.test(first) && !/data-result-section="past-attempts"/.test(first), 'first attempt: no delta / past attempts');
+  return 'order · one number · band · one step · labels · explanation · URL · folded';
 }
 
 function checkNoEmoji(htmls) {
@@ -371,37 +377,15 @@ function checkNoEmoji(htmls) {
   return `${htmls.length} renders clean`;
 }
 
-function checkPhone(viewSrc, cssSrc, navSrc) {
-  const navH = (navSrc.match(/\.cl-ss__bar \{[^}]*height: calc\((\d+)px \+ env\(safe-area-inset-bottom, 0px\)\);/) || [])[1];
-  assert(navH && new RegExp(`bottom-\\[calc\\(${navH}px\\+env\\(safe-area-inset-bottom,0px\\)\\)\\][^"]*lg:hidden" data-result-bar="summary"`).test(viewSrc), `summary bar not stacked exactly above the ${navH} px student nav`);
-  assert(/\{!reviewMode && counts\.wrong > 0 && \(/.test(viewSrc) && /Review \{counts\.wrong\} \{counts\.wrong === 1 \? "mistake" : "mistakes"\}/.test(viewSrc), 'bar only with wrong answers, "Review N mistakes"');
-  // the nav's raised centre button pokes up to 32 px above the nav: the bar sits one layer BELOW the nav (z 29 < 30) with a
-  // 36 px bottom zone, so the button is never under it (found by the page check at 360 px)
-  const navZ = Number((navSrc.match(/\.cl-ss__bar \{[^}]*z-index: (\d+);/) || [])[1]);
-  const barCls = (viewSrc.match(/className="([^"]*)" data-result-bar="summary"/) || [])[1] || '';
-  const barZ = Number((barCls.match(/\bz-\[?(\d+)\]?/) || [])[1]);
-  assert(navZ > 0 && barZ > 0 && barZ < navZ && /\bpb-9\b/.test(barCls), `summary bar z ${barZ} vs nav ${navZ}, bottom zone (pb-9 = 36 px ≥ the 32 px raised button): "${barCls}"`);
-  // FOOTER-1 (re-pointed, rule kept + stronger): the bar's height is added to the STUDENT COLUMN padding by CSS alone
-  // (:has([data-result-bar=…])), so BOTH the page content and the student footer line end above the bar (no JS, no shift)
-  const mq = (navSrc.match(/@media \(max-width: 1023\.98px\) \{([\s\S]*?)\n\}/) || [])[1] || '';
-  const sumPad = (mq.match(/\.cl-ss__col:has\(\[data-result-bar="summary"\]\) \{\s*padding-bottom: calc\((\d+)px \+ (\d+)px \+ env\(safe-area-inset-bottom, 0px\)\);/) || []).slice(1).map(Number);
-  const revPad = Number((mq.match(/\.cl-ss__col:has\(\[data-result-bar="review"\]\) \{\s*padding-bottom: calc\((\d+)px \+ env\(safe-area-inset-bottom, 0px\)\);/) || [])[1]);
-  assert(sumPad.length === 2 && sumPad[0] === Number(navH) && sumPad[1] >= 8 + 48 + 36 + 1, `the column is not padded for the summary bar (${sumPad.join(' + ')} px; want nav ${navH} + ≥ 93)`);
-  assert(revPad >= 8 + 48 + 8 + 1, `the column is not padded for the review bar (${revPad} px; want ≥ 65)`);
-  assert(/className="min-h-\[calc\(100dvh-4rem\)\] bg-cl-cloud pb-6 lg:pb-16" data-result-ux="v1"/.test(viewSrc), 'page bottom spacing changed');
-  assert(/@media \(max-width: 1023\.98px\) \{\s*html\[data-result-review\] \.cl-ss__bar \{\s*display: none;\s*\}/.test(cssSrc) && !/\.cl-ss__col \{\s*padding-bottom: 0;/.test(cssSrc), 'review mode does not hide the student nav (scoped, < 1024 px) or zeroes the column padding');
-  assert(/if \(reviewMode\) el\.setAttribute\("data-result-review", ""\);\s*else el\.removeAttribute\("data-result-review"\);\s*return \(\) => el\.removeAttribute\("data-result-review"\);/.test(viewSrc), 'the review flag is not cleaned up');
-  const d = data();
-  const rm = render(d, 'review=1&filter=wrong&q=4');
-  assert(/data-review-mode=""/.test(rm) && /data-result-bar="review"/.test(rm) && !/data-result-bar="summary"/.test(rm), 'review mode bar');
-  assert(/data-review-counter="">2 \/ 11</.test(rm) && /data-review-prev=""/.test(rm) && text(rm).includes('Next wrong'), 'Prev · 2 / 11 · Next wrong');
-  // the review-mode view itself (the summary view stays in the DOM, hidden below 1024 px)
-  const view = rm.slice(rm.indexOf('data-review-mode=""'), rm.indexOf('data-result-bar="review"'));
-  assert((view.match(/data-review-card=/g) || []).length === 1 && /data-learn-button=""/.test(view) && /data-explanation=""/.test(view), 'one question with explanation + Learn');
-  assert(/class="mx-auto flex max-w-\[1320px\][^"]*max-lg:hidden/.test(rm),'the summary view is not hidden on phones in review mode');
-  const none = render(data({ reviewQuestions: paper().map((x) => (x.isCorrect || x.selectedOption === null || x.correctOption === null ? x : { ...x, selectedOption: 'A', isCorrect: true, marksAwarded: 2 })), result: { ...d.result, incorrectCount: 0 } }));
-  assert(!/data-result-bar="summary"/.test(none), 'bar shown with 0 wrong');
-  return `stacked above the ${navH} px nav · review mode hides the nav`;
+function checkPhone(viewSrc, cardSrc, cssSrc) {
+  // UI-3: no fixed bar over the student nav, and the nav is never hidden (html[data-result-review] and the summary /
+  // review-mode bars are gone); the review's Previous / Next bar is in the page flow
+  assert(!/data-result-review|data-result-bar|data-review-mode/.test(viewSrc + cardSrc), 'a fixed result bar / review mode is back');
+  assert(!/position:\s*fixed|position:\s*sticky/.test(cssSrc) && !/\bfixed\b|\bsticky\b/.test((viewSrc + cardSrc).replace(/\/\*[\s\S]*?\*\//g, '')), 'something fixed / sticky on the result page');
+  assert(/<PlayerBar>/.test(cardSrc), 'the review bar is not the in-flow player bar');
+  const rm = render(data(), 'filter=wrong&q=4');
+  assert(/aria-current="true"[^>]*data-review-cell="wrong">4</.test(rm) && /data-player-action="review-prev"/.test(rm), 'Previous / current / Next wrong');
+  return 'nothing fixed · nav never hidden · in-flow bar';
 }
 
 const FX_PAGE_REL = 'app/(result-fixture)/dev/result-fixture/page.fixture.tsx';
@@ -429,9 +413,9 @@ function checkFixture(page, layout, cfg) {
   await test('R-6 formatting: proper minus, no "% of maximum"', () => checkFormat(SRC.view));
   await test('R-7 review filters: counts, default Wrong, URL parsing, Next wrong', () => checkFilters());
   await test('R-8 verdict: deterministic rules', () => checkVerdict());
-  await test('R-9 page: order, labels, one Explanation, Learn, icon actions, URL filters, collapsed past attempts', () => checkPage());
+  await test('R-9 page: order, one number, band, one step, labels, one Explanation, Learn, URL view, folded past attempts', () => checkPage());
   await test('R-9b no emoji in the rendered result DOM', () => checkNoEmoji([['desktop', render(data())], ['skipped', render(data(), 'filter=skipped')], ['correct', render(data(), 'filter=correct')], ['review mode', render(data(), 'review=1&filter=all&q=1')], ['standing', render(data({ standing: { rank: 1, percentile: 99, n: 50 } }))]]));
-  await test('R-10 phone: bar above the student nav; review mode hides the nav; Prev · n / N · Next wrong', () => checkPhone(SRC.view, SRC.css, SRC.nav));
+  await test('R-10 phone: nothing fixed over the student nav; the nav never hidden; in-flow review bar', () => checkPhone(SRC.view, SRC.card, SRC.css));
 
   await test('R-11 negative controls: each broken variant is caught', () => {
     const mut = (s, a, b) => {
@@ -455,20 +439,18 @@ function checkFixture(page, layout, cfg) {
       ['"% of maximum" back', () => checkFormat(SRC.view + '\n// {formatPercent(scorePct)} of the maximum\n')],
       ['filter opens on All with wrong answers', ux(mut(SRC.ux, 'return counts.wrong > 0 ? "wrong" : "all";', 'return "all";'), checkFilters)],
       ['URL filter trusted as-is', ux(mut(SRC.ux, 'const filter = UX_FILTERS.some((x) => x.value === f) ? (f as UxFilter) : defaultFilter(counts);', 'const filter = (f || defaultFilter(counts)) as UxFilter;'), checkFilters)],
-      ['"Here\'s why" back in the card', cardM(mut(SRC.card, '>Explanation</h4>', '>{state === "wrong" ? "Here\'s why" : "Explanation"}</h4>'), checkPage)],
-      ['labels only by colour (no "Your answer" text)', cardM(mut(SRC.card, '{wrongMine ? "✕ " : right ? "✓ " : ""}Your answer', '{""}'), checkPage)],
-      ['skipped without "Not answered"', cardM(mut(SRC.card, '            Not answered\n', '\n'), checkPage)],
-      ['Mistake Vault icon on every question', cardM(mut(SRC.card, '{state === "wrong" && (\n          <Tooltip content="Saved in Mistake Vault"', '{true && (\n          <Tooltip content="Saved in Mistake Vault"'), checkPage)],
-      ['icon button without aria-label', cardM(mut(SRC.card, 'aria-label="Saved in Mistake Vault" ', ''), checkPage)],
-      ['past attempts open by default', view(mut(SRC.view, 'const [open, setOpen] = useState(false);\n  return (\n    <section id="past-attempts"', 'const [open, setOpen] = useState(true);\n  return (\n    <section id="past-attempts"'), checkPage)],
-      ['Re-attempt shown', view(mut(SRC.view, '<JumpBar items={jump} />', '<JumpBar items={jump} />\n        <a href={`/mock-tests/${test.id}`}>Re-attempt</a>'), checkPage)],
-      ['a second h1', view(mut(SRC.view, '<h2 id="summary-title" className="sr-only">', '<h1 className="sr-only">x</h1>\n          <h2 id="summary-title" className="sr-only">'), checkPage)],
-      ['emoji in the UI', view(mut(SRC.view, 'Rank &amp; percentile appear once enough students take this mock', 'Rank &amp; percentile appear once enough students take this mock \u{1F3C6}'), () => checkNoEmoji([['desktop', render(data())]]))],
-      ['bar covers the student nav', () => checkPhone(mut(SRC.view, 'bottom-[calc(68px+env(safe-area-inset-bottom,0px))]', 'bottom-0'), SRC.css, SRC.nav)],
-      ['review mode keeps the student nav', () => checkPhone(SRC.view, mut(SRC.css, '    display: none;', '    display: flex;'), SRC.nav)],
-      ['column not padded for the summary bar (footer under the bar)', () => checkPhone(SRC.view, SRC.css, mut(SRC.nav, '.cl-ss__col:has([data-result-bar="summary"]) {\n    padding-bottom: calc(68px + 96px', '.cl-ss__col:has([data-result-bar="summary"]) {\n    padding-bottom: calc(68px + 40px'))],
-      ['column not padded for the review bar', () => checkPhone(SRC.view, SRC.css, mut(SRC.nav, '.cl-ss__col:has([data-result-bar="review"]) {\n    padding-bottom: calc(72px', '.cl-ss__col:has([data-result-bar="review"]) {\n    padding-bottom: calc(12px'))],
-      ['bar above the nav layer (its raised button hidden / blocking)', () => checkPhone(mut(SRC.view, 'z-[29] border-t border-cl-line bg-cl-white px-4 pt-2 pb-9', 'z-30 border-t border-cl-line bg-cl-white px-4 py-2'), SRC.css, SRC.nav)],
+      ['"Here\'s why" back in the player', () => withOverride({ 'components/student/answer/answer-feedback.tsx': mut(read('components/student/answer/answer-feedback.tsx'), '>Explanation<', '>Here\'s why<') }, checkPage)],
+      ['labels only by colour (no "Correct" text)', () => withOverride({ 'components/student/answer/answer-options.tsx': mut(read('components/student/answer/answer-options.tsx'), '        Correct\n', '\n') }, checkPage)],
+      ['review opens on All with wrong answers', () => withOverride({ 'lib/assessment/review-filter.ts': mut(read('lib/assessment/review-filter.ts'), '(filterReview(qs, "wrong").length > 0 ? "wrong" : "all")', '"all"') }, checkPage)],
+      ['review view not in the URL', () => checkPage(mut(SRC.card, 'u.searchParams.set("filter", filter);', ''))],
+      ['past attempts open by default', view(mut(SRC.view, '<details className={`${r.card} ${r.past}`}', '<details open className={`${r.card} ${r.past}`}'), checkPage)],
+      ['Re-attempt shown', view(mut(SRC.view, '<Icon icon={ArrowLeft} size={16} /> Mock tests', '<Icon icon={ArrowLeft} size={16} /> Mock tests Re-attempt'), checkPage)],
+      ['a second h1', view(mut(SRC.view, '<h2 id="summary-title"', '<h1 className="sr-only">x</h1>\n            <h2 id="summary-title"'), checkPage)],
+      ['rank number back', view(mut(SRC.view, '                  {band}\n', '                  {band} · Rank {standing?.rank} of {standing?.n}\n'), checkPage)],
+      ['two blue buttons (a second step)', view(mut(SRC.view, '        {step && (\n', '        {steps[1] && <PrimaryButton href={steps[1].href}>{steps[1].cta}</PrimaryButton>}\n        {step && (\n'), checkPage)],
+      ['emoji in the UI', view(mut(SRC.view, 'Your position shows once enough students take this mock.', 'Your position shows once enough students take this mock. \u{1F3C6}'), () => checkNoEmoji([['desktop', render(data())]]))],
+      ['review mode hides the nav again', () => checkPhone(SRC.view, SRC.card + '\n// el.setAttribute("data-result-review", "")\n', SRC.css)],
+      ['a fixed bar on the result page', () => checkPhone(SRC.view, SRC.card, SRC.css + '\n.bar { position: fixed; }\n')],
       ['result fixture without the production 404', () => checkFixture(mut(read(FX_PAGE_REL), 'process.env.APP_ENV === "production" || ', ''), read(FX_LAYOUT_REL), read('next.config.ts'))],
       ['result fixture reads the session', () => checkFixture('import { getServerSession } from "@/lib/auth/session";\n' + read(FX_PAGE_REL), read(FX_LAYOUT_REL), read('next.config.ts'))],
       ['result fixture indexable', () => checkFixture(read(FX_PAGE_REL), mut(read(FX_LAYOUT_REL), 'robots: { index: false, follow: false }', 'robots: { index: true }'), read('next.config.ts'))],
