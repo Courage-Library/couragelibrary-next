@@ -85,33 +85,38 @@ page can never show the Pro panel, and the gate pins it.
 - **Gate:** UI1-TODAY pins Today's use; each migrating lane extends it (or adds its own check) so no surface reads
   fn_public_mock_counts directly once moved.
 
-## UI-CSS-MAP-WEIGHT (owner, 2027-01-02 — from UI-3; same cause as UI-4's lesson page): CSS Module maps ship as JS (OPEN)
+## UI-CSS-MAP-WEIGHT (owner, 2027-01-02 — from UI-3; same cause as UI-4's lesson page): CSS Module maps ship as JS (CLOSED 2 Jan 2027; remaining items moved to ANSWER-CSS-PLAIN)
 
-- Next 15 ships the whole class-name map of every CSS Module a server page imports as first-load JS. The UI-0
-  student-ui.module.css map costs ~637 B gzip on any route that uses one UI-0 button or list piece (measured on /practice,
-  2 Jan 2027). Fix in UI-0: split student-ui.module.css per component (or shorter production class names) so a page pays
-  only for the pieces it draws; gate-checked, measured on a real build.
-- **Then (owner):** switch the practice chooser back to the UI-0 components (`app/(site)/practice/chooser-parts.tsx` are
-  copies with the same markup / data hooks, styled by attribute in chooser.module.css with student-ui's exact values —
-  delete them). Re-check /flashcards/[id]/review, /battles and /mock-tests/[id]/take (UI-3 moved their caps, +1 / −0.5 /
-  −0.5 KiB, total unchanged, for a webpack regroup of a shared chunk with no code change on flashcards or battles) and lower
-  any cap that gained room — owner named OK.
-- **Known clash (owner, 2 Jan 2027, named OK):** this lane's D3 gate forbids `*.module.css` in components/student. The UI-3
-  answer player's `components/student/answer/answer.module.css` and `player.module.css` are ALLOWED for now — an exception
-  scoped to that folder. Whichever lane lands second adds exactly that exception to the gate and nothing else.
+- **Done (main + prod baeff1b3, 2 Jan 2027, no dispatch):** the UI-0 pieces style through ONE plain stylesheet,
+  components/student/student-ui.css (46 sui- classes, not in the root layout), so no student-ui class map ships as JS;
+  UI-3's result-view.tsx and answer/player-bar.tsx moved too. Gates UI0-ROOT-CSS RC-3 / RC-3b / RC-3c (no file imports
+  the old module, no other stylesheet defines a sui- class) with the owner's answer-folder exception (answer.module.css +
+  player.module.css only). Caps (owner named OK, total unchanged): /(expo)/expo/page 120,832 → 121,344 B (the plain
+  sheet splits the formerly merged CSS into 4 chunks: about +23 B runtime on every route) and
+  /(exam)/mock-tests/[id]/take/page 156,160 → 155,648 B (the take page re-check is done).
+- **Moved to ANSWER-CSS-PLAIN (owner, 2 Jan 2027):** the practice chooser switch-back to the UI-0 pieces and the
+  /flashcards/[id]/review + /battles cap re-check.
 
-## ANSWER-CSS-PLAIN (owner, 2027-01-02 — from UI-3): the shared answer player on plain sui-style CSS (OPEN)
+## ANSWER-CSS-PLAIN (owner, 2027-01-02 — from UI-3): the shared answer player on plain sui-style CSS + the UI-CSS-MAP-WEIGHT leftovers (OPEN, one later cleanup lane)
 
 - Convert `components/student/answer/answer.module.css` + `player.module.css` to plain CSS with prefixed class strings (the
   UI-CSS-MAP-WEIGHT pattern), so the practice session, drill and mock result routes stop paying for the two class maps in
-  first-load JS. Then drop the folder exception from UI-CSS-MAP-WEIGHT's D3 gate. Measure on a real build; lower any route
-  cap that gained room (owner named OK).
+  first-load JS. Then drop the answer-folder exception from UI0-ROOT-CSS RC-3 and UI0-COMPONENTS CO-8. Measure on a real
+  build; lower any route cap that gained room (owner named OK).
 - **Also here — ROUTE-HEADROOM-1 cap cuts (owner, 2 Jan 2027: DEFERRED, not refused):** after UI-4 and UI-1b (the drawer
   facts) land, measure ONCE with their code included and propose lowering `/(site)/exams/[slug]/page` (cap 124,416 B) and
   the lesson route `/(site)/learn/[...path]/page` + `/(site)/hi/learn/[...path]/page` (cap 111,104 B). Target room: ≥ 1 KiB
   on `/exams/[slug]`, ≥ 512 B on the lesson route; a 0.1 KiB step is allowed (owner named OK), otherwise 0.5 KiB. Measure on
   the server-checks build with the fixed CI key (a build in another folder differs by up to 29 B). Proposal as measured on
   7f224e77, before UI-4 / UI-1b: 116,224 B (1,186 B room) and 110,899 B (633 B room). The cuts need the owner's named OK.
+- **From UI-CSS-MAP-WEIGHT (owner, 2 Jan 2027):** switch the practice chooser back to the UI-0 components
+  (`app/(site)/practice/chooser-parts.tsx` are copies with the same markup / data hooks, styled by attribute in
+  chooser.module.css with student-ui's exact values — delete them). This needs a gate change: F2 T-09 asserts the
+  chooser.module.css attribute rules for the buttons and row links (exact diff → owner named OK). /practice measured
+  107,342 of 107,520 B on baeff1b3 — the switch must stay under its cap on a real build.
+- **Also from UI-CSS-MAP-WEIGHT:** re-check /flashcards/[id]/review and /battles (UI-3 moved their caps +1 / −0.5 KiB, total
+  unchanged, for a webpack regroup of a shared chunk with no code change there) and lower any cap that gained room —
+  owner named OK.
 
 ## RANK-STAGE-CONFIG (owner D1, 2027-01-01 — from UI-3): the rank display stage thresholds as configuration (OPEN)
 
