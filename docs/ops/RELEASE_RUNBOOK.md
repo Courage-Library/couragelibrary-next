@@ -49,14 +49,12 @@ machine exclusive is the laptop's RAM limit: stop and report. Gate: RELEASE-TRAI
    `node scripts/live/with-server.cjs --port=3100 -- "node scripts/smoke/signed-in-smoke.cjs admin-pages http://localhost:3100" "node scripts/smoke/signed-in-smoke.cjs student-pages http://localhost:3100"`).
    **Why:** PAY-1 B1 renamed the `/admin/payments` heading; SMOKE-ADMIN-PAGES still expected the old one, and only CI
    dispatch 43621861577 caught it.
-5. **Server-checks locally (owner rule, 2026-11-24):** for any phase that changes pages or markup, run the FULL
-   server-checks sequence of `.github/workflows/ci-gates.yml` locally — all four modes — BEFORE asking for a push.
-   **LOCAL-SERVER-CHECKS-POLICY (owner, 2027-01-02, until the RAM upgrade):** a lane whose diff touches NONE of
-   app/, components/, lib/, middleware*, next.config*, package*.json, open-next*, wrangler*, public/ may skip the local run (list every
-   changed path in the report as proof). Its proof is the push CI `server-checks` job of main (4 GB heap;
-   `cloudflare-deploy.yml` waits for it); a failure there = STOP and report: main is red and frozen, no rerun without
-   the owner's OK. `prepush.yml` has no server-checks job, so it is not that proof. Lanes with app changes still run
-   the local server checks (HEAVY-LOCK `kind=exclusive`). First used by RELEASE-TRAIN-2 (push CI 53252348593).
+5. **Server checks (LOCAL-SERVER-CHECKS-POLICY, owner 2027-01-02; replaces the local-first rule of 2026-11-24):**
+   Local server checks are optional for every lane. The proof before main moves is the `prepush-server-checks` job
+   green on the exact commit (item 5c; same job as push CI: 4 GB heap, all four modes, ROUTE-JS-BUDGET); push CI's
+   `server-checks` on main (`cloudflare-deploy.yml` waits for it) is the second check. A failure in either = STOP
+   (after the push: main red and frozen, no rerun without the owner's OK). UI lanes still build locally for screenshots
+   (fixture build; 3 GB heap only if free, exclusive lock). A lane that does run them locally uses the steps below.
    **One command (ROUTE-BUDGET-STABLE-KEY, 2026-12-21):** `node scripts/ci/server-checks-local.cjs` — the job's own env
    (read from the workflow), the fixed CI-only server-action key, the build and every check in CI order
    (`--no-build --build-log=<file>` reuses a build; `--port=<n>` if 3300 is busy). The manual steps below stay valid.
@@ -85,11 +83,12 @@ machine exclusive is the laptop's RAM limit: stop and report. Gate: RELEASE-TRAI
    UX2A-LIVE (L-10 still pinned v1 markup; L-13 a real axe contrast failure on the footer signature) and LANDING1-PAGES
    (the language switch moved into the globe menu) — production already ran the page.
 5c. **PREPUSH — worker size before main moves (owner, 2026-12-31, WORKER-SIZE-PREPUSH):** for every release with code
-   changes, after the offline list (and the server checks where they apply) and BEFORE pushing main, run
+   changes, after the offline list and BEFORE pushing main, run
    `node scripts/ci/prepush.cjs --lane <lane>` on the exact commit to be pushed. It pushes `prepush/<lane>`, waits
-   for `.github/workflows/prepush.yml` (only copies of ci-gates' `scope` + `worker-probe`: the OpenNext build,
-   WORKER-SIZE and WORKER-SIZE-RATCHET exactly as push CI and the deploy measure them; no secrets, no DB, no deploy,
-   ~7 min), prints the size lines and deletes the branch after a green run. A red run keeps the branch: stop and report.
+   for `.github/workflows/prepush.yml` (only copies of ci-gates' `scope` + `worker-probe` + `server-checks`: the
+   OpenNext build, WORKER-SIZE and WORKER-SIZE-RATCHET exactly as push CI and the deploy measure them, and — PREPUSH-SERVER-
+   CHECKS, owner 2027-01-02 — the server checks as push CI runs them (needs only scope, so beside the worker probe; no
+   failure-log artifact); no secrets, no DB, no deploy, ~8 min), prints the size lines and deletes the branch after a green run. A red run keeps the branch: stop and report.
    A `WARN  WORKER-SIZE-RATCHET` line (a bucket within 32 KiB of its limit) is info only — name it in the report.
    **Pushing a `prepush/<lane>` branch needs no "release" (owner rule, 2026-12-31); pushing main always does.**
    **Why:** the ratchet ran only after the push; MOCK-RULES 2a (33f0fa0f, deploy 52349614098) and RESIL-ACCESS (635120df,
@@ -234,10 +233,11 @@ appended to `offline_added` in `scripts/ci/ci-speed1-gate-pin.json` — pure add
    are resolved only where both sides purely ADD lines in `docs/ops/BACKLOG.md` or in the Offline gates list, or both
    only append to `offline_added` (D2); any other conflict drops that lane and the train goes on with the next. After
    each lane the train proves the lane's diff is unchanged.
-4. **Checks, once on the whole train:** delete `.next` → the FULL offline list (`run-offline-local.cjs`) → the server
-   checks (`server-checks-local.cjs`) → prepush (`prepush.cjs --lane train-<date>`: the worker build and
-   WORKER-SIZE / RATCHET in CI, no "release" needed). Heavy steps take HEAVY-LOCK slots (the server checks take the
-   whole machine: kind=exclusive).
+4. **Checks, once on the whole train:** delete `.next` → the FULL offline list (`run-offline-local.cjs`) → prepush
+   (`prepush.cjs --lane train-<date>`: the worker build, WORKER-SIZE / RATCHET and the server checks in CI, no
+   "release" needed) — its `prepush-server-checks` job is the server-checks proof (item 5). `train.cjs` still runs the
+   local server checks (`server-checks-local.cjs`, kind=exclusive) before prepush until TRAIN-SC-OPTIONAL lands.
+   Heavy steps take HEAVY-LOCK slots.
 5. **Red:** a time-cap failure (exit 124 / timeout, 0 FAIL lines) gets one rerun of that gate. **A FAIL of a security,
    auth, payment or data-integrity gate (incl. the server-check auth modes and LOG-SCAN) stops the train: exit 3,
    report and ask the owner (#175) — no drop, no retry.** Any other red drops ONE lane (D3): the only lane whose

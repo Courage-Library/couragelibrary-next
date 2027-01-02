@@ -186,10 +186,25 @@ Each item has an owner condition. It is not started until the architect schedule
   server-checks job runs in push CI of main, and cloudflare-deploy.yml waits for it before any deploy.
 - **Owner decides:** may tooling / docs-only lanes (the same path list) always use the CI server-checks job instead of
   the local run, until the RAM upgrade? Today's rule (RELEASE_RUNBOOK "Before every push" item 5) still requires local.
-- **Decided (owner, 2 Jan):** yes, until the RAM upgrade — a lane whose diff touches none of those paths may skip the
-  local server checks; the push CI `server-checks` job is its proof and a failure there = STOP (main red, frozen, no
-  rerun without the owner's OK). Lanes with app changes still run them locally (exclusive lock). Written into
-  CLAUDE.md + RELEASE_RUNBOOK item 5. Close when the RAM upgrade lets every lane build locally again.
+- **Decided (owner, 2 Jan), then widened the same day once prepush had the job:** Local server checks are optional for every lane. The proof before main moves is the prepush-server-checks job green on the exact commit (same job as push CI: 4 GB heap, all four modes, ROUTE-JS-BUDGET); push CI's server-checks on main is the second check. A failure in either = STOP (after the push: main red and frozen, no rerun without the owner's OK). UI lanes still build locally for screenshots (fixture build; 3 GB heap only if free, exclusive lock). Written into CLAUDE.md +
+  RELEASE_RUNBOOK items 5 / 5c / train step 4 (no app-vs-no-app split).
+
+## PREPUSH-SERVER-CHECKS (owner named OK #175, 2027-01-02 — from RELEASE-TRAIN-2) (BUILT)
+
+- **Why:** the 8 GB laptop cannot build the local server checks, and prepush ran only scope + worker-probe, so no
+  lane had server-checks proof before main moved without a local build. Now the `prepush-server-checks` job is that
+  proof for every lane (LOCAL-SERVER-CHECKS-POLICY: local server checks optional).
+- **Built:** `.github/workflows/prepush.yml` runs a copy of ci-gates' `server-checks` job as `prepush-server-checks`
+  (needs only scope, no failure-log artifact; ~6–7 runner-min per code run, beside the worker probe, so the wall time
+  stays ~8 min). DEPLOY-GATE-1 G-22 pins the copy (+9 controls, only `with-server.cjs` + `supabase-blackhole.cjs` of
+  scripts/live allowed); ROUTE-BUDGET-STABLE-KEY K-2b/K-4/K-5 hold prepush to the same key rule (+3 controls).
+
+## TRAIN-SC-OPTIONAL (2027-01-02 — from PREPUSH-SERVER-CHECKS) (OPEN)
+
+- `scripts/ci/train.cjs` still runs `server-checks-local.cjs` on every train (step 2 of its checks) and counts a red
+  (incl. an out-of-memory build) as a train failure that drops a lane. With local server checks optional
+  (LOCAL-SERVER-CHECKS-POLICY) the train should rely on its prepush run's `prepush-server-checks` job instead. Code
+  change in scripts/ci (+ TR tests): needs the owner's named OK.
 
 ## EXCLUSIVE-STARVATION (owner named OK, 2027-01-02 — from RELEASE-TRAIN-2) (BUILT in RELEASE-TRAIN-2)
 
