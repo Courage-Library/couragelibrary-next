@@ -1,11 +1,15 @@
 # WORKER-SIZE-PREPUSH C (owner, 2026-12-31): the worker size check BEFORE main moves. WORKER-SIZE-RATCHET used to run
 # only after the push (push CI on main, then cloudflare-deploy.yml), so a release could reach main and then fail to deploy
 # (MOCK-RULES 2a 33f0fa0f, RESIL-ACCESS 635120df). A lane pushes its commit to prepush/<lane> — no "release" needed
-# (owner rule 2026-12-31; pushing main still always needs "release") — and this workflow runs ONLY two jobs: exact copies
-# of ci-gates.yml's `scope` and `worker-probe` (DEPLOY-GATE-1 G-22 compares them line for line), so its WORKER-SIZE /
-# WORKER-SIZE-RATCHET numbers are the ones push CI and the deploy will measure (PROBE-URL-LENGTH, G-21).
+# (owner rule 2026-12-31; pushing main still always needs "release") — and this workflow runs ONLY three jobs: exact copies
+# of ci-gates.yml's `scope`, `worker-probe` and `server-checks` (DEPLOY-GATE-1 G-22 compares them line for line), so its
+# WORKER-SIZE / WORKER-SIZE-RATCHET numbers are the ones push CI and the deploy will measure (PROBE-URL-LENGTH, G-21).
+# PREPUSH-SERVER-CHECKS (owner, 2027-01-02): server-checks too (4 GB heap, all four server runs, ROUTE-JS-BUDGET, the
+# fixed CI-only server-action key — ROUTE-BUDGET-STABLE-KEY K-2), so every lane gets server-checks proof in CI without a
+# local build; it needs only scope (no offline job here) and uploads no failure log.
 # No secrets, no environment, no live / DB job, no dispatch, no artifacts, no deploy: cloudflare-deploy.yml follows only
-# ci-gates runs of main, and the check names here (prepush-scope / prepush-worker-probe) are never the names it waits for.
+# ci-gates runs of main, and the check names here (prepush-scope / prepush-worker-probe / prepush-server-checks) are
+# never the names it waits for.
 # After a green run the lane deletes the branch: scripts/ci/prepush.cjs pushes, waits and deletes.
 
 name: prepush
@@ -101,3 +105,94 @@ jobs:
       - name: WORKER-PROBE — signed-out pages on the built worker vs next start (summary only)
         if: needs.scope.outputs.code == 'true'
         run: cd "$HOME/w" && timeout 1200 node scripts/ci/worker-probe.cjs
+
+  server-checks:
+    # the check is named prepush-server-checks: never one of the names cloudflare-deploy.yml waits for. A copy of
+    # ci-gates' server-checks (DEPLOY-GATE-1 G-22) except: needs only scope (prepush has no offline job, so it runs
+    # next to worker-probe) and no failure-only build-log artifact (prepush uploads nothing; SC-BUILD's
+    # --crash-message / --build-diag summary still goes to the log).
+    name: prepush-server-checks
+    needs: scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      # CI-LEAN-1: reserved .invalid TLD (RFC 6761) — can never resolve to a real host, even without the blackhole
+      NEXT_PUBLIC_SUPABASE_URL: https://ciblackhole.invalid
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-fake-anon-key
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ci-fake-anon-key
+      # Cloudflare's PUBLIC always-pass TEST site key, and a test Google client id (no Google request is made)
+      CI_TURNSTILE_TEST_SITE_KEY: 1x00000000000000000000AA
+      CI_GOOGLE_TEST_CLIENT_ID: ci-test-client.apps.googleusercontent.com
+      # ROUTE-BUDGET-STABLE-KEY (owner, 2026-12-21): one fixed THROWAWAY server-action key for THIS measuring build only
+      # (base64 of a "CI-ONLY-NOT-A-SECRET" test text, never deployed). Next salts every server-action id with the key, so
+      # a random key per build moved route JS by ± ~100 B. The deploy build keeps its own random key (guarded there).
+      NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: Q0ktT05MWS1OT1QtQS1TRUNSRVQtVEVTVC1LRVktMDE=
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (node24)
+        with:
+          persist-credentials: false
+      - name: Docs-only push — the server checks are not needed (the check still reports)
+        if: needs.scope.outputs.code != 'true'
+        run: echo "docs-only push — server checks skipped"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 (node24)
+        if: needs.scope.outputs.code == 'true'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: Install (lockfile only)
+        if: needs.scope.outputs.code == 'true'
+        run: npm ci --no-audit --no-fund --loglevel=error
+      - name: Guard — TLS verification is never disabled
+        run: test -z "${NODE_TLS_REJECT_UNAUTHORIZED:-}"
+      - name: Production build (summary only)
+        if: needs.scope.outputs.code == 'true'
+        # CI-FLAKE-1: full stacks; on a failure the crashed route, node / next / cpus / memory (min free while building)
+        # and a sanitized copy of the log for the failure-only artifact below
+        env:
+          NODE_OPTIONS: --stack-trace-limit=100 --max-old-space-size=4096
+        run: node scripts/ci/run-quiet.cjs --id SC-BUILD --timeout 900 --crash-message --build-diag --keep-log "$RUNNER_TEMP/build-diag" -- npm run build
+      - name: LOGO-P0 sharp from the traced files only (what a Vercel function ships; summary only)
+        if: needs.scope.outputs.code == 'true'
+        run: node scripts/ci/run-quiet.cjs --id SHARP-TRACE --timeout 300 -- node scripts/ci/sharp-trace-check.cjs
+      - name: ROUTE-BUDGET-STABLE-KEY the measured build used the fixed CI-only key (PASS / FAIL only)
+        if: needs.scope.outputs.code == 'true'
+        run: node scripts/ci/run-quiet.cjs --id STABLE-KEY-BUILD --timeout 60 -- node scripts/ci/ci-server-action-key.cjs --assert-ci-build=.next
+      - name: DESIGN-V2-1 route JS budgets (student routes, from this build; caps only go down; summary only)
+        if: needs.scope.outputs.code == 'true'
+        run: node scripts/ci/run-quiet.cjs --id ROUTE-JS-BUDGET --timeout 120 -- node scripts/ci/route-js-budget.cjs
+      - name: FAKE-SUPABASE-FENCE the production build holds no trace of the local fixture server (DESIGN-V2-1 P1)
+        if: needs.scope.outputs.code == 'true'
+        run: node scripts/ci/run-quiet.cjs --id FAKE-SUPABASE-FENCE-BUILD --timeout 300 -- node scripts/test_fake_supabase_fence.cjs --build
+      - name: Server checks (4 bounded server runs; summary lines only)
+        if: needs.scope.outputs.code == 'true'
+        env:
+          # step-level only (the preload file exists after checkout); inert unless AUTH1_BLACKHOLE is set in `next start`
+          NODE_OPTIONS: --require ./scripts/live/supabase-blackhole.cjs
+        run: |
+          mkdir -p "$RUNNER_TEMP/server" "$RUNNER_TEMP/ci-quiet"
+          Q='node scripts/ci/run-quiet.cjs --id'
+          WS='node scripts/live/with-server.cjs --port=3300 --health-path=auth/login --gate-timeout=300'
+          fail=0
+          # 1) flags OFF (Supabase refused): no Turnstile, no Google markup or nonce
+          # PERF-LESSON-1: BRAND2-PROBE P-07 reads this build's route table (the quiet runner's SC-BUILD.log)
+          BUILD_LOG="$RUNNER_TEMP/ci-quiet/SC-BUILD.log" AUTH1_BLACKHOLE=refuse $WS --log="$RUNNER_TEMP/server/off.log" -- \
+            "$Q AUTH1-2B2-PROBE-OFF -- node scripts/test_auth1_2b2.cjs --probe" \
+            "$Q AUTH1-2B1-PROBE-OFF -- node scripts/test_auth1_2b1.cjs --probe" \
+            "$Q PAGE-AUTH-PROBE -- node scripts/test_page_auth.cjs --probe" \
+            "$Q BRAND2-PROBE -- node scripts/test_brand2.cjs --probe" \
+            "$Q OG-IMAGE-1-PROBE -- node scripts/test_og_image1.cjs --probe" || fail=1
+          # 2) flags ON with test keys (Supabase refused): widget on the 3 pages; nonce mint / reuse / GET-only
+          AUTH1_BLACKHOLE=refuse AUTH_CAPTCHA_ENABLED=true NEXT_PUBLIC_TURNSTILE_SITE_KEY="$CI_TURNSTILE_TEST_SITE_KEY" \
+            AUTH_GOOGLE_ENABLED=true NEXT_PUBLIC_GOOGLE_CLIENT_ID="$CI_GOOGLE_TEST_CLIENT_ID" \
+            $WS --log="$RUNNER_TEMP/server/on.log" -- \
+            "$Q AUTH1-2B2-PROBE-ON -- node scripts/test_auth1_2b2.cjs --probe" \
+            "$Q AUTH1-2B1-PROBE-ON -- node scripts/test_auth1_2b1.cjs --probe" || fail=1
+          # 3) + 4) AUTH-1 resilience: Supabase refused, then hanging
+          AUTH1_BLACKHOLE=refuse $WS --log="$RUNNER_TEMP/server/res-refuse.log" -- \
+            "$Q AUTH1-RESILIENCE-REFUSE -- node scripts/test_auth1.cjs --resilience=refuse" || fail=1
+          AUTH1_BLACKHOLE=hang $WS --log="$RUNNER_TEMP/server/res-hang.log" -- \
+            "$Q AUTH1-RESILIENCE-HANG -- node scripts/test_auth1.cjs --resilience=hang" || fail=1
+          exit $fail
+      - name: Log scan of the captured outputs (always)
+        if: always() && needs.scope.outputs.code == 'true'
+        run: node scripts/ci/log-scan.cjs "$RUNNER_TEMP/ci-quiet"

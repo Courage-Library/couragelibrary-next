@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * ROUTE-BUDGET-STABLE-KEY (owner, 2026-12-21) — ONE fixed, PUBLIC, CI-ONLY server-action key for the builds that MEASURE
- * (ci-gates.yml `server-checks` + the local copy, scripts/ci/server-checks-local.cjs). Never a production value.
+ * (ci-gates.yml `server-checks`, its prepush.yml copy — PREPUSH-SERVER-CHECKS, owner 2027-01-02 — and the local copy,
+ * scripts/ci/server-checks-local.cjs). Never a production value.
  *
  * Why: Next 15.5 salts every server-action id with the build's encryption key (sha1(key + absolute source path + ":" +
  * export)); with NEXT_SERVER_ACTIONS_ENCRYPTION_KEY unset each build draws a random key, so the gzip size of a route's
@@ -33,10 +34,12 @@ const SELF = 'scripts/ci/ci-server-action-key.cjs';
 const LOCAL = 'scripts/ci/server-checks-local.cjs';
 const CI_WF = '.github/workflows/ci-gates.yml';
 const DEPLOY_WF = '.github/workflows/cloudflare-deploy.yml';
+/** PREPUSH-SERVER-CHECKS (owner 2027-01-02): prepush/<lane> runs a copy of the server-checks job (never deployed) */
+const PREPUSH_WF = '.github/workflows/prepush.yml';
 /** tracked files that may hold the key VALUE */
-const VALUE_ALLOWED = new Set([SELF, CI_WF]);
+const VALUE_ALLOWED = new Set([SELF, CI_WF, PREPUSH_WF]);
 /** the key NAME may appear only in CI scripts, docs and the CI workflow — never in app code, config, wrangler or deploy */
-const nameAllowed = (f) => f === CI_WF || /^scripts\/ci\/[\w.-]+\.(cjs|json)$/.test(f) || /^docs\/.+\.md$/.test(f);
+const nameAllowed = (f) => f === CI_WF || f === PREPUSH_WF || /^scripts\/ci\/[\w.-]+\.(cjs|json)$/.test(f) || /^docs\/.+\.md$/.test(f);
 
 // ------------------------------------------------------------------ workflow checks (pure: text in, failures out)
 function splitJobs(yml) {
@@ -55,7 +58,7 @@ function splitJobs(yml) {
 const mentions = (t) => t.includes(KEY_NAME) || t.includes(CI_KEY) || t.includes(CI_KEY_TEXT);
 
 /** ci-gates.yml: the key is set ONCE, in the job-level env of server-checks, to exactly CI_KEY; nowhere else */
-function checkCiWorkflow(yml) {
+function checkCiWorkflow(yml, CI_WF = '.github/workflows/ci-gates.yml') {
   const bad = [];
   const { head, jobs } = splitJobs(yml);
   if (!jobs[MEASURING_JOB]) return [`${CI_WF}: no ${MEASURING_JOB} job`];
@@ -131,6 +134,7 @@ const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const ci = read(CI_WF);
 const deploy = read(DEPLOY_WF);
+const prepush = read(PREPUSH_WF);
 
 console.log('ROUTE-BUDGET-STABLE-KEY — one fixed CI-only server-action key for the measuring builds; production keeps its own');
 
@@ -147,6 +151,12 @@ test(`K-2 ${CI_WF}: set once, job-level, in ${MEASURING_JOB} only; the build is 
   return `${Object.keys(splitJobs(ci).jobs).length - 1} other jobs carry no key`;
 });
 
+test(`K-2b ${PREPUSH_WF} (PREPUSH-SERVER-CHECKS): the same rule — set once, job-level, in ${MEASURING_JOB} only; proven before ROUTE-JS-BUDGET`, () => {
+  const bad = checkCiWorkflow(prepush, PREPUSH_WF);
+  assert(!bad.length, bad.join('; '));
+  return `${Object.keys(splitJobs(prepush).jobs).length - 1} other jobs carry no key`;
+});
+
 test(`K-3 ${DEPLOY_WF} never uses the CI key and blocks a build that carries it (after the build, before any upload)`, () => {
   const bad = checkDeployWorkflow(deploy);
   assert(!bad.length, bad.join('; '));
@@ -154,13 +164,13 @@ test(`K-3 ${DEPLOY_WF} never uses the CI key and blocks a build that carries it 
 
 test('K-4 no other workflow mentions the key', () => {
   const dir = path.join(ROOT, '.github', 'workflows');
-  const others = fs.readdirSync(dir).filter((f) => /\.ya?ml$/.test(f) && !['ci-gates.yml', 'cloudflare-deploy.yml'].includes(f));
+  const others = fs.readdirSync(dir).filter((f) => /\.ya?ml$/.test(f) && !['ci-gates.yml', 'cloudflare-deploy.yml', 'prepush.yml'].includes(f));
   const bad = others.flatMap((f) => checkDeployWorkflow(fs.readFileSync(path.join(dir, f), 'utf8'), `.github/workflows/${f}`));
   assert(!bad.length, bad.join('; '));
   return `${others.length} workflows`;
 });
 
-test('K-5 tracked files: the value only here + ci-gates.yml; the name never in app code, config, wrangler or .env files', () => {
+test('K-5 tracked files: the value only here + ci-gates.yml + prepush.yml; the name never in app code, config, wrangler or .env files', () => {
   const grep = (s) => {
     const r = spawnSync('git', ['grep', '-l', '-F', '-e', s], { cwd: ROOT, encoding: 'utf8' });
     if (r.status !== 0 && r.status !== 1) throw new Error(`git grep failed (${r.status})`);
@@ -200,6 +210,9 @@ test('K-7 negative controls: every doctored copy is caught', () => {
     'other value in server-checks': checkCiWorkflow(ci.replace(envLine, `      ${KEY_NAME}: ${Buffer.alloc(32, 7).toString('base64')}\n`)),
     'step-level override in server-checks': checkCiWorkflow(ci.replace("NODE_OPTIONS: --stack-trace-limit=100 --max-old-space-size=4096\n", `NODE_OPTIONS: --stack-trace-limit=100 --max-old-space-size=4096\n          ${KEY_NAME}: x\n`)),
     'proof step removed': checkCiWorkflow(ci.replace(/--assert-ci-build=\.next/g, '--noop')),
+    'prepush: key also in worker-probe': checkCiWorkflow(prepush.replace(/\n {2}worker-probe:\n((?:.*\n)*?) {4}env:\n/, (m) => m + envLine), PREPUSH_WF),
+    'prepush: key missing in server-checks': checkCiWorkflow(prepush.split(envLine).join(''), PREPUSH_WF),
+    'prepush: proof step removed': checkCiWorkflow(prepush.replace(/--assert-ci-build=\.next/g, '--noop'), PREPUSH_WF),
   };
   assert(jobs['worker-probe'] && ci.includes(envLine) && ci.includes(scEnv), 'negative-control anchors not found');
   const missed = Object.entries(cases).filter(([, bad]) => !bad.length).map(([k]) => k);

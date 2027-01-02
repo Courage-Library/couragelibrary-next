@@ -60,7 +60,8 @@
  *       length — Next inlines them into the route entries, so only then are the probe's WORKER-SIZE / WORKER-SIZE-RATCHET
  *       numbers the deploy's (±1 KiB build noise); after the install, before the build
  *   G-22 WORKER-SIZE-PREPUSH C (owner, 2026-12-31): prepush/<lane> branches (.github/workflows/prepush.yml) run ONLY
- *       copies of ci-gates' scope + worker-probe, under prepush-* check names, with no secrets, environment, live / DB /
+ *       copies of ci-gates' scope + worker-probe + server-checks (PREPUSH-SERVER-CHECKS, owner 2027-01-02: needs only
+ *       scope, no failure-log artifact), under prepush-* check names, with no secrets, environment, live / DB /
  *       dispatch / deploy step; concurrency per branch; no workflow (the deploy included) follows them; ci-gates stays on
  *       main; scripts/ci/prepush.cjs pushes only refs/heads/prepush/<lane> and deletes the branch after a green run
  * Run: node scripts/test_deploy_gate1.cjs
@@ -755,8 +756,10 @@ const PUL = { src: read('scripts/ci/probe-url-length.cjs') };
 /**
  * G-22 WORKER-SIZE-PREPUSH C (owner, 2026-12-31): prepush/<lane> branches run the worker size check before main moves.
  * .github/workflows/prepush.yml: trigger = push to prepush/** only (no main, dispatch, schedule, workflow_run, PR);
- * exactly two jobs, `scope` and `worker-probe`, line-for-line copies of ci-gates.yml's (comments, the check name and
- * scope's check_claims_only `if:` aside) with the same workflow env; check names prepush-scope / prepush-worker-probe —
+ * exactly three jobs, `scope`, `worker-probe` and `server-checks`, line-for-line copies of ci-gates.yml's (comments, the
+ * check name, scope's check_claims_only `if:` and — PREPUSH-SERVER-CHECKS, owner 2027-01-02 — server-checks' `needs:`
+ * (scope only: prepush has no offline job) and its failure-only build-log artifact step aside) with the same workflow env;
+ * check names prepush-scope / prepush-worker-probe / prepush-server-checks —
  * never a name the deploy waits for (pre-promotion REQUIRED); no secrets.*, no environment, permissions contents: read;
  * no live / DB / dispatch / artifact / deploy command; concurrency group per branch (github.ref_name in it), never
  * shared with ci-gates or the deploy. cloudflare-deploy.yml follows only ci-gates (workflow_run, main) and no workflow
@@ -772,21 +775,28 @@ function checkPrepush(pp, wf, cf, flows, helper) {
   assert(/\npermissions:\n {2}contents: read\n/.test(code) && !/\n {4}permissions:/.test(code), 'prepush permissions are not exactly contents: read (workflow level, no job override)');
   const jobsAll = code.slice(code.indexOf('\njobs:\n'));
   const ids = [...jobsAll.matchAll(/\n {2}([a-z][a-z0-9-]*):\n/g)].map((m) => m[1]);
-  assert(ids.join(',') === 'scope,worker-probe', `prepush jobs: ${ids.join(', ')} (want exactly scope, worker-probe)`);
+  assert(ids.join(',') === 'scope,worker-probe,server-checks', `prepush jobs: ${ids.join(', ')} (want exactly scope, worker-probe, server-checks)`);
   const PP = require('./ci/pre-promotion.cjs');
   const nameOf = (blk) => ((blk.match(/^ {2}[a-z-]+:\n {4}name: ([^\n]+)\n/) || [])[1] || '').trim();
   const ps = job(code, 'scope');
   const pw = job(code, 'worker-probe');
-  assert(nameOf(ps) === 'prepush-scope' && nameOf(pw) === 'prepush-worker-probe', `check names: ${nameOf(ps) || '(job id)'} / ${nameOf(pw) || '(job id)'} (want prepush-scope / prepush-worker-probe)`);
-  assert(![nameOf(ps), nameOf(pw)].some((n) => PP.REQUIRED.includes(n)), 'a prepush check carries a name the deploy waits for');
+  const psc = job(code, 'server-checks');
+  assert(nameOf(ps) === 'prepush-scope' && nameOf(pw) === 'prepush-worker-probe' && nameOf(psc) === 'prepush-server-checks', `check names: ${nameOf(ps) || '(job id)'} / ${nameOf(pw) || '(job id)'} / ${nameOf(psc) || '(job id)'} (want prepush-scope / prepush-worker-probe / prepush-server-checks)`);
+  assert(![nameOf(ps), nameOf(pw), nameOf(psc)].some((n) => PP.REQUIRED.includes(n)), 'a prepush check carries a name the deploy waits for');
   const norm = (blk) => stripC(blk).replace(/\n {4}name: [^\n]*/, '').replace(/\n+$/, '\n');
   const cs = norm(job(wf, 'scope')).replace(/\n {4}if: [^\n]*/, '');
   assert(norm(ps) === cs, 'prepush scope is not a copy of ci-gates scope');
   assert(norm(pw) === norm(job(wf, 'worker-probe')), 'prepush worker-probe is not a line-for-line copy of ci-gates worker-probe (the numbers would not be the deploy\'s)');
+  // PREPUSH-SERVER-CHECKS (owner 2027-01-02): the same server checks as push CI; only needs (no offline job here) and the
+  // failure-only build-log artifact (prepush uploads nothing) differ
+  const ciSc = norm(job(wf, 'server-checks')).replace(/\n {4}needs: \[scope, offline\]\n/, '\n    needs: scope\n').replace(/ {6}- name: CI-FLAKE-1 [^\n]*\n(?: {8}[^\n]*\n)+/, '');
+  assert(/\n {4}needs: scope\n/.test(psc) && norm(psc) === ciSc, 'prepush server-checks is not a line-for-line copy of ci-gates server-checks (needs: scope and no failure-log artifact aside)');
   const envOf = (t) => (stripC(t).match(/\nenv:\n(?: {2}[^\n]*\n)+/) || [''])[0];
   assert(envOf(pp) && envOf(pp) === envOf(wf), 'prepush workflow env differs from ci-gates');
   assert(!/secrets\./.test(code) && !/\n {4}environment:/.test(code), 'prepush references secrets.* or an environment');
-  const banned = [/scripts\/live\//, /scripts\/db\//, /apply-migration/, /live-queue/, /SERVICE_ROLE|SUPABASE_DB_URL|DATABASE_URL/, /gh workflow run|workflow_dispatch|repository_dispatch|workflow_call/, /upload-artifact/, /wrangler (deploy|versions|rollback|secret)|populateCache/, /\n {2}live-[a-z-]*:\n|check-claims/];
+  // PREPUSH-SERVER-CHECKS: server-checks starts the LOCAL build with two scripts/live helpers that touch no database
+  // (with-server.cjs runs `next start` on localhost; supabase-blackhole.cjs refuses / hangs Supabase inside it) — only those two
+  const banned = [/scripts\/live\/(?!(?:with-server|supabase-blackhole)\.cjs\b)/, /scripts\/db\//, /apply-migration/, /live-queue/, /SERVICE_ROLE|SUPABASE_DB_URL|DATABASE_URL/, /gh workflow run|workflow_dispatch|repository_dispatch|workflow_call/, /upload-artifact/, /wrangler (deploy|versions|rollback|secret)|populateCache/, /\n {2}live-[a-z-]*:\n|check-claims/];
   const hit = banned.filter((re) => re.test(code));
   assert(!hit.length, `prepush runs a live / DB / dispatch / artifact / deploy step: ${hit.map(String).join(' ')}`);
   assert(/\nconcurrency:\n {2}group: prepush-\$\{\{ github\.ref_name \}\}\n/.test(code), 'prepush concurrency group is not per branch (prepush-${{ github.ref_name }})');
@@ -812,7 +822,7 @@ function checkPrepush(pp, wf, cf, flows, helper) {
   assert(refused === 4 && H.branchFor('main') === '', 'prepush.cjs can push main');
   const mainBody = (helper.split('function main(')[1] || '').split('\nfunction ')[0];
   assert(/if \(last\.state !== 'success'\) \{[^\n]*kept[^\n]*return 1; \}\n[^\n]*PREPUSH PASS[^\n]*\n {2}return del\(branch\)/.test(mainBody), 'prepush.cjs does not delete the branch after (and only after) a green run');
-  return 'push prepush/** only · scope + worker-probe = ci-gates copies · prepush-* check names · no secrets / env / live / DB / dispatch · group per branch · deploy follows ci-gates on main only · helper pushes prepush/<lane> only, deletes after green';
+  return 'push prepush/** only · scope + worker-probe + server-checks = ci-gates copies · prepush-* check names · no secrets / env / live / DB / dispatch · group per branch · deploy follows ci-gates on main only · helper pushes prepush/<lane> only, deletes after green';
 }
 const PRE = { pp: fs.existsSync(path.join(ROOT, '.github/workflows/prepush.yml')) ? read('.github/workflows/prepush.yml') : '', helper: read('scripts/ci/prepush.cjs') };
 const VP = { worker: read('worker.ts'), vh: read('lib/deploy/version-header.ts'), asset: read('scripts/ci/asset-version-header.cjs'), smoke: read('scripts/smoke/anonymous-smoke.cjs'), legal: read('scripts/smoke/_legal-links.cjs'), wait: read('scripts/smoke/wait-for-deploy.cjs') };
@@ -928,7 +938,7 @@ test('G-20 VERCEL-REMOVE-1: fail closed with APP_ENV missing (fixtures 404, live
 test('G-19 VERCEL-REMOVE-1: app code reads APP_ENV, never VERCEL_ENV', () => checkAppEnv(AE));
 
 test('G-18 STABILITY-1: route manifests factored + verified, short-path build, WORKER-SIZE blocks before the cache / upload', () => checkWorkerSize(SRC.cf, WS.wsb, WS.orm));
-test('G-22 WORKER-SIZE-PREPUSH: prepush/** runs only scope + worker-probe (copies), no secrets / live / DB / dispatch, never deploys', () => checkPrepush(PRE.pp, SRC.wf, SRC.cf, allWorkflows(), PRE.helper));
+test('G-22 WORKER-SIZE-PREPUSH: prepush/** runs only scope + worker-probe + server-checks (copies), no secrets / live / DB / dispatch, never deploys', () => checkPrepush(PRE.pp, SRC.wf, SRC.cf, allWorkflows(), PRE.helper));
 test('G-21 WORKER-SIZE-PREPUSH: the deploy proves every worker-probe public value has the production value\'s length (PASS / FAIL only)', () => checkProbeUrlLength(SRC.cf, PUL.src, SRC.wf));
 test('G-8 negative controls: each broken variant is caught', () => {
   const mut = (s, a, b) => {
@@ -1169,6 +1179,14 @@ test('G-8 negative controls: each broken variant is caught', () => {
         ['prepush.cjs can push main', pc(P, { helper: mut(PRE.helper, "  if (!/^prepush\\/[a-z0-9][a-z0-9-]{1,40}$/.test(branch)) throw", '  if (false) throw') })],
         ['prepush.cjs pushes another ref', pc(P, { helper: mut(PRE.helper, "sh('git', ['push', '--force', 'origin', refspec(branch)])", "sh('git', ['push', '--force', 'origin', 'HEAD:refs/heads/main'])") })],
         ['prepush.cjs keeps the branch after green', pc(P, { helper: mut(PRE.helper, '  return del(branch) ? 0 : 1;\n}\n\nfunction selfTest', '  return 0;\n}\n\nfunction selfTest') })],
+        ['prepush: server-checks heap lowered (drift from ci-gates)', pc(mut(P, 'NODE_OPTIONS: --stack-trace-limit=100 --max-old-space-size=4096', 'NODE_OPTIONS: --stack-trace-limit=100 --max-old-space-size=3072'))],
+        ['prepush: ROUTE-JS-BUDGET dropped from server-checks', pc(mut(P, 'run: node scripts/ci/run-quiet.cjs --id ROUTE-JS-BUDGET --timeout 120 -- node scripts/ci/route-js-budget.cjs', 'run: echo skipped'))],
+        ['prepush: a server run dropped from server-checks', pc(mut(P, '          AUTH1_BLACKHOLE=hang $WS --log="$RUNNER_TEMP/server/res-hang.log" -- \\\n            "$Q AUTH1-RESILIENCE-HANG -- node scripts/test_auth1.cjs --resilience=hang" || fail=1\n', ''))],
+        ['prepush: server-checks check name = a deploy-required name', pc(mut(P, '    name: prepush-server-checks\n', '    name: server-checks\n'))],
+        ['prepush: server-checks check name removed', pc(mut(P, '    name: prepush-server-checks\n', ''))],
+        ['prepush: server-checks uploads a build log', pc(mut(P, '      - name: LOGO-P0', '      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9\n      - name: LOGO-P0'))],
+        ['prepush: a live gate in server-checks', pc(mut(P, 'node scripts/test_auth1.cjs --resilience=hang', 'node scripts/live/test_rls_live.cjs'))],
+        ['prepush: server-checks job missing', pc(P.slice(0, P.indexOf('\n  server-checks:\n') + 1))],
         ['prepush.cjs counts a cancelled run as green', pc(P, { helper: mut(PRE.helper, "state: r.conclusion === 'success' ? 'success' : 'failure'", "state: r.conclusion !== 'failure' ? 'success' : 'failure'") })],
       ];
     })(),
