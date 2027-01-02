@@ -1,4 +1,4 @@
-import { Check } from "lucide-react";
+import { Check } from "@/components/icons/server-lucide";
 import { cn } from "./cn";
 
 export type ProgressBarProps = {

@@ -1,7 +1,10 @@
 "use client";
 
 import React, { useState, useTransition } from "react";
-import { answerQuickCheckAction } from "@/app/(site)/learn/actions";
+import type { QuickCheckResult } from "@/app/(site)/learn/actions";
+
+/** ROUTE-HEADROOM-1 L2: the server action answerQuickCheckAction, passed in by the server page (no client-side action import) */
+export type QuickCheckAnswer = (input: { documentId: string; language: string; blockId: string; optionId: string }) => Promise<QuickCheckResult>;
 
 /**
  * CA-3 → COURSE-UX-1: a lesson's quick check. The browser receives the prompt and the options only — never which option
@@ -14,6 +17,7 @@ export function LessonQuickCheck({
   documentId,
   language,
   answered,
+  answer,
   prompt,
   options,
 }: {
@@ -22,6 +26,8 @@ export function LessonQuickCheck({
   language: "en" | "hi";
   /** the signed-in student's recorded first answer (server) */
   answered: { optionId: string; correct: boolean } | null;
+  /** the server action that checks the answer (answerQuickCheckAction) */
+  answer: QuickCheckAnswer;
   prompt: React.ReactNode;
   options: { id: string; text: React.ReactNode }[];
 }) {
@@ -36,7 +42,7 @@ export function LessonQuickCheck({
     setPicked(optionId);
     setError(null);
     start(async () => {
-      const r = await answerQuickCheckAction({ documentId, language, blockId: id, optionId }).catch(() => null);
+      const r = await answer({ documentId, language, blockId: id, optionId }).catch(() => null);
       if (!r || !r.ok) {
         setResult(null);
         setError(r && !r.ok && r.code === "LOCKED" ? "This lesson needs Pro to check answers." : "Could not check the answer. Try again.");

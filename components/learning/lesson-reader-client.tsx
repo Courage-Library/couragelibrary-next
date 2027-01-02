@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { recordReadingAction } from "@/app/(site)/learn/actions";
+import type { ReadingResult } from "@/app/(site)/learn/actions";
 import { FOCUS_KEY } from "@/lib/learning/focus-mode";
 
 /**
@@ -55,7 +55,9 @@ export function ReadingProgressBar() {
   );
 }
 
-export function ReadingTracker({ documentId, language, lastBlockId, resume }: { documentId: string; language: "en" | "hi"; lastBlockId: string | null; resume: boolean }) {
+/** ROUTE-HEADROOM-1 L2: `save` = the server action recordReadingAction, passed in by the server page (it checks the session
+ * itself). It stays out of the effect deps, as the module import did: the same action id for the life of the page. */
+export function ReadingTracker({ documentId, language, lastBlockId, resume, save }: { documentId: string; language: "en" | "hi"; lastBlockId: string | null; resume: boolean; save: (input: { documentId: string; language: string; blockId: string }) => Promise<ReadingResult> }) {
   useEffect(() => {
     const blocks = Array.from(document.querySelectorAll<HTMLElement>("[data-lesson-blocks] > [data-block-id]"));
     if (blocks.length === 0) return;
@@ -76,7 +78,7 @@ export function ReadingTracker({ documentId, language, lastBlockId, resume }: { 
       sent = furthest;
       lastSent = Date.now();
       if (furthest === ids.length - 1) endSent = true;
-      void recordReadingAction({ documentId, language, blockId: ids[furthest] }).catch(() => null);
+      void save({ documentId, language, blockId: ids[furthest] }).catch(() => null);
     };
     const schedule = () => {
       if (furthest === ids.length - 1 && !endSent) return send(); // the end is recorded at once

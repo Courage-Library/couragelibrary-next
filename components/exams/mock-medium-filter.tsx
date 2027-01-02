@@ -7,21 +7,24 @@
  * passed in; this component only chooses which to show (no data read here).
  */
 import { useState, type ReactNode } from "react";
-import { pillClasses } from "@/components/ui/pill-button";
 import { matchesMedium, type Medium, type MediumFilter } from "@/lib/mocks/medium";
 
 export type MediumCard = { key: string; medium: Medium | null; node: ReactNode };
 
 const OPTIONS: readonly MediumFilter[] = ["all", "en", "hi"];
 
-export function MockMediumFilter({ initial, labels, cards }: { initial: MediumFilter; labels: { legend: string; all: string; en: string; hi: string }; cards: MediumCard[] }) {
+/**
+ * ROUTE-HEADROOM-1 (owner D1, 2 Jan 2027): `optionClass` = the outline pill's classes for the pressed (on) and the other
+ * (off) option, resolved on the server by pillClasses() in exam-home.tsx — this island ships no class merger.
+ */
+export function MockMediumFilter({ initial, labels, cards, optionClass }: { initial: MediumFilter; labels: { legend: string; all: string; en: string; hi: string }; cards: MediumCard[]; optionClass: { on: string; off: string } }) {
   const [value, setValue] = useState<MediumFilter>(initial);
   return (
     <div className="flex flex-col gap-4" data-mock-medium-filter={value}>
       <div role="group" aria-label={labels.legend} className="flex flex-wrap items-center gap-2">
         <span className="text-body-sm text-fg-secondary">{labels.legend}</span>
         {OPTIONS.map((v) => (
-          <button key={v} type="button" aria-pressed={value === v} onClick={() => setValue(v)} className={pillClasses({ variant: "outline", className: value === v ? "bg-primary-50" : undefined })}>
+          <button key={v} type="button" aria-pressed={value === v} onClick={() => setValue(v)} className={value === v ? optionClass.on : optionClass.off}>
             {labels[v]}
           </button>
         ))}

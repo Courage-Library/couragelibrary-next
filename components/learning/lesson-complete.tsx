@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
-import { completeLessonAction, type CompleteResult } from "@/app/(site)/learn/actions";
+import type { CompleteResult } from "@/app/(site)/learn/actions";
 
 /**
  * COURSE-UX-1 / COURSE-POLISH-1 end of lesson. A checklist ABOVE the button, from server state (end reached, quick checks
@@ -48,6 +48,7 @@ export function LessonComplete({
   pagePath,
   completed,
   evidence,
+  completeAction,
   after,
   doneIcon,
   coinIcon,
@@ -57,6 +58,8 @@ export function LessonComplete({
   pagePath: string;
   completed: boolean;
   evidence: CompletionEvidence | null;
+  /** ROUTE-HEADROOM-1 L2: the server action completeLessonAction, passed in by the server page (the server decides) */
+  completeAction: (input: { documentId: string; language: string; pagePath: string }) => Promise<CompleteResult>;
   after: ReactNode;
   doneIcon: ReactNode;
   coinIcon: ReactNode;
@@ -91,7 +94,7 @@ export function LessonComplete({
 
   const complete = () =>
     start(async () => {
-      const r = await completeLessonAction({ documentId, language, pagePath }).catch(() => null);
+      const r = await completeAction({ documentId, language, pagePath }).catch(() => null);
       setResult(r ?? { ok: false, code: "FAILED" });
       if (r?.ok && r.completed) setDone(true);
       else if (r?.ok) {

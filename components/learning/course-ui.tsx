@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CheckCircle2, Circle, CircleDot, Clock, Lock } from "lucide-react";
+import { CheckCircle2, Circle, CircleDot, Clock, Lock } from "@/components/icons/server-lucide";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { ProgressRing } from "@/components/ui/progress";

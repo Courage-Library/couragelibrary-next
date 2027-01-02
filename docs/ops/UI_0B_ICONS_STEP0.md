@@ -1,5 +1,16 @@
 # UI-0b ICONS — Step 0 (read-only, 1 Jan 2027)
 
+> **Added by ROUTE-HEADROOM-1 (owner D3, 2 Jan 2027): server pages draw Lucide on the server.** lucide-react 1.x marks
+> its `Icon` "use client", so a server component that imports an icon from `lucide-react` ships Lucide's Icon and its
+> class helper (~0.5 KB gzip) to the browser, even when no client code draws an icon. Server components import the same
+> icons, with the same names and props, from `components/icons/server-lucide.ts`: a plain module with the installed icons'
+> `__iconNode` copied verbatim, Lucide's default attributes, class rule and aria-hidden rule. Gate UI-ICONS-1 IC-10
+> renders each one next to the installed lucide-react icon, and the HTML must be byte-identical. A lucide-react upgrade
+> that changes a drawing fails until the copy is refreshed. IC-8 counts their sizes like any Lucide import. Client
+> components keep importing `lucide-react`. Missing icon: copy its `__iconNode` from
+> `node_modules/lucide-react/dist/esm/icons/<name>.mjs`. The lesson route's server modules must stay on server-lucide
+> (gate ROUTE-HEADROOM-1 RH-3).
+
 Base: main a9e13b50 (UI-0). Worktree C:\cl-ui-0b, branch feat/ui-0b-icons. Nothing changed, nothing committed.
 Rules: STUDENT_UI_PRINCIPLES.md "Icons — LOCKED (decision #202)", active-state demo option B.
 

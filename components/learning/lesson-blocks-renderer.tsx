@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { parseRichText, type LessonBlock, type LessonLinkMap, type LessonMathProps, type RichNode } from "@/lib/lessons/blocks";
-import { LessonQuickCheck } from "@/components/learning/lesson-quick-check";
+import { LessonQuickCheck, type QuickCheckAnswer } from "@/components/learning/lesson-quick-check";
 
 /** The math renderer: students get server KaTeX (components/learning/katex-math.tsx); the admin preview a text stand-in. */
 export type MathComponent = React.ComponentType<LessonMathProps>;
@@ -223,6 +223,7 @@ function Block({ b, links, Math, check, preview }: { b: LessonBlock; links: Less
           documentId={check.documentId}
           language={check.language}
           answered={check.answered[b.id] ?? null}
+          answer={check.answer}
           prompt={<Rich text={b.prompt} links={links} Math={Math} />}
           options={b.options.map((o) => ({ id: o.id, text: <Rich text={o.text} links={links} Math={Math} /> }))}
         />
@@ -302,6 +303,8 @@ export interface QuickCheckContext {
   documentId: string;
   language: "en" | "hi";
   answered: Record<string, { optionId: string; correct: boolean }>;
+  /** ROUTE-HEADROOM-1 L2: the server action answerQuickCheckAction, passed by the student page (it checks the answer itself) */
+  answer: QuickCheckAnswer;
 }
 
 /** preview: the admin editors' preview (quick checks show their key); check: a student page (server-checked answers). */

@@ -79,6 +79,15 @@ live in the runbooks: `docs/ops/RELEASE_RUNBOOK.md` (push, CI, deploy) and `docs
 - **Never connect to the legacy Supabase project** (`couragelibrary`). The tools target only the project in
   `NEXT_PUBLIC_SUPABASE_URL`.
 
+## Code patterns
+
+- **Icons on server pages (ROUTE-HEADROOM-1, owner 2 Jan 2027, under decision 202):** a server component imports its
+  Lucide icons from `@/components/icons/server-lucide` (same names and props), not from `lucide-react`. lucide-react's
+  Icon is "use client", so one server import ships it (~0.5 KB gzip) to the browser. Missing icon: copy its `__iconNode`
+  from the installed lucide-react into that file. Gate UI-ICONS-1 IC-10 renders every icon against the installed package.
+  Client components keep `lucide-react`. Also keep class mergers (`cn`, `pillClasses`) out of client islands on tight
+  routes: resolve the classes on the server and pass the strings (gate ROUTE-HEADROOM-1).
+
 ## Content
 
 - **No content import, bulk edit or content delete without the owner explicitly asking for it. Build the system only.**

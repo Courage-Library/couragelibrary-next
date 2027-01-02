@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BookOpen, CheckCircle2, ChevronLeft, ChevronRight, Clock, Coins, Focus, Lock, X } from "lucide-react";
+import { BookOpen, CheckCircle2, ChevronLeft, ChevronRight, Clock, Coins, Focus, Lock, X } from "@/components/icons/server-lucide";
 import { ButtonLink } from "@/components/ui/button";
 import { AccessUnknownPanel } from "@/components/access/access-unknown";
 import { headingAnchor, LessonBlocksRenderer } from "@/components/learning/lesson-blocks-renderer";
@@ -23,6 +23,9 @@ import { ExamCourseService, type CourseView } from "@/services/learning/course.s
 import { getSessionState } from "@/lib/auth/session-state";
 import { getMasterLessonPage, loadMasterData } from "@/services/learning/master-lesson.service";
 import { saveLessonProgressAction } from "@/app/(site)/articles/actions";
+// ROUTE-HEADROOM-1 L2 (owner, 2 Jan 2027): the lesson islands get their server actions as props from here; each action
+// still validates its input and checks the session / access itself (gate ROUTE-HEADROOM-1 RH-5)
+import { answerQuickCheckAction, completeLessonAction, recordReadingAction } from "@/app/(site)/learn/actions";
 
 /**
  * CA-6 master lesson page (design G) — /learn/<subject>/<topic>[/<subtopic>[/<concept>]] (EN, canonical, full text) and
@@ -224,7 +227,7 @@ export async function MasterLessonPageView({ segments, language, courseSlug = nu
       <script dangerouslySetInnerHTML={{ __html: focusModeScript(READER_ID) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdText(jsonLd) }} />
       {page.body && <ReadingProgressBar />}
-      {page.body && signedIn && lessonId && page.shown && <ReadingTracker documentId={lessonId} language={page.shown} lastBlockId={page.lastBlockId} resume={progress === "READING"} />}
+      {page.body && signedIn && lessonId && page.shown && <ReadingTracker documentId={lessonId} language={page.shown} lastBlockId={page.lastBlockId} resume={progress === "READING"} save={recordReadingAction} />}
 
       <div
         className={`mx-auto grid w-full max-w-[1280px] gap-8 px-4 md:px-6 lg:px-8 ${course ? "lg:grid-cols-[16rem_minmax(0,1fr)_12rem]" : "lg:grid-cols-[minmax(0,1fr)_12rem]"} group-data-[focus=on]/reader:lg:grid-cols-[minmax(0,1fr)]`}
@@ -348,10 +351,10 @@ export async function MasterLessonPageView({ segments, language, courseSlug = nu
                   </details>
                 )}
                 <div lang={page.shown ?? "en"} className="text-body text-fg">
-                  <LessonBlocksRenderer blocks={page.body.blocks} links={page.body.links} Math={KatexMath} check={{ documentId: lessonId, language: page.shown ?? "en", answered: page.answered }} />
+                  <LessonBlocksRenderer blocks={page.body.blocks} links={page.body.links} Math={KatexMath} check={{ documentId: lessonId, language: page.shown ?? "en", answered: page.answered, answer: answerQuickCheckAction }} />
                 </div>
                 {progress ? (
-                  <LessonComplete documentId={lessonId} language={page.shown ?? "en"} pagePath={pagePath} completed={progress === "COMPLETED"} evidence={page.evidence} after={after} doneIcon={<CheckCircle2 aria-hidden="true" className="size-5" />} coinIcon={<Coins aria-hidden="true" className="size-5" />} />
+                  <LessonComplete documentId={lessonId} language={page.shown ?? "en"} pagePath={pagePath} completed={progress === "COMPLETED"} evidence={page.evidence} completeAction={completeLessonAction} after={after} doneIcon={<CheckCircle2 aria-hidden="true" className="size-5" />} coinIcon={<Coins aria-hidden="true" className="size-5" />} />
                 ) : (
                   <div className="flex flex-col gap-4 border-t border-line pt-6">
                     <p className="text-body text-fg-secondary">

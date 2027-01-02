@@ -1,4 +1,4 @@
-import { RefreshCw } from "lucide-react";
+import { RefreshCw } from "@/components/icons/server-lucide";
 import { Container } from "@/components/ui/layout";
 
 /**

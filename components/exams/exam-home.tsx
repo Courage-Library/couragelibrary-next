@@ -12,7 +12,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { Card, CardDescription, CardLink, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Container, Section } from "@/components/ui/layout";
-import { PillLink } from "@/components/ui/pill-button";
+import { PillLink, pillClasses } from "@/components/ui/pill-button";
 import { TextLink } from "@/components/ui/link";
 import { siteConfig } from "@/config/site";
 import { EXAM_PAGE, NOT_PUBLISHED } from "@/content/exam-page";
@@ -24,6 +24,14 @@ import { mediaInList, type MediumFilter } from "@/lib/mocks/medium";
 import { isSafeUrl } from "@/lib/content/safe-url";
 
 const C = EXAM_PAGE;
+
+/**
+ * ROUTE-HEADROOM-1 (owner D1, 2 Jan 2027): the pill classes of the two client pieces (AddExamButton, MockMediumFilter) are
+ * resolved HERE, on the server, by the same pillClasses(). The class merger (tailwind-merge) then stays out of the exam
+ * page's browser JS (about 9 KB gzip). Same strings, same markup.
+ */
+const ADD_EXAM_CLASS = pillClasses({ variant: "primary" });
+const MEDIUM_OPTION_CLASS = { on: pillClasses({ variant: "outline", className: "bg-primary-50" }), off: pillClasses({ variant: "outline" }) };
 
 /** `logo` (LOGO-PLACEMENT): shown inline immediately before the exam name, on the same line. */
 export function ExamHomeHeader({ title, body, badge, logo, children }: { title: string; body: string | null; badge?: string; logo?: ReactNode; children?: ReactNode }) {
@@ -53,7 +61,7 @@ export function ExamCtaView({ cta, examId }: { cta: ExamCta; examId: string }) {
     <div className="flex flex-col items-start gap-2" data-exam-cta={cta.kind}>
       <div className="flex flex-wrap items-center gap-3">
         {cta.kind === "add" ? (
-          <AddExamButton examId={examId} label={cta.label} />
+          <AddExamButton examId={examId} label={cta.label} className={ADD_EXAM_CLASS} />
         ) : (
           <PillLink href={cta.href} variant="primary" trailingIcon={<ArrowRight aria-hidden="true" className="size-5" />}>
             {cta.label}
@@ -195,7 +203,7 @@ export function ExamMocks({ mocks, statuses, medium }: { mocks: MockListItem[]; 
         <>
           {statuses === null && <p className="text-body-sm text-fg-secondary">{C.mocks.signInForStatus}</p>}
           {filtered ? (
-            <MockMediumFilter initial={medium ?? "all"} labels={C.mocks.medium} cards={mocks.map((m) => ({ key: m.id, medium: m.medium ?? null, node: card(m) }))} />
+            <MockMediumFilter initial={medium ?? "all"} labels={C.mocks.medium} cards={mocks.map((m) => ({ key: m.id, medium: m.medium ?? null, node: card(m) }))} optionClass={MEDIUM_OPTION_CLASS} />
           ) : (
             <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {mocks.map((m) => (
