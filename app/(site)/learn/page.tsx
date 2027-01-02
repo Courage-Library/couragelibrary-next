@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { Plus } from "lucide-react";
+import { Plus } from "@/components/icons/server-lucide";
 import { PrimaryButton } from "@/components/student/buttons";
 import { SectionHead } from "@/components/student/row-list";
 import { EmptyState } from "@/components/student/states";
@@ -163,7 +163,7 @@ export default async function LearnPage({ searchParams }: Props) {
             ))}
             {view.addExamHref && (
               <Link href={view.addExamHref} className={l.chip} data-learn-add-exam="">
-                <Plus aria-hidden="true" size={16} />
+                <Plus aria-hidden="true" className="size-4" />
                 Add exam
               </Link>
             )}
