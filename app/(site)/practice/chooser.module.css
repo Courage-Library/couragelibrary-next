@@ -111,7 +111,7 @@
 
 /*
  * The UI-0 button / list pieces on this page (chooser-parts.tsx), styled through their data hooks under .page — the
- * values are exactly components/student/student-ui.module.css (no new sizes, colours or radii), the selectors are
+ * values are exactly components/student/student-ui.css (no new sizes, colours or radii), the selectors are
  * attributes so this module's class map does not grow. Back to the UI-0 components when UI-CSS-MAP-WEIGHT lands.
  */
 .page [data-student-button] {

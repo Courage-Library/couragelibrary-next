@@ -1,4 +1,4 @@
-import s from "./student-ui.module.css";
+import "./student-ui.css";
 
 /**
  * UI-0 FOUNDATION — THE status vocabulary (decision 112): Not started · Not enough data · Weak · Improving · Strong · Mastered.
@@ -18,20 +18,20 @@ const TEXT: Record<TopicStatus, string> = {
   mastered: "Mastered",
 };
 const TONE: Record<TopicStatus, string> = {
-  "not-started": s.chipNeutral,
-  "not-enough-data": s.chipNeutral,
-  weak: s.chipWeak,
-  improving: s.chipImproving,
-  strong: s.chipStrong,
-  mastered: s.chipMastered,
+  "not-started": "sui-chip-neutral",
+  "not-enough-data": "sui-chip-neutral",
+  weak: "sui-chip-weak",
+  improving: "sui-chip-improving",
+  strong: "sui-chip-strong",
+  mastered: "sui-chip-mastered",
 };
 
 export function StatusChip({ status }: { status: TopicStatus | null | undefined }) {
   if (!status || !(status in TEXT)) return null;
   return (
-    <span className={`${s.chip} ${TONE[status]}`} data-status={status}>
+    <span className={`sui-chip ${TONE[status]}`} data-status={status}>
       {status === "mastered" && (
-        <svg className={s.tick} viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+        <svg className="sui-tick" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
           <path d="M2.5 6.2 5 8.5l4.5-5" />
         </svg>
       )}

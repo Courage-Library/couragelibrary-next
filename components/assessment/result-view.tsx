@@ -12,7 +12,7 @@ import { formatDateShort } from "@/lib/format";
 import { fmtClock, fmtDelta, fmtNum, fmtPct, fmtScore, fmtShort, nextSteps, scoreDelta, sectionPace, topicStats, uxCounts, weakTopics } from "@/lib/assessment/result-ux";
 import { percentileBand } from "@/lib/assessment/rank-band";
 import type { ReviewFilter } from "@/lib/assessment/review-filter";
-import s from "@/components/student/student-ui.module.css";
+import "@/components/student/student-ui.css";
 import r from "./result.module.css";
 
 /**
@@ -84,12 +84,12 @@ export function ResultView({
         <section aria-labelledby="summary-title" className={r.card} data-result-section="summary">
           <CandidateSecurityWatermark examTitle={test.title} maskedCandidateId={security.maskedId} attemptIdShort={security.attemptIdShort} timestamp={security.timestamp} isLighter />
           <div className={r.inner}>
-            <p className={s.finishMeta} data-result-meta="">
+            <p className="sui-finish-meta" data-result-meta="">
               {`Submitted ${security.timestamp} · ${test.durationMinutes} min · ${test.totalQuestions} questions · time used ${fmtClock(result.timeSpentSeconds)}`}
             </p>
-            <h2 id="summary-title" className={s.big} data-score="">
+            <h2 id="summary-title" className="sui-big" data-score="">
               {fmtNum(result.totalScore)}
-              <span className={s.bigLabel}>{`of ${fmtNum(result.maxScore)} marks`}</span>
+              <span className="sui-big-label">{`of ${fmtNum(result.maxScore)} marks`}</span>
             </h2>
             <p className={r.sub}>
               {delta && (
@@ -144,10 +144,10 @@ export function ResultView({
             <SectionHead id="topics-title" title="By topic" />
             <RowList labelledBy="topics-title">
               {topics.map((t) => (
-                <li key={t.topicId} className={s.row} data-topic-row="">
+                <li key={t.topicId} className="sui-row" data-topic-row="">
                   <span className={r.topicText}>
-                    <span className={s.rowTitle}>{t.topicName}</span>
-                    <span className={s.rowMeta}>
+                    <span className="sui-row-title">{t.topicName}</span>
+                    <span className="sui-row-meta">
                       {`${t.correct} of ${t.attempted} right${t.avgSeconds !== null ? ` · ${fmtShort(t.avgSeconds)} per question` : ""}${slowest && slowest.topicId === t.topicId ? " · slowest" : ""}`}
                     </span>
                     <span className={r.meter} aria-hidden="true">

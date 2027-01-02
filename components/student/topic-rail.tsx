@@ -1,4 +1,4 @@
-import s from "./student-ui.module.css";
+import "./student-ui.css";
 
 /**
  * UI-0 FOUNDATION — the signature 5-step topic rail: learned → practiced → mocked → revised → mastered.
@@ -18,11 +18,11 @@ export function TopicRail({ steps, topic }: { steps: RailState | null | undefine
   if (!known.length) return null;
   const said = known.map((k) => `${LABEL[k]}: ${steps[k] ? "done" : "not yet"}`).join(", ");
   return (
-    <span className={s.rail} data-topic-rail="" data-known={known.join(",")}>
+    <span className="sui-rail" data-topic-rail="" data-known={known.join(",")}>
       {known.map((k) => (
-        <span key={k} className={steps[k] ? `${s.seg} ${s.segOn}` : s.seg} data-step={k} data-done={steps[k] ? "" : undefined} aria-hidden="true" />
+        <span key={k} className={steps[k] ? "sui-seg sui-seg-on" : "sui-seg"} data-step={k} data-done={steps[k] ? "" : undefined} aria-hidden="true" />
       ))}
-      <span className={s.srOnly}>{topic ? `${topic}. ${said}` : said}</span>
+      <span className="sui-sr-only">{topic ? `${topic}. ${said}` : said}</span>
     </span>
   );
 }

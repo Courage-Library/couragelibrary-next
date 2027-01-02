@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { PrimaryButton, SecondaryButton } from "./buttons";
-import s from "./student-ui.module.css";
+import "./student-ui.css";
 
 /**
  * UI-0 FOUNDATION — the finish screen pattern (practice summary, mock result, Daily 10Q, Memory Lock done, lesson end):
@@ -27,20 +27,20 @@ export function FinishScreen({ meta, value, valueLabel, delta, reward, list, pri
   if (value === null || value === undefined || value === "") return null;
   const H = headingLevel === 1 ? "h1" : "h2";
   return (
-    <section className={s.finish} data-finish-screen="">
-      {meta ? <p className={s.finishMeta}>{meta}</p> : null}
-      <H className={s.big} data-big-number="">
+    <section className="sui-finish" data-finish-screen="">
+      {meta ? <p className="sui-finish-meta">{meta}</p> : null}
+      <H className="sui-big" data-big-number="">
         {value}
-        {valueLabel ? <span className={s.bigLabel}>{valueLabel}</span> : null}
+        {valueLabel ? <span className="sui-big-label">{valueLabel}</span> : null}
       </H>
       {delta?.text ? (
-        <p className={delta.improved ? `${s.delta} ${s.deltaUp}` : s.delta} data-delta={delta.improved ? "up" : "flat"}>
+        <p className={delta.improved ? "sui-delta sui-delta-up" : "sui-delta"} data-delta={delta.improved ? "up" : "flat"}>
           {delta.text}
         </p>
       ) : null}
       {reward || null}
-      {list ? <div className={s.finishList}>{list}</div> : null}
-      <div className={s.actions}>
+      {list ? <div className="sui-finish-list">{list}</div> : null}
+      <div className="sui-actions">
         {secondary ? <SecondaryButton href={secondary.href}>{secondary.label}</SecondaryButton> : null}
         <PrimaryButton href={primary.href}>{primary.label}</PrimaryButton>
       </div>
@@ -55,9 +55,9 @@ export function FinishScreen({ meta, value, valueLabel, delta, reward, list, pri
 export function RewardRow({ title, reason }: { title: string | null | undefined; reason: string | null | undefined }) {
   if (!title || !reason) return null;
   return (
-    <p className={s.reward} data-reward-row="">
-      <span className={s.rewardTitle}>{title}</span>
-      <span className={s.rewardReason}>{reason}</span>
+    <p className="sui-reward" data-reward-row="">
+      <span className="sui-reward-title">{title}</span>
+      <span className="sui-reward-reason">{reason}</span>
     </p>
   );
 }

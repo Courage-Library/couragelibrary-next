@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Children, type ReactNode } from "react";
-import s from "./student-ui.module.css";
+import "./student-ui.css";
 
 /**
  * UI-0 FOUNDATION — the register-style list (dividers, not a card grid). <RowList> with <Row> children; a list with no
@@ -9,8 +9,8 @@ import s from "./student-ui.module.css";
  */
 export function SectionHead({ id, title, link }: { id?: string; title: string; link?: { href: string; label: string } }) {
   return (
-    <div className={s.sectionHead}>
-      <h2 className={s.sectionTitle} id={id}>
+    <div className="sui-section-head">
+      <h2 className="sui-section-title" id={id}>
         {title}
       </h2>
       {link && <Link href={link.href}>{link.label}</Link>}
@@ -22,7 +22,7 @@ export function RowList({ label, labelledBy, children }: { label?: string; label
   const rows = Children.toArray(children).filter(Boolean);
   if (!rows.length) return null;
   return (
-    <ul className={s.rows} aria-label={label} aria-labelledby={labelledBy} data-row-list="">
+    <ul className="sui-rows" aria-label={label} aria-labelledby={labelledBy} data-row-list="">
       {rows}
     </ul>
   );
@@ -39,9 +39,9 @@ export interface RowProps {
 
 function RowBody({ title, meta }: Pick<RowProps, "title" | "meta">) {
   return (
-    <span className={s.rowText}>
-      <span className={s.rowTitle}>{title}</span>
-      {meta ? <span className={s.rowMeta}>{meta}</span> : null}
+    <span className="sui-row-text">
+      <span className="sui-row-title">{title}</span>
+      {meta ? <span className="sui-row-meta">{meta}</span> : null}
     </span>
   );
 }
@@ -49,12 +49,12 @@ function RowBody({ title, meta }: Pick<RowProps, "title" | "meta">) {
 export function Row({ title, meta, href, end }: RowProps) {
   if (!title) return null;
   return (
-    <li className={s.row} data-row="">
+    <li className="sui-row" data-row="">
       {href ? (
-        <Link className={s.rowLink} href={href}>
+        <Link className="sui-row-link" href={href}>
           <RowBody title={title} meta={meta} />
           {end ? null : (
-            <span className={s.chevron} aria-hidden="true">
+            <span className="sui-chevron" aria-hidden="true">
               ›
             </span>
           )}
@@ -62,7 +62,7 @@ export function Row({ title, meta, href, end }: RowProps) {
       ) : (
         <RowBody title={title} meta={meta} />
       )}
-      {end ? <span className={s.rowEnd}>{end}</span> : null}
+      {end ? <span className="sui-row-end">{end}</span> : null}
     </li>
   );
 }
@@ -70,9 +70,9 @@ export function Row({ title, meta, href, end }: RowProps) {
 export function RowCard({ title, meta, end }: Omit<RowProps, "href">) {
   if (!title) return null;
   return (
-    <div className={s.rowCard} data-row-card="">
+    <div className="sui-row-card" data-row-card="">
       <RowBody title={title} meta={meta} />
-      {end ? <span className={s.rowEnd}>{end}</span> : null}
+      {end ? <span className="sui-row-end">{end}</span> : null}
     </div>
   );
 }

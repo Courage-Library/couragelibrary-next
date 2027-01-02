@@ -1,12 +1,14 @@
 /*
  * UI-0 FOUNDATION — the shared student pieces ("calm study desk", owner-approved 31 Dec 2026; mockups Courage UI v1).
- * A CSS Module: loaded only by the pages that use a piece (never the root stylesheet, gate UI0-ROOT-CSS).
+ * UI-CSS-MAP-WEIGHT (owner 2 Jan 2027): a PLAIN stylesheet, not a CSS Module — a module ships its whole class-name map as
+ * client JS on every page that draws a piece; a plain sheet ships none. Every class carries the sui- prefix and is defined
+ * only here (gate UI0-ROOT-CSS); imported only by the pieces in this folder, never by the root layout.
  * Colours are design tokens only (app/globals.css); no gradient, no glow, no hover lift (gate UI0-NO-EMOJI-GRADIENT).
  */
 
 /* buttons: one primary per screen; 12 px radius (--radius-control), 48 px tall */
-.primary,
-.secondary {
+.sui-primary,
+.sui-secondary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -18,40 +20,40 @@
   text-decoration: none;
   cursor: pointer;
 }
-.primary {
+.sui-primary {
   border: 1px solid var(--color-cl-blue);
   background: var(--color-cl-blue);
   color: var(--color-cl-white);
 }
-.primary:hover {
+.sui-primary:hover {
   background: var(--color-cl-blue-hover);
 }
-.secondary {
+.sui-secondary {
   border: 1px solid var(--color-cl-line);
   background: var(--color-cl-white);
   color: var(--color-cl-charcoal);
 }
-.secondary:hover {
+.sui-secondary:hover {
   background: var(--color-cl-cloud);
 }
-.primary:focus-visible,
-.secondary:focus-visible,
-.rowLink:focus-visible,
-.retry:focus-visible,
-.exit:focus-visible {
+.sui-primary:focus-visible,
+.sui-secondary:focus-visible,
+.sui-row-link:focus-visible,
+.sui-retry:focus-visible,
+.sui-exit:focus-visible {
   outline: 2px solid var(--color-cl-blue);
   outline-offset: 2px;
 }
 
 /* section header: quiet label with an optional link on the right */
-.sectionHead {
+.sui-section-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
   margin: 20px 0 4px;
 }
-.sectionTitle {
+.sui-section-title {
   margin: 0;
   font: 600 12px var(--font-inter), var(--font-devanagari), sans-serif;
   letter-spacing: 0.06em;
@@ -60,12 +62,12 @@
 }
 
 /* row list: dividers, not cards */
-.rows {
+.sui-rows {
   list-style: none;
   margin: 0;
   padding: 0;
 }
-.row {
+.sui-row {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -73,10 +75,10 @@
   padding: 11px 0;
   border-top: 1px solid var(--color-cl-line);
 }
-.rows > .row:first-child {
+.sui-rows > .sui-row:first-child {
   border-top: 0;
 }
-.rowLink {
+.sui-row-link {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -86,33 +88,33 @@
   color: inherit;
   text-decoration: none;
 }
-.rowText {
+.sui-row-text {
   display: flex;
   flex-direction: column;
   gap: 2px;
   flex: 1;
   min-width: 0;
 }
-.rowTitle {
+.sui-row-title {
   font: 600 14.5px/1.35 var(--font-inter), var(--font-devanagari), sans-serif;
   color: var(--color-cl-charcoal);
 }
-.rowMeta {
+.sui-row-meta {
   font-size: 12.5px;
   line-height: 1.4;
   color: var(--color-cl-slate);
 }
-.rowEnd {
+.sui-row-end {
   flex: none;
   display: inline-flex;
   align-items: center;
   gap: 8px;
 }
-.chevron {
+.sui-chevron {
   color: var(--color-cl-slate);
   font-size: 18px;
 }
-.rowCard {
+.sui-row-card {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -123,21 +125,21 @@
 }
 
 /* topic rail: learned → practiced → mocked → revised → mastered (only known steps are drawn) */
-.rail {
+.sui-rail {
   display: inline-flex;
   gap: 3px;
   width: 80px;
 }
-.seg {
+.sui-seg {
   flex: 1;
   height: 5px;
   border-radius: 3px;
   background: var(--color-cl-line);
 }
-.segOn {
+.sui-seg-on {
   background: var(--color-cl-blue);
 }
-.srOnly {
+.sui-sr-only {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -147,7 +149,7 @@
 }
 
 /* status chip */
-.chip {
+.sui-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -156,27 +158,27 @@
   font: 600 12px/1.5 var(--font-inter), var(--font-devanagari), sans-serif;
   white-space: nowrap;
 }
-.chipNeutral {
+.sui-chip-neutral {
   background: var(--color-cl-cloud);
   color: var(--color-cl-slate);
 }
-.chipWeak {
+.sui-chip-weak {
   background: var(--color-cl-red-tint);
   color: var(--color-cl-red-text);
 }
-.chipImproving {
+.sui-chip-improving {
   background: var(--color-cl-blue-tint);
   color: var(--color-cl-blue-text);
 }
-.chipStrong {
+.sui-chip-strong {
   background: var(--color-cl-result-green-surface);
   color: var(--color-cl-result-green-text);
 }
-.chipMastered {
+.sui-chip-mastered {
   background: var(--color-cl-result-green);
   color: var(--color-cl-white);
 }
-.tick {
+.sui-tick {
   width: 12px;
   height: 12px;
   fill: none;
@@ -187,38 +189,38 @@
 }
 
 /* finish screen: one big light number, optional reward with its reason, a list, one primary */
-.finish {
+.sui-finish {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
-.finishMeta {
+.sui-finish-meta {
   margin: 0;
   font-size: 13px;
   color: var(--color-cl-slate);
 }
-.big {
+.sui-big {
   margin: 4px 0 0;
   font: 300 44px/1 var(--font-poppins), var(--font-devanagari), sans-serif;
   letter-spacing: -0.02em;
   color: var(--color-cl-charcoal);
   font-variant-numeric: tabular-nums;
 }
-.bigLabel {
+.sui-big-label {
   margin-left: 6px;
   font: 400 14px var(--font-inter), var(--font-devanagari), sans-serif;
   letter-spacing: 0;
   color: var(--color-cl-slate);
 }
-.delta {
+.sui-delta {
   margin: 6px 0 0;
   font-size: 13.5px;
   color: var(--color-cl-slate);
 }
-.deltaUp {
+.sui-delta-up {
   color: var(--color-cl-coral-text);
 }
-.reward {
+.sui-reward {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -227,50 +229,50 @@
   border: 1px solid var(--color-cl-line);
   border-radius: 14px;
 }
-.rewardTitle {
+.sui-reward-title {
   font-weight: 700;
   font-size: 14px;
   color: var(--color-cl-charcoal);
 }
-.rewardReason {
+.sui-reward-reason {
   font-size: 12.5px;
   color: var(--color-cl-slate);
 }
-.finishList {
+.sui-finish-list {
   margin-top: 8px;
 }
-.actions {
+.sui-actions {
   display: flex;
   gap: 10px;
   margin-top: 18px;
 }
-.actions > * {
+.sui-actions > * {
   flex: 1;
 }
 
 /* honest states: empty (says when content appears) and a section that could not load (only that section) */
-.empty {
+.sui-empty {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
   padding: 16px 0;
 }
-.emptyTitle {
+.sui-empty-title {
   margin: 0;
   font: 600 16px/1.35 var(--font-poppins), var(--font-devanagari), sans-serif;
   color: var(--color-cl-charcoal);
 }
-.emptyText {
+.sui-empty-text {
   margin: 0;
   font-size: 14px;
   line-height: 1.55;
   color: var(--color-cl-slate);
 }
-.emptyAction {
+.sui-empty-action {
   margin-top: 6px;
 }
-.sectionError {
+.sui-section-error {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -280,7 +282,7 @@
   font-size: 13.5px;
   color: var(--color-cl-slate);
 }
-.retry {
+.sui-retry {
   display: inline-flex;
   align-items: center;
   min-height: 48px;
@@ -291,13 +293,13 @@
 }
 
 /* focus frame: no shell, one way out */
-.focus {
+.sui-focus {
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
   font-family: var(--font-inter), var(--font-devanagari), system-ui, sans-serif;
 }
-.focusTop {
+.sui-focus-top {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -306,7 +308,7 @@
   border-bottom: 1px solid var(--color-cl-line);
   background: var(--color-cl-white);
 }
-.exit {
+.sui-exit {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -318,10 +320,10 @@
   font: 600 14px var(--font-inter), var(--font-devanagari), sans-serif;
   text-decoration: none;
 }
-.exit:hover {
+.sui-exit:hover {
   background: var(--color-cl-cloud);
 }
-.exitIcon {
+.sui-exit-icon {
   width: 20px;
   height: 20px;
   fill: none;
@@ -329,7 +331,7 @@
   stroke-width: 1.75;
   stroke-linecap: round;
 }
-.focusMain {
+.sui-focus-main {
   flex: 1;
   outline: none;
 }

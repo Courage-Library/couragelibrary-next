@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import s from "../student-ui.module.css";
+import "../student-ui.css";
 import a from "./player.module.css";
 
 /**
@@ -30,7 +30,7 @@ export function BarButton({
   data?: string;
 }) {
   return (
-    <button type="button" className={kind === "primary" ? s.primary : s.secondary} onClick={onClick} disabled={disabled} data-student-button={kind} data-player-action={data}>
+    <button type="button" className={kind === "primary" ? "sui-primary" : "sui-secondary"} onClick={onClick} disabled={disabled} data-student-button={kind} data-player-action={data}>
       {children}
     </button>
   );

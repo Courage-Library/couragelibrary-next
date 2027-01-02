@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import s from "./student-ui.module.css";
+import "./student-ui.css";
 
 /**
  * UI-0 FOUNDATION — the frame of a focus route (app/(focus): practice, Memory Lock and drill sessions; owner 31 Dec
@@ -9,16 +9,16 @@ import s from "./student-ui.module.css";
  */
 export function FocusFrame({ exitHref, exitLabel, children }: { exitHref: string; exitLabel: string; children: ReactNode }) {
   return (
-    <div className={s.focus} data-focus-frame="">
-      <header className={s.focusTop}>
-        <Link className={s.exit} href={exitHref} aria-label={exitLabel} data-focus-exit="">
-          <svg className={s.exitIcon} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <div className="sui-focus" data-focus-frame="">
+      <header className="sui-focus-top">
+        <Link className="sui-exit" href={exitHref} aria-label={exitLabel} data-focus-exit="">
+          <svg className="sui-exit-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="M6 6l12 12M18 6 6 18" />
           </svg>
           <span>Close</span>
         </Link>
       </header>
-      <main id="main-content" tabIndex={-1} className={s.focusMain}>
+      <main id="main-content" tabIndex={-1} className="sui-focus-main">
         {children}
       </main>
     </div>

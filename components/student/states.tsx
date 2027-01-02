@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { SecondaryButton } from "./buttons";
-import s from "./student-ui.module.css";
+import "./student-ui.css";
 
 /**
  * UI-0 FOUNDATION — honest states. Empty, error and "not built yet" are three different things:
@@ -13,11 +13,11 @@ export function EmptyState({ title, when, action, headingLevel = 3 }: { title: s
   if (!title || !when) return null;
   const H = headingLevel === 2 ? "h2" : "h3";
   return (
-    <div className={s.empty} data-empty-state="">
-      <H className={s.emptyTitle}>{title}</H>
-      <p className={s.emptyText}>{when}</p>
+    <div className="sui-empty" data-empty-state="">
+      <H className="sui-empty-title">{title}</H>
+      <p className="sui-empty-text">{when}</p>
       {action ? (
-        <span className={s.emptyAction}>
+        <span className="sui-empty-action">
           <SecondaryButton href={action.href}>{action.label}</SecondaryButton>
         </span>
       ) : null}
@@ -28,9 +28,9 @@ export function EmptyState({ title, when, action, headingLevel = 3 }: { title: s
 export function SectionError({ what, retryHref }: { what: string; retryHref: string }) {
   if (!what || !retryHref) return null;
   return (
-    <p className={s.sectionError} role="status" data-section-error="">
+    <p className="sui-section-error" role="status" data-section-error="">
       <span>{`Couldn’t load ${what}.`}</span>
-      <Link className={s.retry} href={retryHref} prefetch={false}>
+      <Link className="sui-retry" href={retryHref} prefetch={false}>
         Retry
       </Link>
     </p>

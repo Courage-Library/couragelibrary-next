@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import s from "./student-ui.module.css";
+import "./student-ui.css";
 
 /**
  * UI-0 FOUNDATION — THE student buttons. PrimaryButton = Space Blue, 12 px radius (--radius-control), 48 px tall; ONE per
@@ -14,7 +14,7 @@ interface Common {
 }
 
 function Base({ kind, children, href, type = "button" }: Common & { kind: "primary" | "secondary" }) {
-  const cls = kind === "primary" ? s.primary : s.secondary;
+  const cls = kind === "primary" ? "sui-primary" : "sui-secondary";
   if (href) {
     return (
       <Link className={cls} href={href} data-student-button={kind}>
