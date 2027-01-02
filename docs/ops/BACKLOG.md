@@ -25,6 +25,50 @@ Each item has an owner condition. It is not started until the architect schedule
 - **Gate:** UI1-TODAY pins Today's use; each migrating lane extends it (or adds its own check) so no surface reads
   fn_public_mock_counts directly once moved.
 
+## UI-CSS-MAP-WEIGHT (owner, 2027-01-02 — from UI-3; same cause as UI-4's lesson page): CSS Module maps ship as JS (OPEN)
+
+- Next 15 ships the whole class-name map of every CSS Module a server page imports as first-load JS. The UI-0
+  student-ui.module.css map costs ~637 B gzip on any route that uses one UI-0 button or list piece (measured on /practice,
+  2 Jan 2027). Fix in UI-0: split student-ui.module.css per component (or shorter production class names) so a page pays
+  only for the pieces it draws; gate-checked, measured on a real build.
+- **Then (owner):** switch the practice chooser back to the UI-0 components (`app/(site)/practice/chooser-parts.tsx` are
+  copies with the same markup / data hooks, styled by attribute in chooser.module.css with student-ui's exact values —
+  delete them). Re-check /flashcards/[id]/review, /battles and /mock-tests/[id]/take (UI-3 moved their caps, +1 / −0.5 /
+  −0.5 KiB, total unchanged, for a webpack regroup of a shared chunk with no code change on flashcards or battles) and lower
+  any cap that gained room — owner named OK.
+- **Known clash (owner, 2 Jan 2027, named OK):** this lane's D3 gate forbids `*.module.css` in components/student. The UI-3
+  answer player's `components/student/answer/answer.module.css` and `player.module.css` are ALLOWED for now — an exception
+  scoped to that folder. Whichever lane lands second adds exactly that exception to the gate and nothing else.
+
+## ANSWER-CSS-PLAIN (owner, 2027-01-02 — from UI-3): the shared answer player on plain sui-style CSS (OPEN)
+
+- Convert `components/student/answer/answer.module.css` + `player.module.css` to plain CSS with prefixed class strings (the
+  UI-CSS-MAP-WEIGHT pattern), so the practice session, drill and mock result routes stop paying for the two class maps in
+  first-load JS. Then drop the folder exception from UI-CSS-MAP-WEIGHT's D3 gate. Measure on a real build; lower any route
+  cap that gained room (owner named OK).
+
+## RANK-STAGE-CONFIG (owner D1, 2027-01-01 — from UI-3): the rank display stage thresholds as configuration (OPEN)
+
+- **Now (UI-3):** the mock result shows the EARLY-stage display only: the percentile band ("Top 1/5/10/25/50%" or "Keep
+  going"), only when ≥ 30 real first attempts rank the mock (RANK_MIN_COHORT); no rank number, no "of N", no percentile
+  number (`lib/assessment/rank-band.ts`, gate UI3-PLAYER).
+- **To build:** the stage per exam (early < 1,000 students · growing 1,000+ · big 10,000+, MOCK_RULES_FREE_PRO "Rank display
+  strategy") from configuration, never hard-coded; the growing stage shows the rank number only to the top 100, big shows
+  full ranks. The thresholds are a config row activated only after the code that reads it is live (DEPLOY-BEFORE-ACTIVATE).
+
+## LEADERBOARD-RANK-RULE (owner, 2027-01-01 — from UI-3): the mock leaderboard page still shows rank numbers (OPEN)
+
+- `/mock-tests/[id]/leaderboard` shows "#N" rows and the student's rank; the early-stage rule (above) allows the top 10 only
+  and the student's band, never "of N". UI-3 removed the result page's link to it (the result never shows a rank number).
+- Fix with RANK-STAGE-CONFIG in the MOCK-RULES lane; gate the leaderboard with the same `percentileBand` rule.
+
+## PRACTICE-PACE-COMPARE + REVIEW-AVG-TIME (owner D3 / D4, 2027-01-01 — from UI-3): cohort comparisons (OPEN)
+
+- The approved mockup shows "faster than X% of students on this question" (practice) and "Average 1:05" (answer review).
+  Neither exists: practice_answers is own-rows only (RLS) and no cohort aggregate is computed. UI-3 hides both (honest data).
+- Needs a read-only SECURITY DEFINER aggregate with a minimum cohort (a DB lane: backup, migration, SECDEF allow-list, live
+  gates). Per-question time vs average is a Pro analysis (MOCK_RULES_FREE_PRO).
+
 ## DB-SCRIPT-QUARANTINE (owner, 2027-01-01 — from TOPIC-MASTERY-1): old apply / migration-runner scripts must refuse by design (DONE 1 Jan 2027 by CI-HYGIENE-2 — owner D4 chose "retire": the 11 runners are deleted and gate DB-SCRIPT-QUARANTINE blocks any new one; see the BUILT entry of the same name further down)
 
 - **Why:** on 31 Dec 2026 the TOPIC-MASTERY-1 lane started `scripts/apply_learning_migrations_53_56.cjs` by mistake (a wrong
