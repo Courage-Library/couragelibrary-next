@@ -19,7 +19,11 @@ Each item has an owner condition. It is not started until the architect schedule
   for UI-6's screenshots. No app change needed. Optional, owner's call: whether the session page should also run the
   MEMORY_LOCK access check the overview runs.
 
-## LESSON-ROUTE-HEADROOM (owner, 2027-01-02 — from UI-4 LEARN): the lesson route has ~26 B of first-load JS left; the next lesson-page change needs a headroom lane first (OPEN; own lane)
+## LESSON-ROUTE-HEADROOM (owner, 2027-01-02 — from UI-4 LEARN): the lesson route has ~26 B of first-load JS left; the next lesson-page change needs a headroom lane first (DONE 2 Jan 2027 — resolved by ROUTE-HEADROOM-1)
+
+**DONE (owner, 2 Jan 2027):** ROUTE-HEADROOM-1 (main 7f224e77) drew the lesson page icons on the server and passed the
+lesson actions as props; with UI-4 on top the lesson route measures 110,291 / 111,104 B on a real build (813 B room).
+Any cap cut belongs to ROUTE-HEADROOM-1's proposal.
 
 UI-4 measured /learn/[...path] and /hi/learn/[...path] against their ROUTE-JS-BUDGET cap of 111,104 B (gzip, caps only go
 down). Its reader restyle fits only as a plain stylesheet scoped under [data-master-lesson] (a CSS Module's class-name

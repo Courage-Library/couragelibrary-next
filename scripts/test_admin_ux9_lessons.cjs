@@ -145,7 +145,12 @@ const PIN = {
   // (same names, byte-identical markup, gate UI-ICONS-1 IC-10), the status icon + words from learning/lesson-status.tsx
   // (moved out of course-ui unchanged, gate ROUTE-HEADROOM-1 RH-3 / RH-7) and the 3 lesson actions passed to the islands
   // as props (gate ROUTE-HEADROOM-1 RH-4 / RH-5); nothing else changed
-  'components/learning/master-lesson-page.tsx': '444b1cbceeffc40a',
+  // UI-4 LEARN (owner D8–D15 1 Jan; plain scoped stylesheet + named OK 2 Jan 2027), rebased on ROUTE-HEADROOM-1:
+  // 444b1cbc… → b501d811… — reader restyle from the plain stylesheet scoped under [data-master-lesson], "Lesson x of y" +
+  // "updated <date>", compact EN · हिं switch, "<Topic>: learned" after completion, course bar at the bottom edge in
+  // reading mode (gates LEARN-CANONICAL-L2 L2-10, COURSE-UX-1); ROUTE-HEADROOM-1 server icons / lesson-status / action
+  // props kept as on main; access / Pro path and the renderer untouched
+  'components/learning/master-lesson-page.tsx': 'b501d811d9de1d93',
   'services/learning/master-lesson.service.ts': '8b8763a7b8d7ac2c',
   // RBAC-FIX R-A: bd43d6c0… → ba3463a3… re-pinned (the shell takes viewer {label, searchUsers} instead of role; the account
   // badge shows the viewer's label; the breadcrumb / bar markup is unchanged — T-01 still renders the crumbs)
