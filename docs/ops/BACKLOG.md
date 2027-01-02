@@ -52,7 +52,17 @@ changes) that fails when any lesson can be answered PRO, with negative controls.
 and ONE live dispatch after the push (SPEED-RULES-1). **Done when** no admin path can make a lesson PRO, the lesson
 page can never show the Pro panel, and the gate pins it.
 
-## EXAMS-ROUTE-HEADROOM (owner, UI-1 TODAY, 2027-01-01): /(site)/exams/[slug] has 14 B left (OPEN)
+## EXAMS-ROUTE-HEADROOM (owner, UI-1 TODAY, 2027-01-01): /(site)/exams/[slug] has 14 B left (RELEASED 2027-01-02 as ROUTE-HEADROOM-1)
+
+- **RELEASED 2 Jan 2027 (ROUTE-HEADROOM-1, owner D1–D4 + gate named OK #175):** main+prod 7f224e77 (push CI 53286556345,
+  `cloudflare-deploy` 53288878141 attempt 1, staged + post-promotion smokes passed; prepush 53285686954), no dispatch. The
+  exam page no longer ships the class merger (the server computes the pill classes), the lesson page draws its icons on the
+  server (`components/icons/server-lucide.ts`, server components only) and passes its 3 lesson actions to the islands as
+  props. Server-check build of 7f224e77: `/(site)/exams/[slug]/page` 124,397 → 115,038 B (9,378 B left); the lesson route
+  (`/learn/[...path]`, `/hi/learn/[...path]`) 111,080 → 110,266 B (838 B left). No cap changed; screenshots 360 + 1440 of
+  both routes identical (one noise pixel that the unchanged base also shows). Gates: ROUTE-HEADROOM-1 (RH-1–RH-7),
+  UI-ICONS-1 IC-10. `LessonStatusIcon` / `STATUS_TEXT` now live in `components/learning/lesson-status.tsx`. Cap cuts
+  DEFERRED (owner): see ANSWER-CSS-PLAIN.
 
 - **Why:** ROUTE-JS-BUDGET after UI-1: `/(site)/exams/[slug]/page` is 124,402 B of its 124,416 B cap (14 B left). Any shared
   lazy chunk adds its map entry to the webpack runtime every route loads (UI-1's drawer-facts chunk: +21 B) and tips this
@@ -96,6 +106,12 @@ page can never show the Pro panel, and the gate pins it.
   UI-CSS-MAP-WEIGHT pattern), so the practice session, drill and mock result routes stop paying for the two class maps in
   first-load JS. Then drop the folder exception from UI-CSS-MAP-WEIGHT's D3 gate. Measure on a real build; lower any route
   cap that gained room (owner named OK).
+- **Also here — ROUTE-HEADROOM-1 cap cuts (owner, 2 Jan 2027: DEFERRED, not refused):** after UI-4 and UI-1b (the drawer
+  facts) land, measure ONCE with their code included and propose lowering `/(site)/exams/[slug]/page` (cap 124,416 B) and
+  the lesson route `/(site)/learn/[...path]/page` + `/(site)/hi/learn/[...path]/page` (cap 111,104 B). Target room: ≥ 1 KiB
+  on `/exams/[slug]`, ≥ 512 B on the lesson route; a 0.1 KiB step is allowed (owner named OK), otherwise 0.5 KiB. Measure on
+  the server-checks build with the fixed CI key (a build in another folder differs by up to 29 B). Proposal as measured on
+  7f224e77, before UI-4 / UI-1b: 116,224 B (1,186 B room) and 110,899 B (633 B room). The cuts need the owner's named OK.
 
 ## RANK-STAGE-CONFIG (owner D1, 2027-01-01 — from UI-3): the rank display stage thresholds as configuration (OPEN)
 
