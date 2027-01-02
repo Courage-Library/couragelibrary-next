@@ -14,6 +14,12 @@ active-tab match). The production sitemap (120 URLs) has no /hi/learn entry, and
 their own EN · हिं switch) or a Hindi index, the owner's pick. **Done when** /hi/learn no longer answers 404, with a gate.
 Priority goes up to "fix soon" if a link, sitemap entry or hreflang ever points to it.
 
+## SITEMAP-HI-LESSONS (owner, 2027-01-02 — from UI-4 LEARN / HI-LEARN-INDEX-404): the production sitemap has no /hi/learn/... lesson URLs (OPEN; SEO)
+
+The production sitemap lists no /hi/learn/<lesson path> URL. **The task:** check whether published Hindi lessons exist; if
+yes, they are missing from the sitemap (SEO) — add them (the sitemap source and its gate). If none exist, record that and
+close.
+
 ## FIXTURE-MEMLOCK-500 (owner, UI-CSS-MAP-WEIGHT, 2027-01-02): Memory Lock session is HTTP 500 under the fixture only (OPEN, for UI-6)
 
 - **What:** in an EXAM_UX_FIXTURE build against the fake Supabase (student data set), `/memory-lock/session` answers 500
