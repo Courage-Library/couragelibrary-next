@@ -53,7 +53,7 @@ live in the runbooks: `docs/ops/RELEASE_RUNBOOK.md` (push, CI, deploy) and `docs
   wrangler config) still release alone. A lane finishes with a `READY-TRAIN` line in its backlog entry (branch, code
   commit, `AFFECTED: N/N` from `node scripts/ci/affected-gates.cjs`, screenshots outside the repo, named gate OKs,
   dispatch need) and passes `node scripts/ci/train.cjs --check <branch>`. The pusher builds the train with
-  `node scripts/ci/train.cjs --lanes <a>,<b>,…` (owner's order): the FULL offline list + prepush (incl. its server-checks job) run once (train.cjs still runs the local server checks too: TRAIN-SC-OPTIONAL);
+  `node scripts/ci/train.cjs --lanes <a>,<b>,…` (owner's order): the FULL offline list + prepush (incl. its server-checks job, the train's only server-checks proof) run once;
   a conflict or a red check drops a lane (max 2 drops); **a security / auth / payment / data-integrity gate FAIL stops
   the train: report and ask (#175).** Then **one** push of main and at most **one** live dispatch per train, on the
   owner's "release". `affected-gates` is a local speed aid only (fails closed; push CI always runs the full lists); its

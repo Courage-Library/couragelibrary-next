@@ -3,7 +3,7 @@
  * RELEASE-TRAIN-2 (owner, 1 Jan 2027; decisions D1–D8) — the release train for CODE-ONLY lanes (#141 v2).
  * DB / migration, auth / security / RLS, payment and CI / deploy lanes still release alone.
  *
- *   node scripts/ci/train.cjs --lanes <branch>,<branch>,… [--dir C:/cl-train] [--port 3300] [--max-drops 2] [--build-only]
+ *   node scripts/ci/train.cjs --lanes <branch>,<branch>,… [--dir C:/cl-train] [--max-drops 2] [--build-only]
  *   node scripts/ci/train.cjs --check <branch>          the admission check of one lane only
  *   node scripts/ci/train.cjs --self-test
  *
@@ -19,8 +19,11 @@
  *    lane's commits are cherry-picked (merge-base..tip). A conflict is resolved only when both sides purely ADD lines
  *    in docs/ops/BACKLOG.md or in the Offline gates list, or both only append to offline_added; any other conflict drops
  *    that lane and the train goes on with the next (D2). After each lane the train proves the lane's diff is unchanged.
- * 3. Checks, ONCE, on the whole train: delete .next → the FULL offline list (run-offline-local.cjs) → server checks
- *    (server-checks-local.cjs) → prepush (prepush.cjs --lane train-<date>), under HEAVY-LOCK (server checks: kind=exclusive).
+ * 3. Checks, ONCE, on the whole train: delete .next → the FULL offline list (run-offline-local.cjs, HEAVY-LOCK offline slot)
+ *    → prepush (prepush.cjs --lane train-<date>). TRAIN-SC-OPTIONAL (2027-01-02, LOCAL-SERVER-CHECKS-POLICY): no local
+ *    server checks — the prepush run's prepush-server-checks job (the same job as push CI) is the server-checks proof; a
+ *    red check there is classified by its id (auth modes / LOG-SCAN → #175 stop), and a red job that names no check stops
+ *    the train too (fail closed).
  * 4. Red: a time-cap failure (exit 124 / timeout) with 0 FAIL lines gets ONE rerun of that gate. A FAIL of a security,
  *    auth, payment or data-integrity gate STOPS the train: report and ask the owner (#175) — no drop, no retry.
  *    Otherwise one lane drops (D3): the only lane whose affected gates include the red gates, else the only lane whose
@@ -364,12 +367,32 @@ function buildTrain(dir, trainBranch, mainSha, lanes, log = console.log) {
 function runNode(dir, args, env = {}) {
   const r = spawnSync(process.execPath, args, { cwd: dir, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
   const out = `${r.stdout || ''}${r.stderr || ''}`;
-  process.stdout.write(out.split('\n').filter((l) => /^(PASS|FAIL|WARN|OFFLINE-LOCAL|SERVER-CHECKS-LOCAL|PREPUSH|HEAVY-LOCK| {2}(PASS|FAIL|WARN|INFO))/.test(l)).join('\n') + '\n');
+  process.stdout.write(out.split('\n').filter((l) => /^(PASS|FAIL|WARN|OFFLINE-LOCAL|PREPUSH|HEAVY-LOCK| {2}(PASS|FAIL|WARN|INFO|JOB))/.test(l)).join('\n') + '\n');
   return { status: r.status, out };
 }
 
-/** the three checks, once — { ok, stage, failing, security, logs, summary } */
-function checkTrain(dir, lockLane, prepushLane, port) {
+/** TRAIN-SC-OPTIONAL: a red prepush run → { stage, failing, security } from its "FAIL  SC <ID>" / "JOB …" lines — pure.
+ *  A failed server check is classified by its id; a prepush-server-checks job that is not green but names no failed
+ *  check fails closed (#175 stop: the job holds the auth modes and LOG-SCAN); otherwise the worker probe was red. */
+function prepushFailure(out) {
+  const txt = String(out || '');
+  const sc = [...new Set([...txt.matchAll(/^ {2}FAIL {2}SC ([A-Z0-9][A-Z0-9-]*)$/gm)].map((m) => m[1]))];
+  if (sc.length) return { stage: 'server-checks', failing: sc, security: sc.filter(isSecurityGate) }; // SC-CLASSIFY
+  const job = (/^ {2}JOB prepush-server-checks \d+ (\S+)$/m.exec(txt) || [])[1] || '';
+  if (job !== 'success') return { stage: 'server-checks', failing: ['PREPUSH-SERVER-CHECKS'], security: ['PREPUSH-SERVER-CHECKS'] }; // SC-FAILCLOSED
+  return { stage: 'prepush', failing: ['PREPUSH'], security: [] };
+}
+
+/** "PREPUSH-SERVER-CHECKS n/m passed (job <id> <conclusion>)" from prepush output — pure */
+function serverChecksLine(out) {
+  const txt = String(out || '');
+  const all = [...txt.matchAll(/^ {2}(PASS|FAIL) {2}SC [A-Z0-9-]+$/gm)];
+  const job = /^ {2}JOB prepush-server-checks (\d+) (\S+)$/m.exec(txt);
+  return `PREPUSH-SERVER-CHECKS ${all.filter((m) => m[1] === 'PASS').length}/${all.length} passed${job ? ` (job ${job[1]} ${job[2]})` : ' (job not found)'}`;
+}
+
+/** the two checks, once — { ok, stage, failing, security, logs, summary } */
+function checkTrain(dir, lockLane, prepushLane) {
   const heavy = require('./heavy-lock.cjs');
   const summary = {};
   fs.rmSync(path.join(dir, '.next'), { recursive: true, force: true });
@@ -397,19 +420,14 @@ function checkTrain(dir, lockLane, prepushLane, port) {
     else logs[id] = `${r.stdout || ''}\n${r.stderr || ''}`;
   }
   if (failing.length) return { ok: false, stage: 'offline', failing, security: failing.filter(isSecurityGate), logs, summary };
-  // 2. server checks — LOCAL-BUILD-HEAP: server-checks-local.cjs takes a HEAVY-LOCK kind=exclusive lock itself
-  const sc = runNode(dir, ['scripts/ci/server-checks-local.cjs', `--port=${port}`, `--lane=${lockLane}`]);
-  const scLine = (sc.out.match(/SERVER-CHECKS-LOCAL: .*/) || [''])[0];
-  summary.serverChecks = scLine;
-  if (sc.status !== 0) {
-    let f = ((/failed: (.+)$/.exec(scLine) || [])[1] || '').split(',').map((s) => s.trim()).filter(Boolean);
-    if (!f.length) f = ['SERVER-CHECKS'];
-    return { ok: false, stage: 'server-checks', failing: f, security: f.filter(isSecurityGate), logs: Object.fromEntries(f.map((id) => [id, sc.out])), summary };
-  }
-  // 3. prepush of exactly this commit
+  // 2. prepush of exactly this commit — TRAIN-SC-OPTIONAL: its prepush-server-checks job is the server-checks proof
   const pp = runNode(dir, ['scripts/ci/prepush.cjs', '--lane', prepushLane]);
   summary.prepush = (pp.out.match(/PREPUSH (PASS|FAIL).*/) || [''])[0];
-  if (pp.status !== 0) return { ok: false, stage: 'prepush', failing: ['PREPUSH'], security: [], logs: { PREPUSH: pp.out }, summary };
+  summary.serverChecks = serverChecksLine(pp.out);
+  if (pp.status !== 0) {
+    const f = prepushFailure(pp.out);
+    return { ok: false, stage: f.stage, failing: f.failing, security: f.security, logs: Object.fromEntries(f.failing.map((id) => [id, pp.out])), summary };
+  }
   return { ok: true, stage: 'done', failing: [], security: [], logs: {}, summary };
 }
 
@@ -464,7 +482,6 @@ function main() {
   const branches = (arg('--lanes') || '').split(',').map((s) => s.trim()).filter(Boolean);
   if (!branches.length) { console.log('TRAIN refused: --lanes <branch>,<branch>,… (the owner\'s order)'); return 1; }
   const maxDrops = Math.max(0, Math.min(Number(arg('--max-drops') || 2), 5));
-  const port = Number(arg('--port') || 3300);
   const dir = path.resolve(arg('--dir') || 'C:\\cl-train');
   const day = new Date().toISOString().slice(0, 10);
   let trainBranch = `train/${day}`;
@@ -493,7 +510,7 @@ function main() {
     lanes = b.inLanes;
     if (!lanes.length) { console.log('TRAIN: every lane dropped out'); save(); return 1; }
     if (process.argv.includes('--build-only')) { console.log(`TRAIN BUILT ${trainBranch} ${b.head.slice(0, 8)} — ${lanes.map((l) => l.name).join(', ')} (no checks: --build-only)`); save(); return 0; }
-    const c = checkTrain(dir, lockLane, prepushLane, port);
+    const c = checkTrain(dir, lockLane, prepushLane);
     report.attempts.push({ head: b.head, lanes: lanes.map((l) => l.name), ...c, logs: undefined });
     if (c.ok) {
       const d = dispatchNeed(lanes);
@@ -526,7 +543,7 @@ function main() {
 
 module.exports = {
   parseReady, scopeProblems, offlineStepIds, gateLinesOnlyAdded, pinOnlyOfflineAdded, resolvePureAdditions, resolvePinJson,
-  changeFingerprint, pickDrop, dispatchNeed, isTimeCapFlake, isSecurityGate, admit, applyLane, buildTrain,
+  changeFingerprint, pickDrop, dispatchNeed, isTimeCapFlake, isSecurityGate, prepushFailure, serverChecksLine, admit, applyLane, buildTrain,
   BACKLOG, CI_YML, PIN_JSON, GATE_LINE, DENY,
 };
 

@@ -52,6 +52,27 @@ const sh = (cmd, args) => spawnSync(cmd, args, { cwd: ROOT, encoding: 'utf8', ma
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : ''; };
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
+/** TRAIN-SC-OPTIONAL (2027-01-02): the prepush-server-checks job's check results from a run log — "PASS  SC <ID>" /
+ *  "FAIL  SC <ID>" (the run-quiet summary "<ID> PASS|FAIL exit …" and log-scan's "log-scan: OK|FAIL — …" summary; ids
+ *  only, no detail) — pure */
+function checkLines(log) {
+  const out = [];
+  for (const raw of String(log || '').split('\n')) {
+    if (!raw.startsWith('prepush-server-checks\t')) continue;
+    const l = raw.replace(/^.*?\d{4}-\d\d-\d\dT[\d:.]+Z /, '');
+    let m = /^([A-Z0-9][A-Z0-9-]*) (PASS|FAIL) exit /.exec(l);
+    if (m) { out.push(`${m[2]}  SC ${m[1]}`); continue; }
+    m = /^log-scan: (OK|FAIL) — /.exec(l);
+    if (m) out.push(`${m[1] === 'OK' ? 'PASS' : 'FAIL'}  SC LOG-SCAN`);
+  }
+  return out;
+}
+
+/** the run's jobs as "JOB <check name> <job id> <conclusion>" (the proof a lane reports) — pure */
+function jobLines(jobs) {
+  return (Array.isArray(jobs) ? jobs : []).map((j) => `JOB ${String(j.name || '').replace(/\s+/g, '-')} ${j.databaseId} ${j.conclusion || j.status || 'unknown'}`);
+}
+
 function del(branch) {
   const r = sh('git', ['push', 'origin', '--delete', branch]);
   console.log(r.status === 0 ? `PREPUSH deleted ${branch}` : `PREPUSH could not delete ${branch} (delete it by hand: git push origin --delete ${branch})`);
@@ -80,6 +101,11 @@ function main() {
   if (last.state !== 'success' && last.state !== 'failure') { console.log(`PREPUSH FAIL timeout — the run is ${last.state}${last.id ? ` (run ${last.id})` : ''}; ${branch} kept`); return 1; }
   const log = sh('gh', ['run', 'view', String(last.id), '--log']);
   for (const l of sizeLines(log.stdout)) console.log(`  ${l}`);
+  for (const l of checkLines(log.stdout)) console.log(`  ${l}`);
+  const jobs = sh('gh', ['run', 'view', String(last.id), '--json', 'jobs']);
+  let jl = [];
+  try { jl = jobLines(JSON.parse(jobs.stdout || '{}').jobs); } catch { /* reported below */ }
+  for (const l of jl.length ? jl : ['JOB list unavailable']) console.log(`  ${l}`);
   if (last.state !== 'success') { console.log(`PREPUSH FAIL run ${last.id} ${last.conclusion} — ${branch} kept; fix, commit, run again`); return 1; }
   console.log(`PREPUSH PASS run ${last.id} — the worker sizes of ${sha.slice(0, 8)} are within the pins`);
   return del(branch) ? 0 : 1;
@@ -102,6 +128,8 @@ function selfTest() {
     ['cancelled / skipped → failure, never a pass', ['cancelled', 'skipped', 'failure', null].every((c) => pickRun([row({ conclusion: c })], S).state === 'failure')],
     ['newest run of the sha wins', pickRun([row({ conclusion: 'failure', createdAt: '2026-12-31T09:00:00Z' }), row({ databaseId: 2 })], S).id === 2],
     ['size lines only (numbers), from a gh log', (() => { const l = sizeLines('worker-probe\tManifests\t2026-12-31T10:53:18.2234302Z PASS  WORKER-SIZE script 18906 KiB ≤ cap 22528 KiB\nx\ty\t2026-12-31T10:53:18Z WARN  WORKER-SIZE-RATCHET route-entries 8577 KiB is within 32 KiB\nx\ty\t2026-12-31T10:53:18Z secret stuff'); return l.length === 2 && /^PASS {2}WORKER-SIZE /.test(l[0]) && /^WARN /.test(l[1]); })()],
+    ['server-check lines: ids + PASS/FAIL only, prepush-server-checks job only', (() => { const L = 'prepush-server-checks\tProduction build\t2027-01-02T12:05:01.1Z SC-BUILD PASS exit 0 — passed 0 line(s)\nprepush-server-checks\tServer checks\t2027-01-02T12:08:01Z AUTH1-RESILIENCE-HANG FAIL exit 1 — fail-lines 2\nprepush-server-checks\tLog scan\t2027-01-02T12:08:09Z log-scan: FAIL a.log:3 [jwt]\nprepush-server-checks\tLog scan\t2027-01-02T12:08:09Z log-scan: FAIL — 14 file(s), 1 finding(s)\nprepush-worker-probe\tx\t2027-01-02T12:08:01Z OTHER-GATE FAIL exit 1 — y'; const l = checkLines(L); return l.join('|') === 'PASS  SC SC-BUILD|FAIL  SC AUTH1-RESILIENCE-HANG|FAIL  SC LOG-SCAN'; })()],
+    ['job lines: name, id, conclusion', jobLines([{ name: 'prepush-server-checks', databaseId: 7, conclusion: 'failure' }, { name: 'prepush-scope', databaseId: 6, status: 'in_progress', conclusion: null }]).join('|') === 'JOB prepush-server-checks 7 failure|JOB prepush-scope 6 in_progress' && jobLines(undefined).length === 0],
   ];
   let ok = true;
   for (const [name, pass] of cases) if (!pass) { ok = false; console.log(`prepush self-test FAIL: ${name}`); }
@@ -109,7 +137,7 @@ function selfTest() {
   return ok;
 }
 
-module.exports = { branchFor, refspec, pickRun, sizeLines, selfTest, WORKFLOW };
+module.exports = { branchFor, refspec, pickRun, sizeLines, selfTest, WORKFLOW, checkLines, jobLines };
 
 if (require.main === module) {
   if (process.argv.includes('--self-test')) process.exit(selfTest() ? 0 : 1);

@@ -271,12 +271,17 @@ page can never show the Pro panel, and the gate pins it.
   stays ~8 min). DEPLOY-GATE-1 G-22 pins the copy (+9 controls, only `with-server.cjs` + `supabase-blackhole.cjs` of
   scripts/live allowed); ROUTE-BUDGET-STABLE-KEY K-2b/K-4/K-5 hold prepush to the same key rule (+3 controls).
 
-## TRAIN-SC-OPTIONAL (2027-01-02 — from PREPUSH-SERVER-CHECKS) (OPEN)
+## TRAIN-SC-OPTIONAL (2027-01-02 — from PREPUSH-SERVER-CHECKS) (BUILT)
 
-- `scripts/ci/train.cjs` still runs `server-checks-local.cjs` on every train (step 2 of its checks) and counts a red
-  (incl. an out-of-memory build) as a train failure that drops a lane. With local server checks optional
-  (LOCAL-SERVER-CHECKS-POLICY) the train should rely on its prepush run's `prepush-server-checks` job instead. Code
-  change in scripts/ci (+ TR tests): needs the owner's named OK.
+- **Was:** `scripts/ci/train.cjs` ran `server-checks-local.cjs` on every train (step 2 of its checks) and counted a red
+  (incl. an out-of-memory build) as a train failure that dropped a lane.
+- **Built:** the train runs the offline list, then prepush; the prepush run's `prepush-server-checks` job is its only
+  server-checks proof (`--port` is gone). `prepush.cjs` now prints each server check as `PASS|FAIL  SC <ID>` and each
+  job as `JOB <name> <id> <conclusion>`; `train.cjs` `prepushFailure()` classifies a red prepush by those ids (auth
+  modes / LOG-SCAN → #175 stop; a build or budget red → one lane drops; a red server-checks job that names no check,
+  or no job list → stop, fail closed; server checks green + worker probe red → drop). Gate: RELEASE-TRAIN-2 TR-8 (no
+  local server checks in the train) + TR-11 (7 cases, prepush.cjs round trip, 2 negative controls); prepush self-test
+  +2 cases.
 
 ## EXCLUSIVE-STARVATION (owner named OK, 2027-01-02 — from RELEASE-TRAIN-2) (BUILT in RELEASE-TRAIN-2)
 

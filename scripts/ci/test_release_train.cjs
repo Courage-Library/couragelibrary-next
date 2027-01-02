@@ -559,9 +559,44 @@ function trainPure() {
     const code = src.split('\n').filter((l) => !/^\s*(\*|\/\/)/.test(l)).join('\n');
     assert(!/['"]push['"]/.test(code) && !/git push/.test(code.replace(/NEXT \(one pusher[^\n]*/, '')), 'a git push in train.cjs');
     assert(/scripts\/ci\/prepush\.cjs/.test(code), 'prepush is run');
-    assert(/run-offline-local\.cjs/.test(code) && /server-checks-local\.cjs/.test(code), 'the FULL lists run (not affected-gates)');
+    assert(/run-offline-local\.cjs/.test(code), 'the FULL offline list runs (not affected-gates)');
+    // TRAIN-SC-OPTIONAL (2027-01-02): no local server-checks build in the train — the prepush-server-checks job is the proof
+    assert(!/server-checks-local\.cjs/.test(code), 'the train still runs the local server checks (TRAIN-SC-OPTIONAL: the prepush job is the proof)');
     assert(!/affected-gates\.cjs['"], *\[/.test(code) && !/runGates\(/.test(code), 'affected-gates never replaces the offline list in the train');
     return 'ok';
+  });
+  test('train', 'TR-11 TRAIN-SC-OPTIONAL: a red prepush is classified from its server-check lines — auth / LOG-SCAN stop (#175), a build red drops, a red job naming no check fails closed, a worker-probe red drops', () => {
+    const pp = require('./prepush.cjs');
+    const J = (c) => `  JOB prepush-scope 1 success\n  JOB prepush-worker-probe 2 success\n  JOB prepush-server-checks 3 ${c}\n`;
+    const cases = [
+      ['auth mode red → stop', t.prepushFailure(`  PASS  SC SC-BUILD\n  FAIL  SC AUTH1-RESILIENCE-HANG\n${J('failure')}PREPUSH FAIL run 9 failure`), { stage: 'server-checks', failing: ['AUTH1-RESILIENCE-HANG'], security: ['AUTH1-RESILIENCE-HANG'] }],
+      ['LOG-SCAN red → stop', t.prepushFailure(`  FAIL  SC LOG-SCAN\n${J('failure')}`), { stage: 'server-checks', failing: ['LOG-SCAN'], security: ['LOG-SCAN'] }],
+      ['build red (e.g. out of memory) → drop, not stop', t.prepushFailure(`  FAIL  SC SC-BUILD\n${J('failure')}`), { stage: 'server-checks', failing: ['SC-BUILD'], security: [] }],
+      ['route budget red → drop', t.prepushFailure(`  PASS  SC SC-BUILD\n  FAIL  SC ROUTE-JS-BUDGET\n${J('failure')}`), { stage: 'server-checks', failing: ['ROUTE-JS-BUDGET'], security: [] }],
+      ['server-checks job red, no check named → fail closed (stop)', t.prepushFailure(`${J('failure')}PREPUSH FAIL run 9 failure`), { stage: 'server-checks', failing: ['PREPUSH-SERVER-CHECKS'], security: ['PREPUSH-SERVER-CHECKS'] }],
+      ['no job list (timeout) → fail closed (stop)', t.prepushFailure('PREPUSH FAIL timeout — the run is running'), { stage: 'server-checks', failing: ['PREPUSH-SERVER-CHECKS'], security: ['PREPUSH-SERVER-CHECKS'] }],
+      ['server checks green, worker probe red → drop', t.prepushFailure(`  FAIL  WORKER-SIZE script 23000 KiB\n  PASS  SC SC-BUILD\n  JOB prepush-worker-probe 2 failure\n  JOB prepush-server-checks 3 success\n`), { stage: 'prepush', failing: ['PREPUSH'], security: [] }],
+    ];
+    const bad = cases.filter(([, got, want]) => JSON.stringify(got) !== JSON.stringify(want)).map(([n, got]) => `${n}: ${JSON.stringify(got)}`);
+    assert(!bad.length, bad.join(' | '));
+    assert(t.serverChecksLine(`  PASS  SC SC-BUILD\n  FAIL  SC LOG-SCAN\n${J('failure')}`) === 'PREPUSH-SERVER-CHECKS 1/2 passed (job 3 failure)', 'summary line');
+    // the train reads exactly what prepush.cjs prints (same line shapes)
+    const printed = pp.checkLines('prepush-server-checks\tS\t2027-01-02T12:08:01Z AUTH1-RESILIENCE-REFUSE FAIL exit 1 — x').map((l) => `  ${l}`).join('\n') + '\n' + pp.jobLines([{ name: 'prepush-server-checks', databaseId: 3, conclusion: 'failure' }]).map((l) => `  ${l}`).join('\n');
+    const r = t.prepushFailure(printed);
+    assert(r.security.includes('AUTH1-RESILIENCE-REFUSE'), `prepush.cjs output not understood: ${JSON.stringify(r)}`);
+    // negative controls: copies of prepushFailure without the tagged line must get the case wrong
+    const src = fs.readFileSync(path.join(__dirname, 'train.cjs'), 'utf8');
+    const fn = (/function prepushFailure\(out\) \{[\s\S]*?\n\}\n/.exec(src) || [''])[0];
+    assert(/\/\/ SC-CLASSIFY/.test(fn) && /\/\/ SC-FAILCLOSED/.test(fn), 'prepushFailure lost its tagged lines');
+    const mk = (s) => new Function('isSecurityGate', `${s}\nreturn prepushFailure;`)(t.isSecurityGate);
+    const strip = (tag) => fn.split('\n').filter((l) => !l.includes(`// ${tag}`)).join('\n');
+    const authIn = `  FAIL  SC AUTH1-RESILIENCE-HANG\n${J('failure')}`;
+    const closedIn = J('failure');
+    assert(mk(fn)(authIn).security[0] === 'AUTH1-RESILIENCE-HANG' && mk(fn)(closedIn).security[0] === 'PREPUSH-SERVER-CHECKS', 'the extracted copy differs from the module');
+    assert(!mk(strip('SC-CLASSIFY'))(authIn).security.includes('AUTH1-RESILIENCE-HANG'), 'negative control: without SC-CLASSIFY the auth check is still named — the case proves nothing');
+    const nc = mk(strip('SC-FAILCLOSED'))(closedIn);
+    assert(!nc.security.length, `negative control: without SC-FAILCLOSED a red job naming no check still stops (${JSON.stringify(nc)})`);
+    return `${cases.length} cases + summary + prepush.cjs round trip + 2 negative controls (SC-CLASSIFY, SC-FAILCLOSED stripped → wrong)`;
   });
   test('train', 'TR-10 pin file: a lane that CHANGES or REMOVES an existing pin key / value is REFUSED (admission and conflict resolver); only pure lane appends to offline_added pass', () => {
     const base = { _doc: 'pin doc', before_commit: 'a9d30b6b', expected_changes: { 'UX2A-LIVE': { passed: 18, why: 'w' } }, live: { 'X-LIVE': { job: 'live-gates (db, 1)', passed: 5 } }, offline_before: ['CI-SUPPORT', 'BRAND1'], offline_added: ['CA-8-4', 'UI0-SHELL'] };

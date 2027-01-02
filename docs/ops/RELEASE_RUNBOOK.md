@@ -226,7 +226,7 @@ appended to `offline_added` in `scripts/ci/ci-speed1-gate-pin.json` — pure add
 ### Train side — the pusher
 
 1. The owner names the lanes and their order (D6). With the shared Node 20 on PATH:
-   `node scripts/ci/train.cjs --lanes <branch-a>,<branch-b>,… [--dir C:\cl-train] [--port 3300]`
+   `node scripts/ci/train.cjs --lanes <branch-a>,<branch-b>,… [--dir C:\cl-train]`
 2. **Admission:** every lane passes the READY / D1 checks above (refused lanes are listed, the rest go on).
 3. **Build:** `train/<date>` from `origin/main` in the train's own worktree (default `C:\cl-train`; `npm ci` when
    package-lock changed). Each lane's commits are cherry-picked (merge-base..tip); **lane branches never move.** Conflicts
@@ -235,17 +235,17 @@ appended to `offline_added` in `scripts/ci/ci-speed1-gate-pin.json` — pure add
    each lane the train proves the lane's diff is unchanged.
 4. **Checks, once on the whole train:** delete `.next` → the FULL offline list (`run-offline-local.cjs`) → prepush
    (`prepush.cjs --lane train-<date>`: the worker build, WORKER-SIZE / RATCHET and the server checks in CI, no
-   "release" needed) — its `prepush-server-checks` job is the server-checks proof (item 5). `train.cjs` still runs the
-   local server checks (`server-checks-local.cjs`, kind=exclusive) before prepush until TRAIN-SC-OPTIONAL lands.
-   Heavy steps take HEAVY-LOCK slots.
+   "release" needed) — its `prepush-server-checks` job is the server-checks proof (item 5; TRAIN-SC-OPTIONAL, owner
+   2027-01-02: the train runs no local server-checks build). The offline list takes a HEAVY-LOCK offline slot.
 5. **Red:** a time-cap failure (exit 124 / timeout, 0 FAIL lines) gets one rerun of that gate. **A FAIL of a security,
-   auth, payment or data-integrity gate (incl. the server-check auth modes and LOG-SCAN) stops the train: exit 3,
-   report and ask the owner (#175) — no drop, no retry.** Any other red drops ONE lane (D3): the only lane whose
+   auth, payment or data-integrity gate (incl. the server-check auth modes and LOG-SCAN of the prepush-server-checks
+   job, and a red prepush-server-checks job that names no failed check) stops the train: exit 3, report and ask the
+   owner (#175) — no drop, no retry.** Any other red drops ONE lane (D3): the only lane whose
    affected gates include the red gates, else the only lane whose changed files the red output names, else the
    last-added lane; the train is rebuilt from main and checked again. After 2 drops it stops: report. The report names
    the lane and the gates; the dropped lane fixes on its own branch and waits for the next train.
 6. **Green:** `TRAIN GREEN train/<date> <sha>` with the lanes in and out, `OFFLINE-LOCAL N/N`,
-   `SERVER-CHECKS-LOCAL N/N`, the prepush run and the dispatch need (D4). A report is kept in
+   `PREPUSH-SERVER-CHECKS N/N passed (job <id> success)`, the prepush run and the dispatch need (D4). A report is kept in
    `E:\cl-tools\notes\train\runs\`.
 
 ### Release — on the owner's "release" (one per train)
