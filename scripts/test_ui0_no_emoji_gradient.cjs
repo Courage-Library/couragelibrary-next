@@ -99,7 +99,7 @@ R.test('NE-3 negative controls', () =>
     ['an emoji in a piece', () => checkStrict(undefined, (f) => (f.endsWith('states.tsx') ? read(f).replace('Retry\n', 'Retry 🔁\n') : read(f)))],
     ['a gradient in the shell CSS', () => checkStrict(undefined, (f) => (f === 'app/nav-student.css' ? read(f).replace('background: var(--color-cl-white);\n  border-top', 'background: linear-gradient(var(--color-cl-blue), var(--color-cl-white));\n  border-top') : read(f)))],
     ['a gradient class in a piece', () => checkStrict(undefined, (f) => (f.endsWith('buttons.tsx') ? `${read(f)}\nexport const X = () => <i data-x="bg-gradient-to-r" />;\n` : read(f)))],
-    ['a raw colour in the module', () => checkStrict(undefined, (f) => (f.endsWith('.module.css') ? read(f).replace('background: var(--color-cl-blue);', 'background: #475bff;') : read(f)))],
+    ['a raw colour in the student sheet', () => checkStrict(undefined, (f) => (f.endsWith('components/student/student-ui.css') ? read(f).replace('background: var(--color-cl-blue);', 'background: #475bff;') : read(f)))],
     ['an exclamation mark in copy', () => checkStrict(undefined, (f) => (f.endsWith('focus-frame.tsx') ? read(f).replace('<span>Close</span>', '<span>Close now!</span>') : read(f)))],
     ['one more file with an emoji', () => checkRatchet({ ...measure(), emojiFiles: BASELINE.emojiFiles + 1 })],
     ['one more gradient', () => checkRatchet({ ...measure(), gradientUses: BASELINE.gradientUses + 1 })],
