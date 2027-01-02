@@ -166,6 +166,7 @@ jobs:
           q TOPIC-MASTERY-1B node scripts/test_topic_mastery_1b.cjs || fail=1
           q UI1-TODAY node scripts/test_ui1_today.cjs || fail=1
           q UI3-PLAYER node scripts/test_ui3_player.cjs || fail=1
+          q ROUTE-HEADROOM-1 node scripts/test_route_headroom1.cjs || fail=1
           q OPS-LEAN-1-ADMIN-READS node scripts/test_ops_lean1_admin_reads.cjs || fail=1
           q EXAM-UX-1 node scripts/test_exam_ux1.cjs || fail=1
           q RESULT-SEC-1 node scripts/test_result_sec1.cjs || fail=1

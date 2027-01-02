@@ -150,8 +150,9 @@ test('R-01 reader / course / progress: central-check access (PAY-1 B3), no user 
   // PERF-LESSON-1: a server component <form action> (no "use client", no client libraries on the lesson page)
   assert(!/^"use client"/m.test(comp) && /<form action=\{completeLessonFormAction\}>/.test(comp) && /variant: "secondary"/.test(comp) && !/variant: "primary"/.test(comp), 'the progress control is a server-rendered form, not a second primary action');
   const course = read('app/(site)/exams/[slug]/course/page.tsx');
-  // COURSE-UX-1: the lesson rows moved to components/learning/course-ui.tsx (a locked lesson shows the lock icon + "Pro lesson, locked")
-  const courseUi = read('components/learning/course-ui.tsx');
+  // COURSE-UX-1: the lesson rows moved to components/learning/course-ui.tsx (a locked lesson shows the lock icon + "Pro lesson, locked");
+  // ROUTE-HEADROOM-1 (2 Jan 2027): the status icon moved, unchanged, to learning/lesson-status.tsx (course-ui imports it)
+  const courseUi = read('components/learning/course-ui.tsx') + read('components/learning/lesson-status.tsx');
   assert((course.match(/variant="primary"/g) || []).length === 1 && !/[ऀ-ॿ]/.test(course + courseUi) && /if \(locked\) return <Lock/.test(courseUi) && /lesson\.locked \? "Pro lesson, locked"/.test(courseUi), 'course page: one primary, English, locked lessons marked');
   const home = read('components/exams/exam-home.tsx');
   assert(/courseHref && \(/.test(home) && /C\.syllabus\.course/.test(home), 'exam home links the course');

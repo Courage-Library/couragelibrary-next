@@ -134,12 +134,18 @@ const PIN = {
   'app/(site)/admin/lessons/actions.ts': 'f3f43c7166b57378',
   'services/lessons/lesson-admin.service.ts': 'f104d0f4662714a7',
   'lib/lessons/blocks.ts': 'd6f87644cb12ffa4',
-  'components/learning/lesson-blocks-renderer.tsx': '442e87d4b2437aa2',
+  // ROUTE-HEADROOM-1 L2 (owner named OK 2 Jan 2027, D4): 442e87d4… → 4ad28aa4… — the quick-check context carries the
+  // server action (answer: answerQuickCheckAction) and hands it to LessonQuickCheck; nothing else changed
+  'components/learning/lesson-blocks-renderer.tsx': '4ad28aa4db9b5384',
   // LEARN-CANONICAL L2 (owner, Learn tab mockup approved 21 Dec 2026): 72c70192… → 8e649142… — the lesson end only
   // ("Practice N on this topic" primary + "Next lesson: <name>" link, gate LEARN-CANONICAL-L2 L2-10); renderer untouched
   // RESIL-ACCESS R16 (owner OK by name 31 Dec 2026): page 8e649142… → e354c6d1…, service 6ec740c3… → 8b8763a7… — an access
   // check with no answer shows "We couldn't check your access" instead of the Pro card (still locked; gate RESIL-ACCESS RA-16)
-  'components/learning/master-lesson-page.tsx': 'e354c6d13a7745d6',
+  // ROUTE-HEADROOM-1 L1 + L2 (owner named OK 2 Jan 2027, D4): e354c6d1… → 444b1cbc… — icons from the server Lucide file
+  // (same names, byte-identical markup, gate UI-ICONS-1 IC-10), the status icon + words from learning/lesson-status.tsx
+  // (moved out of course-ui unchanged, gate ROUTE-HEADROOM-1 RH-3 / RH-7) and the 3 lesson actions passed to the islands
+  // as props (gate ROUTE-HEADROOM-1 RH-4 / RH-5); nothing else changed
+  'components/learning/master-lesson-page.tsx': '444b1cbceeffc40a',
   'services/learning/master-lesson.service.ts': '8b8763a7b8d7ac2c',
   // RBAC-FIX R-A: bd43d6c0… → ba3463a3… re-pinned (the shell takes viewer {label, searchUsers} instead of role; the account
   // badge shows the viewer's label; the breadcrumb / bar markup is unchanged — T-01 still renders the crumbs)

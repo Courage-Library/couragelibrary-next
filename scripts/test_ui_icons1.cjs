@@ -15,8 +15,14 @@
  *   IC-7 the exam console is untouched (UI-2): the exam files' icon imports / lines keep their fingerprints (moved here
  *        from BRAND-ICONS-1 B-7, same hashes) and use no shared icon component
  *   IC-8 ratchets (owner D2): icon uses not 16 / 20 / 24 px ≤ OFF_SIZE_MAX, hand-drawn inline SVG icons ≤ HAND_DRAWN_MAX — both
- *        ceilings only go down (the area-by-area sweep is backlog lane UI-0c)
+ *        ceilings only go down (the area-by-area sweep is backlog lane UI-0c). ROUTE-HEADROOM-1: icons imported from the
+ *        server Lucide file are counted like lucide-react imports
  *   IC-9 negative controls
+ *   IC-10 (ROUTE-HEADROOM-1, owner D3 2 Jan 2027, allowed under decision 202) the server Lucide file
+ *        components/icons/server-lucide.ts: a plain module (no "use client", no hooks, no lucide-react import — that
+ *        import would bring Lucide's client Icon back), every export is a lucide-react icon of the same name, and each
+ *        renders byte-identical HTML to the INSTALLED lucide-react icon (react-dom/server, the prop sets the repo uses).
+ *        A lucide-react upgrade that changes a drawing fails here until the copy is refreshed.
  * Run: node scripts/test_ui_icons1.cjs
  */
 'use strict';
@@ -279,7 +285,8 @@ const TW = { 2: 8, 2.5: 10, 3: 12, 3.5: 14, 4: 16, 4.5: 18, 5: 20, 6: 24, 7: 28,
 /** every Lucide / <Icon> JSX use whose size is not 16 / 20 / 24 px (size prop, or Tailwind h- / w- / size-) */
 function offSizeUses(s) {
   const names = new Set();
-  for (const m of s.matchAll(/import\s*\{([^}]*)\}\s*from\s*["']lucide-react["']/g)) {
+  // ROUTE-HEADROOM-1: the server Lucide file's icons are the same Lucide icons, counted the same way
+  for (const m of s.matchAll(/import\s*\{([^}]*)\}\s*from\s*["'](?:lucide-react|@\/components\/icons\/server-lucide)["']/g)) {
     for (const part of m[1].split(',').map((x) => x.trim()).filter(Boolean)) {
       if (part.startsWith('type ')) continue;
       const [a, b] = part.split(/\s+as\s+/);
@@ -342,6 +349,37 @@ if (process.argv.includes('--counts-at')) {
 }
 R.test('IC-8 ratchets: off-size icons and hand-drawn SVG icons never grow', () => checkRatchets());
 
+// ------------------------------------------------------------------ IC-10 (ROUTE-HEADROOM-1)
+const SERVER_LUCIDE_REL = 'components/icons/server-lucide.ts';
+// the prop sets the server pages use (aria-hidden + a size class, with / without colour classes), plus the edge cases of
+// Lucide's own rules (no props → aria-hidden added; an aria / role prop → none added; a duplicate "lucide" class)
+const SL_PROPS = [{}, { className: 'size-5' }, { 'aria-hidden': 'true', className: 'size-5 shrink-0' }, { 'aria-hidden': 'true', className: 'size-3' }, { 'aria-hidden': 'true', className: 'size-6 text-fg-secondary' }, { role: 'img', 'aria-label': 'Done' }, { className: 'lucide' }, { className: '  ' }, { focusable: 'false', 'data-icon': '' }];
+function checkServerLucide(src = read(SERVER_LUCIDE_REL)) {
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  assert(!/["']use client["']/.test(code), 'the server Lucide file is a client module ("use client")');
+  assert(!/\buse[A-Z]\w*\(/.test(code), 'the server Lucide file uses a hook');
+  assert(!/from\s*["']lucide-react/.test(code), 'the server Lucide file imports lucide-react (that brings Lucide\'s client Icon back)');
+  // client bundles reach the file through ui/badge + ui/progress: each icon call is marked pure, so unused icons drop out
+  const unmarked = [...src.matchAll(/^export const (\w+) = (?!\/\*#__PURE__\*\/ icon\()/gm)].map((m) => m[1]);
+  assert(unmarked.length === 0, `server Lucide icons without /*#__PURE__*/ (a client bundle would keep every icon): ${unmarked.join(', ')}`);
+  const L = require(path.join(ROOT, 'node_modules', 'lucide-react'));
+  const M = loadTs(SERVER_LUCIDE_REL, src);
+  const names = Object.keys(M).filter((k) => typeof M[k] === 'function');
+  assert(names.length >= 13, `server Lucide exports ${names.length} icons (expected the 13 of ROUTE-HEADROOM-1 or more)`);
+  const diffs = [];
+  for (const n of names) {
+    assert(typeof L[n] === 'object' || typeof L[n] === 'function', `server Lucide ${n}: no lucide-react icon of that name`);
+    for (const p of SL_PROPS) {
+      const mine = render(h(M[n], p));
+      const want = render(h(L[n], p));
+      if (mine !== want) diffs.push(`${n} ${JSON.stringify(p)}\n  server ${mine.slice(0, 300)}\n  lucide ${want.slice(0, 300)}`);
+    }
+  }
+  assert(diffs.length === 0, `server Lucide ≠ installed lucide-react:\n${diffs.slice(0, 3).join('\n')}`);
+  return `${names.length} icons × ${SL_PROPS.length} prop sets = lucide-react ${require(path.join(ROOT, 'node_modules/lucide-react/package.json')).version}, byte-identical; plain module`;
+}
+R.test('IC-10 the server Lucide file draws the installed lucide-react icons, byte-identical (ROUTE-HEADROOM-1)', () => checkServerLucide());
+
 // ------------------------------------------------------------------ IC-9
 R.test('IC-9 negative controls: each broken variant is caught', () =>
   controls([
@@ -374,6 +412,15 @@ R.test('IC-9 negative controls: each broken variant is caught', () =>
     ['exam console uses the twins', () => checkExam({ 'components/assessment/submit-dialog.tsx': 'import { TwinIcon } from "@/components/icons/solid-twins";\n' + read('components/assessment/submit-dialog.tsx') })],
     ['one more off-size icon', () => checkRatchets({ 'components/dashboard/extra.tsx': 'import { Star } from "lucide-react";\n' + Array.from({ length: OFF_SIZE_MAX + 1 }, () => 'export const A = () => <Star className="h-3.5 w-3.5" />;').join('\n') })],
     ['one more hand-drawn icon', () => checkRatchets({ 'components/dashboard/extra.tsx': Array.from({ length: HAND_DRAWN_MAX + 1 }, () => 'export const A = () => <svg viewBox="0 0 24 24"><path d="M6 6l12 12" /></svg>;').join('\n') })],
+    // ROUTE-HEADROOM-1
+    ['off-size server Lucide uses not counted', () => checkRatchets({ 'components/dashboard/extra.tsx': 'import { Lock } from "@/components/icons/server-lucide";\n' + Array.from({ length: OFF_SIZE_MAX + 1 }, () => 'export const A = () => <Lock className="h-3.5 w-3.5" />;').join('\n') })],
+    ['server Lucide path edited', () => checkServerLucide(mut(read(SERVER_LUCIDE_REL), '"M7 11V7a5 5 0 0 1 10 0v4"', '"M7 11V8a5 5 0 0 1 10 0v3"'))],
+    ['server Lucide class rule changed', () => checkServerLucide(mut(read(SERVER_LUCIDE_REL), 'merge("lucide", merge(`lucide-${name}`, className))', '[`lucide lucide-${name}`, className].join(" ")'))],
+    ['server Lucide always aria-hidden', () => checkServerLucide(mut(read(SERVER_LUCIDE_REL), '...(!hasA11y(rest) && { "aria-hidden": "true" })', '"aria-hidden": "true"'))],
+    ['server Lucide icon not marked pure', () => checkServerLucide(mut(read(SERVER_LUCIDE_REL), 'export const Check = /*#__PURE__*/ icon(', 'export const Check = icon('))],
+    ['server Lucide made a client module', () => checkServerLucide('"use client";\n' + read(SERVER_LUCIDE_REL))],
+    ['server Lucide imports lucide-react', () => checkServerLucide(read(SERVER_LUCIDE_REL) + '\nexport { Star } from "lucide-react";\n')],
+    ['server Lucide icon with a made-up name', () => checkServerLucide(mut(read(SERVER_LUCIDE_REL), 'export const X = /*#__PURE__*/ icon("x", "X",', 'export const Cross = /*#__PURE__*/ icon("x", "X",'))],
   ])
 );
 
