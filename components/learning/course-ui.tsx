@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { CheckCircle2, Circle, CircleDot, Clock, Lock } from "@/components/icons/server-lucide";
+import { Clock } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { ProgressRing } from "@/components/ui/progress";
-import { WEIGHTAGE_LABEL, type LessonStatus } from "@/lib/learning/course-view";
+import { LessonStatusIcon, STATUS_TEXT } from "@/components/learning/lesson-status";
+import { WEIGHTAGE_LABEL } from "@/lib/learning/course-view";
 import { completedText, CURRENT_AFFAIRS_HREF, plural, topicsReadyText, type CourseLesson, type CourseSubject, type CourseTopic } from "@/lib/learning/course-structure";
 import { currentAffairsRow, type CurrentAffairsRow } from "@/lib/learning/current-affairs-row";
 
@@ -18,14 +19,6 @@ const TIER_TONE: Record<string, "primary" | "info" | "neutral"> = { HIGH_YIELD: 
 export function WeightageBadge({ tier }: { tier: string | null }) {
   if (!tier) return null;
   return <Badge tone={TIER_TONE[tier] ?? "neutral"}>{WEIGHTAGE_LABEL[tier] ?? tier}</Badge>;
-}
-
-export const STATUS_TEXT: Record<LessonStatus, string> = { COMPLETED: "Done", READING: "In progress", NOT_STARTED: "New" };
-
-export function LessonStatusIcon({ status, locked }: { status: LessonStatus; locked?: boolean }) {
-  if (locked) return <Lock aria-hidden="true" className="size-5 shrink-0 text-fg-secondary" />;
-  const Icon = status === "COMPLETED" ? CheckCircle2 : status === "READING" ? CircleDot : Circle;
-  return <Icon aria-hidden="true" className={`size-5 shrink-0 ${status === "COMPLETED" ? "text-success-700" : status === "READING" ? "text-primary-700" : "text-fg-secondary"}`} />;
 }
 
 export function SubjectCard({ subject, href }: { subject: CourseSubject; href: string }) {

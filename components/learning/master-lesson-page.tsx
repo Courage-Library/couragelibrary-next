@@ -9,7 +9,7 @@ import { KatexMath } from "@/components/learning/katex-math";
 import { LessonComplete } from "@/components/learning/lesson-complete";
 import { FocusToggle, ReadingProgressBar, ReadingTracker } from "@/components/learning/lesson-reader-client";
 import { focusModeScript } from "@/lib/learning/focus-mode";
-import { LessonStatusIcon, STATUS_TEXT } from "@/components/learning/course-ui";
+import { LessonStatusIcon, STATUS_TEXT } from "@/components/learning/lesson-status";
 import { constructMetadata } from "@/lib/seo/metadata";
 import { generateBreadcrumbSchema } from "@/lib/seo/jsonld";
 import { jsonLdText, learningResourceSchema, lessonAlternates, PAYWALL_SELECTOR } from "@/lib/learn/seo";

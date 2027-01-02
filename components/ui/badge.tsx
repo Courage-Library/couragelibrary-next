@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
-import { Lock } from "@/components/icons/server-lucide";
+import { Lock } from "lucide-react";
 import { cn } from "./cn";
 
 export type BadgeTone = "neutral" | "primary" | "success" | "warning" | "danger" | "info" | "pro" | "free";

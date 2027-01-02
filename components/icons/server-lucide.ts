@@ -17,8 +17,8 @@
  * Use (the approved pattern for server pages, CLAUDE.md "Icons on server pages"): a server component imports its icons
  * from "@/components/icons/server-lucide" instead of "lucide-react", with the same names and the same props (className,
  * aria-*, other svg attributes; no size / color / strokeWidth props: set the size with a size-N class). Add an icon by
- * copying its __iconNode from node_modules/lucide-react/dist/esm/icons/<name>.mjs. Client components keep importing
- * lucide-react.
+ * copying its __iconNode from node_modules/lucide-react/dist/esm/icons/<name>.mjs. Client components, and shared
+ * components they also import (ui/badge, ui/progress), keep importing lucide-react (gate ROUTE-HEADROOM-1 RH-7).
  */
 import { createElement, type ComponentProps, type ReactElement } from "react";
 
@@ -48,8 +48,9 @@ function icon(name: string, displayName: string, node: Node): ServerLucideIcon {
 }
 
 // lucide-react 1.33 __iconNode values, verbatim (name = the icon file; the export = the lucide-react name this repo imports).
-// /*#__PURE__*/ on every icon: client components reach this file through ui/badge and ui/progress, and a client bundle
-// must keep only the icons it draws (gate UI-ICONS-1 IC-10 checks the mark).
+// Server components only: a client module never imports this file, not even through a shared component (gate
+// ROUTE-HEADROOM-1 RH-7). In a browser bundle it would cost more than lucide-react, whose Icon is already shared.
+// /*#__PURE__*/ on every icon keeps a bundle to the icons it draws (gate UI-ICONS-1 IC-10 checks the mark).
 export const BookOpen = /*#__PURE__*/ icon("book-open", "BookOpen", [["path", { d: "M12 5v16", key: "1f6ucr" }], ["path", { d: "M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z", key: "1fyvmf" }]]);
 export const Check = /*#__PURE__*/ icon("check", "Check", [["path", { d: "M20 6 9 17l-5-5", key: "1gmf2c" }]]);
 export const CheckCircle2 = /*#__PURE__*/ icon("circle-check", "CircleCheck", [["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }], ["path", { d: "m9 12 2 2 4-4", key: "dzmm74" }]]);

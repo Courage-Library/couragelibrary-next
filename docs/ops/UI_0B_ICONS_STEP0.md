@@ -7,7 +7,8 @@
 > `__iconNode` copied verbatim, Lucide's default attributes, class rule and aria-hidden rule. Gate UI-ICONS-1 IC-10
 > renders each one next to the installed lucide-react icon, and the HTML must be byte-identical. A lucide-react upgrade
 > that changes a drawing fails until the copy is refreshed. IC-8 counts their sizes like any Lucide import. Client
-> components keep importing `lucide-react`. Missing icon: copy its `__iconNode` from
+> components, and shared pieces they also import (`ui/badge`, `ui/progress`), keep importing `lucide-react`: in a browser
+> bundle server-lucide costs more than lucide-react, whose Icon is already shared (gate ROUTE-HEADROOM-1 RH-7). Missing icon: copy its `__iconNode` from
 > `node_modules/lucide-react/dist/esm/icons/<name>.mjs`. The lesson route's server modules must stay on server-lucide
 > (gate ROUTE-HEADROOM-1 RH-3).
 

@@ -85,7 +85,8 @@ live in the runbooks: `docs/ops/RELEASE_RUNBOOK.md` (push, CI, deploy) and `docs
   Lucide icons from `@/components/icons/server-lucide` (same names and props), not from `lucide-react`. lucide-react's
   Icon is "use client", so one server import ships it (~0.5 KB gzip) to the browser. Missing icon: copy its `__iconNode`
   from the installed lucide-react into that file. Gate UI-ICONS-1 IC-10 renders every icon against the installed package.
-  Client components keep `lucide-react`. Also keep class mergers (`cn`, `pillClasses`) out of client islands on tight
+  Client components, and shared pieces they also import (`ui/badge`, `ui/progress`), keep `lucide-react`: in a browser
+  bundle server-lucide costs more (gate ROUTE-HEADROOM-1 RH-7). Also keep class mergers (`cn`, `pillClasses`) out of client islands on tight
   routes: resolve the classes on the server and pass the strings (gate ROUTE-HEADROOM-1).
 
 ## Content
