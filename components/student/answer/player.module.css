@@ -1,0 +1,281 @@
+/*
+ * UI-3 — THE answer player, part 2 (part 1, the question and its options: answer.module.css): the progress strip, the
+ * feedback after an answer, the action bar, the player column and the mock review's filters / grid / stat line.
+ * Used by practice, Memory Lock and the mock answer review (the drill keeps its own feedback until UI-6).
+ * Colours are design tokens only; results are never told by colour alone (every state also has text and an icon).
+ */
+
+/* the line above a question: "Synonyms · Question 4 of 10" on the left, the quiet per-question clock on the right */
+.meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--color-cl-slate);
+  font-variant-numeric: tabular-nums;
+}
+
+/* progress strip: right (green) / wrong (red) / skipped (mist) so far, the current one in ink */
+.dots {
+  display: flex;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.dot {
+  flex: 1;
+  height: 4px;
+  border-radius: 3px;
+  background: var(--color-cl-line);
+}
+.dotRight {
+  background: var(--color-cl-result-green);
+}
+.dotWrong {
+  background: var(--color-cl-red);
+}
+.dotSkipped {
+  background: var(--color-cl-mist);
+}
+.dotNow {
+  background: var(--color-cl-charcoal);
+}
+
+/* the feedback after an answer */
+.feedback {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.verdict {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.verdictOk {
+  color: var(--color-cl-result-green-text);
+}
+.verdictBad {
+  color: var(--color-cl-red-text);
+}
+.verdictQuiet {
+  color: var(--color-cl-slate);
+}
+.verdictNote {
+  font-weight: 400;
+  color: var(--color-cl-slate);
+}
+.why {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--color-cl-blue);
+  border-radius: 10px;
+  background: var(--color-cl-cloud);
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--color-cl-charcoal);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.whyLabel {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-cl-slate);
+}
+.note {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--color-cl-slate);
+}
+.noteStrong {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-cl-charcoal);
+}
+.links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.lnk {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 48px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--color-cl-blue-text);
+  text-decoration: none;
+}
+.lnk:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font: 600 13.5px var(--font-inter), var(--font-devanagari), sans-serif;
+  color: var(--color-cl-slate);
+  cursor: pointer;
+}
+.quiet:hover {
+  color: var(--color-cl-charcoal);
+}
+.quiet:disabled {
+  cursor: default;
+}
+.lnk:focus-visible,
+.quiet:focus-visible,
+.chip:focus-visible,
+.cell:focus-visible {
+  outline: 2px solid var(--color-cl-blue);
+  outline-offset: 2px;
+}
+/* a load / save problem: the locked red tint with its text colour (never the exam-timer amber: BRAND-1 B-08) */
+.alert {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--color-cl-red-tint);
+  font-size: 14px;
+  color: var(--color-cl-red-text);
+}
+
+/* the action bar: Skip · Check answer, then Next question (in a focus route it stays at the bottom of the screen) */
+.bar {
+  display: flex;
+  gap: 10px;
+  padding: 12px 0 max(12px, env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--color-cl-line);
+  background: var(--color-cl-white);
+}
+.barSticky {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+}
+.bar > * {
+  flex: 1;
+}
+.bar button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* the player column */
+.player {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* mock answer review: filters, the question grid, the stat line */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid var(--color-cl-line);
+  border-radius: 999px;
+  background: var(--color-cl-white);
+  font: 600 12.5px var(--font-inter), var(--font-devanagari), sans-serif;
+  color: var(--color-cl-slate);
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.chip[aria-pressed="true"] {
+  border-color: var(--color-cl-blue-line);
+  background: var(--color-cl-blue-tint);
+  color: var(--color-cl-blue-text);
+}
+.cells {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cell {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: var(--color-cl-result-green-surface);
+  font: 600 11px var(--font-inter), sans-serif;
+  color: var(--color-cl-result-green-text);
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.cellWrong {
+  background: var(--color-cl-red-tint);
+  color: var(--color-cl-red-text);
+}
+.cellSkipped {
+  background: var(--color-cl-cloud);
+  color: var(--color-cl-slate);
+}
+.cellOut {
+  opacity: 0.45;
+}
+.cell[aria-current="true"] {
+  box-shadow: 0 0 0 2px var(--color-cl-charcoal);
+}
+.stat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--color-cl-slate);
+}
+.stat b {
+  color: var(--color-cl-charcoal);
+  font-variant-numeric: tabular-nums;
+}
+.marked {
+  padding: 2px 8px;
+  border-radius: var(--radius-badge);
+  background: var(--color-cl-state-marked-tint);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--color-cl-state-marked);
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

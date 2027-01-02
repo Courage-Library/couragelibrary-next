@@ -1,6 +1,6 @@
-import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { ResultViewClient } from "@/components/assessment/result-view-client";
+import { ResultView } from "@/components/assessment/result-view";
+import { initialReview } from "@/lib/assessment/review-filter";
 import { MistakeCard } from "@/components/mistakes/mistake-card";
 import { AdminPatternPage } from "@/components/admin/admin-sections-manager";
 import type { TestResultSummary } from "@/services/assessment.service";
@@ -198,9 +198,9 @@ const section = (n: number, name: string, subject: string): AdminSectionItem => 
   choiceGroup: null,
 });
 
-export default async function PassageFixturePage({ searchParams }: { searchParams: Promise<{ screen?: string }> }) {
+export default async function PassageFixturePage({ searchParams }: { searchParams: Promise<{ screen?: string; filter?: string; q?: string }> }) {
   if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
-  const { screen } = await searchParams;
+  const { screen, filter, q } = await searchParams;
   if (screen === "vault") {
     return (
       <div className="mx-auto max-w-3xl p-4" data-passage-fixture="vault">
@@ -220,11 +220,11 @@ export default async function PassageFixturePage({ searchParams }: { searchParam
       </div>
     );
   }
+  const view = initialReview(RESULT.reviewQuestions, { filter, q });
   return (
     <div data-passage-fixture="result">
-      <Suspense>
-        <ResultViewClient data={RESULT} />
-      </Suspense>
+      {/* UI-3: the result view is server-rendered; only its answer review is a client part (no useSearchParams) */}
+      <ResultView data={RESULT} coinsEnabled={false} initialFilter={view.filter} initialQ={view.q} />
     </div>
   );
 }

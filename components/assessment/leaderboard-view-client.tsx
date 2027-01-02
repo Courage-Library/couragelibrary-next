@@ -6,7 +6,7 @@ import { ArrowLeft, Users } from "lucide-react";
 import type { TestLeaderboardData } from "@/services/assessment.service";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatDuration, formatPercent } from "@/lib/format";
-import { fmtMarks } from "@/lib/assessment/result-analysis";
+import { fmtMarks } from "@/lib/assessment/format-marks";
 import { cn } from "@/lib/utils";
 
 /**

@@ -1,0 +1,160 @@
+/*
+ * UI-3 — THE answer player (owner-approved mockup "Courage UI v1 · Practice, result & review", decisions D1–D10,
+ * 1 Jan 2027), part 1: the question and its options, shared by practice, Memory Lock, the mistake drill and the mock
+ * answer review. The exam console does not use it (UI-2 / RESIL-MOCK keep their own). Part 2 (feedback, progress, the
+ * action bar, the review grid) is player.module.css: a route that only shows questions (the drill) ships only this
+ * class map (Next ships a CSS Module's map as JS with the route — ROUTE-JS-BUDGET).
+ * CSS Modules: loaded only by the routes that use the player, never the root stylesheet (gate UI0-ROOT-CSS).
+ * Colours are design tokens only; results are never told by colour alone (every state also has text and an icon).
+ */
+
+/* the question */
+.stem {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.6;
+  color: var(--color-cl-charcoal);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.stemCompact {
+  font-size: 15px;
+}
+.stemBox {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* the options: one list, three looks (choose · checked · review) */
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  list-style: none;
+}
+.optionWrap {
+  position: relative;
+}
+.option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 11px 14px;
+  border: 1px solid var(--color-cl-line);
+  border-radius: var(--radius-control);
+  background: var(--color-cl-white);
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--color-cl-charcoal);
+}
+label.option {
+  cursor: pointer;
+}
+label.option:hover {
+  border-color: var(--color-cl-mist);
+}
+.option:has(input:focus-visible) {
+  outline: 2px solid var(--color-cl-blue);
+  outline-offset: 2px;
+}
+.option:has(input:disabled) {
+  cursor: default;
+}
+.option:has(input:disabled):hover {
+  border-color: var(--color-cl-line);
+}
+.withZoom {
+  padding-right: 60px;
+}
+.key {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--color-cl-line);
+  border-radius: 50%;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.optText {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sel {
+  border-color: var(--color-cl-blue);
+  background: var(--color-cl-blue-tint);
+}
+.sel .key {
+  border-color: var(--color-cl-blue);
+  background: var(--color-cl-blue);
+  color: var(--color-cl-white);
+}
+.ok,
+.ok:hover {
+  border-color: var(--color-cl-result-green);
+  background: var(--color-cl-result-green-surface);
+}
+.ok .key {
+  border-color: var(--color-cl-result-green);
+  background: var(--color-cl-result-green);
+  color: var(--color-cl-white);
+}
+.bad,
+.bad:hover {
+  border-color: var(--color-cl-red);
+  background: var(--color-cl-red-tint);
+}
+.bad .key {
+  border-color: var(--color-cl-red);
+  background: var(--color-cl-red);
+  color: var(--color-cl-white);
+}
+.tags {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex: none;
+  margin-left: auto;
+}
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tagOk {
+  color: var(--color-cl-result-green-text);
+}
+.tagBad {
+  color: var(--color-cl-red-text);
+}
+.tagMine {
+  color: var(--color-cl-slate);
+}
+.zoom {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

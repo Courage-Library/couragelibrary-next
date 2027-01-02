@@ -5,10 +5,8 @@
  *   toPracticeQuestion the ONLY shape a question reaches the client in: text + options, NO key, NO explanation
  *   chooseVersion      content language (#82): the preferred-language version when one exists, else English; the
  *                      other language is offered as a per-question toggle only when a version in it exists
- *   takeaways          2–3 task-focused lines for the end of a set (R3: about the task and the next step)
  *   validateReport     the "Report this question" input rules (mirrored by fn_report_question)
  */
-import { PRACTICE_COPY } from "@/content/practice";
 import { questionImageSrc } from "@/lib/images/question-image";
 
 export const SET_SIZES = [5, 10, 20] as const;
@@ -149,29 +147,6 @@ export function toPracticeQuestion(primary: VersionRow, alternates: VersionRow[]
 export function chooseVersion<T extends { language: string }>(versions: T[], preferred: ContentLanguage): { primary: T | null; alternates: T[] } {
   const pick = versions.find((v) => lang(v.language) === preferred) ?? versions.find((v) => lang(v.language) === "en") ?? versions[0] ?? null;
   return { primary: pick, alternates: pick ? versions.filter((v) => v !== pick) : [] };
-}
-
-// ---------------------------------------------------------------- end of set (R3)
-export type SetResult = { questionId: string; topicName: string | null; isCorrect: boolean; answered: boolean };
-
-export function takeaways(results: SetResult[]): string[] {
-  const C = PRACTICE_COPY.end;
-  const wrong = results.filter((r) => r.answered && !r.isCorrect).length;
-  const unanswered = results.filter((r) => !r.answered).length;
-  const out: string[] = [wrong > 0 ? C.takeawayRevisit(wrong) : C.takeawayNoneWrong];
-  if (unanswered > 0) out.push(C.takeawayUnanswered(unanswered));
-  const byTopic = new Map<string, { n: number; wrong: number }>();
-  for (const r of results) {
-    if (!r.topicName) continue;
-    const t = byTopic.get(r.topicName) ?? { n: 0, wrong: 0 };
-    t.n++;
-    if (!r.isCorrect) t.wrong++;
-    byTopic.set(r.topicName, t);
-  }
-  const weakest = [...byTopic.entries()].filter(([, t]) => t.wrong > 0).sort((a, b) => b[1].wrong / b[1].n - a[1].wrong / a[1].n)[0];
-  if (byTopic.size > 1 && weakest) out.push(C.takeawayTopic(weakest[0]));
-  else out.push(C.takeawayNext);
-  return out.slice(0, 3);
 }
 
 // ---------------------------------------------------------------- report input

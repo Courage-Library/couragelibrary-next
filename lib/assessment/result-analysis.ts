@@ -5,16 +5,11 @@
  *   buildTakeaways   2–3 task-focused "what to do next" items from THIS attempt (R3), deterministic order
  *   (rank / percentile: lib/assessment/ranking.ts — MOCK-RULES-1 P1)
  *   buildTrend       this user's scored attempts of the same exam (abandoned never included); null below 2
- *   filterReview     All / Wrong / Skipped / Marked
+ *   isWrong / isSkipped  the one rule for the review filters (lib/assessment/review-filter.ts — UI-3 moved the filters
+ *                        there, and fmtMarks to format-marks.ts, so a client page that only formats marks does not ship these rules)
  */
-
-export type ReviewFilter = "all" | "wrong" | "skipped" | "marked";
-export const REVIEW_FILTERS: ReadonlyArray<{ value: ReviewFilter; label: string }> = [
-  { value: "all", label: "All" },
-  { value: "wrong", label: "Wrong" },
-  { value: "skipped", label: "Skipped" },
-  { value: "marked", label: "Marked" },
-];
+import type { ReviewFilter } from "./review-filter";
+import { fmtMarks } from "./format-marks";
 
 export type AnalysisQuestion = {
   questionOrder: number;
@@ -36,25 +31,9 @@ const scored = (q: AnalysisQuestion) => q.correctOption !== null;
 export const isWrong = (q: AnalysisQuestion) => scored(q) && q.selectedOption !== null && !q.isCorrect;
 export const isSkipped = (q: AnalysisQuestion) => q.selectedOption === null;
 
-/** "12", "2.5", "0.33" — at most two decimals, no trailing zeros */
-export function fmtMarks(n: number): string {
-  return String(Number((Number(n) || 0).toFixed(2)));
-}
-
 /** Marks deducted by negative marking on wrong answers (server evaluated marks). */
 export function negativeMarksLost(qs: AnalysisQuestion[]): number {
   return Number(qs.filter(isWrong).reduce((s, q) => s + Math.max(0, -Number(q.marksAwarded || 0)), 0).toFixed(2));
-}
-
-export function filterReview<T extends AnalysisQuestion>(qs: T[], f: ReviewFilter): T[] {
-  if (f === "wrong") return qs.filter(isWrong);
-  if (f === "skipped") return qs.filter(isSkipped);
-  if (f === "marked") return qs.filter((q) => q.isMarked);
-  return qs;
-}
-
-export function reviewCounts(qs: AnalysisQuestion[]): Record<ReviewFilter, number> {
-  return { all: qs.length, wrong: qs.filter(isWrong).length, skipped: qs.filter(isSkipped).length, marked: qs.filter((q) => q.isMarked).length };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

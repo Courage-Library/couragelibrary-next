@@ -13,36 +13,56 @@
  * — in topic practice beside the question from 1280 px (the passage column) and above it below that ("Go to question ↓"),
  * with the set strip (1–n: right / wrong / current); in Memory Lock folded above the question ("Show the passage").
  * The passage text arrives once per set (`passages`, opaque group keys); the question only names its group (P3-05).
+ * UI-3 (approved mockup "Courage UI v1 · Practice, result & review", owner D1–D10, 1 Jan 2027): the question, options and
+ * feedback are THE shared answer player (components/student/answer); a progress strip of right / wrong / skipped; Skip
+ * in topic practice (D9: the same check with no option — the server records it and saves it to the Mistake Vault);
+ * a quiet per-question clock; the summary = one big number, the mistakes (each one tap back to its answered question),
+ * Done + "N more". No coins, no streak claim, no pace comparison and no topic rail here (D2, D3, D7: no data yet).
  */
-import { useMemo, useRef, useState, useTransition } from "react";
-import Link from "next/link";
-import { BookOpen, CheckCircle2, XCircle } from "lucide-react";
-import { Alert } from "@/components/ui/alert";
-import { ButtonLink } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { ProgressBar } from "@/components/ui/progress";
-import { PillButton, PillLink } from "@/components/ui/pill-button";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { cn } from "@/components/ui/cn";
-import { PRACTICE_COPY } from "@/content/practice";
+import { PRACTICE_PLAYER_COPY, PRACTICE_RUNNER_COPY } from "@/content/practice";
 import { PRACTICE_SET_COPY as SC } from "@/content/practice-sets";
-import { PastPaperTag } from "@/components/questions/past-paper-tag";
-import { takeaways, type ContentLanguage, type PracticeMode, type PracticeQuestion } from "@/lib/practice/engine";
+import type { ContentLanguage, PracticeMode, PracticeQuestion } from "@/lib/practice/engine";
 import { checkPracticeAnswerAction, type CheckAnswerResult } from "@/app/(site)/practice/actions";
 import { checkMemoryLockAnswerAction } from "@/app/(site)/memory-lock/actions";
 import { MEMORY_LOCK } from "@/content/memory-lock";
 import { AddToMemoryLockButton } from "@/components/memory-lock/add-to-memory-lock-button";
-import { EnlargeImageButton, QuestionImage } from "@/components/questions/question-image";
-import { figureAlt, optionImageAlt } from "@/lib/images/question-image";
 import { ReportQuestionButton } from "./report-question-button";
-import { UnderlineText } from "@/components/questions/underline-text";
 import { PassageBlock } from "@/components/assessment/passage-block";
 import { PassageFold } from "@/components/assessment/passage-fold";
 import { passageRangeLabel, type PassageInfo } from "@/lib/assessment/passage-groups";
+import { PastPaperTag } from "@/components/questions/past-paper-tag";
+import { QuestionStem } from "@/components/student/answer/question-stem";
+import { AnswerOptions } from "@/components/student/answer/answer-options";
+import { AnswerFeedback } from "@/components/student/answer/answer-feedback";
+import { ProgressDots, type DotState } from "@/components/student/answer/progress-dots";
+import { BarButton, PlayerBar } from "@/components/student/answer/player-bar";
+import { FinishScreen } from "@/components/student/finish-screen";
+import { Row, RowList, SectionHead } from "@/components/student/row-list";
+import a from "@/components/student/answer/player.module.css";
 
-const C = PRACTICE_COPY.runner;
-const E = PRACTICE_COPY.end;
+const C = PRACTICE_RUNNER_COPY;
+const P = PRACTICE_PLAYER_COPY;
+/** a question the server will not check (gone, in an open mock, reserved): Skip moves on without asking it again */
+const GONE = new Set(["NOT_FOUND", "RESERVED_FOR_MOCK", "IN_OPEN_ATTEMPT"]);
 
 type Checked = Extract<CheckAnswerResult, { ok: true }> & { backIn?: string };
+
+/** the quiet per-question clock (pace awareness, not pressure): m:ss since the question appeared */
+function Clock({ since }: { since: number }) {
+  const [now, setNow] = useState(since);
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [since]);
+  const sec = Math.max(0, Math.floor((now - since) / 1000));
+  return (
+    <span aria-hidden="true" data-question-clock="">
+      {`${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`}
+    </span>
+  );
+}
 
 export function PracticeRunner(props: {
   setId: string;
@@ -65,7 +85,7 @@ export function PracticeRunner(props: {
   const [selected, setSelected] = useState<Record<string, string | null>>({});
   const [results, setResults] = useState<Record<string, Checked>>({});
   const [lang, setLang] = useState<Record<string, ContentLanguage>>({});
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ text: string; code: string } | null>(null);
   const [finished, setFinished] = useState(false);
   const [pending, start] = useTransition();
   const shownAt = useRef<number>(Date.now());
@@ -80,64 +100,83 @@ export function PracticeRunner(props: {
     return alt ? { versionId: alt.versionId, text: alt.text, imageUrl: alt.imageUrl, options: alt.options, language: alt.language } : { versionId: q.versionId, text: q.text, imageUrl: q.imageUrl, options: q.options, language: q.language };
   }, [q, lang]);
 
-  if ((finished || !q || !view) && props.memoryLock) {
-    const correct = questions.filter((x) => results[x.questionId]?.isCorrect).length;
-    return (
-      <Card className="flex flex-col gap-4" data-practice-end="" data-memory-lock-end="">
-        <h2 className="text-h2 font-bold text-fg">{MEMORY_LOCK.done}</h2>
-        <p className="text-body-lg font-semibold text-fg">{E.score(correct, questions.length)}</p>
-        <div>
-          <PillLink href={props.memoryLock.endHref} variant="primary">
-            {MEMORY_LOCK.back}
-          </PillLink>
-        </div>
-      </Card>
-    );
-  }
+  const dot = (x: PracticeQuestion): DotState => {
+    const r = results[x.questionId];
+    return !r ? "open" : r.isCorrect ? "right" : selected[x.questionId] == null ? "skipped" : "wrong";
+  };
+  const correct = questions.filter((x) => results[x.questionId]?.isCorrect).length;
+
   if (finished || !q || !view) {
-    const rows = questions.map((x) => ({ questionId: x.questionId, topicName: x.topicId ? props.topicNames[x.topicId] ?? null : null, isCorrect: results[x.questionId]?.isCorrect ?? false, answered: Boolean(results[x.questionId]) && selected[x.questionId] != null }));
-    const correct = rows.filter((r) => r.isCorrect).length;
-    return (
-      <Card className="flex flex-col gap-4" data-practice-end="">
-        <h2 className="text-h2 font-bold text-fg">{E.title}</h2>
-        <p className="text-body-lg font-semibold text-fg">{E.score(correct, questions.length)}</p>
-        <ul className="flex list-disc flex-col gap-1 pl-5 text-body text-fg-secondary">
-          {takeaways(rows).map((t) => (
-            <li key={t}>{t}</li>
-          ))}
-        </ul>
-        <div className="flex flex-wrap items-center gap-3">
-          <PillLink href={props.againHref} variant="primary">
-            {E.again}
-          </PillLink>
-          {props.nextTopicHref ? (
-            <ButtonLink href={props.nextTopicHref} variant="secondary" size="lg" className="min-h-12">
-              {E.nextTopic}
-            </ButtonLink>
-          ) : (
-            <ButtonLink href={props.chooseHref} variant="secondary" size="lg" className="min-h-12">
-              {E.allTopics}
-            </ButtonLink>
-          )}
+    if (props.memoryLock) {
+      return (
+        <div data-practice-end="" data-memory-lock-end="">
+          <FinishScreen meta={MEMORY_LOCK.done} value={correct} valueLabel={P.valueLabel(questions.length)} primary={{ href: props.memoryLock.endHref, label: MEMORY_LOCK.back }} headingLevel={2} />
         </div>
-      </Card>
+      );
+    }
+    const misses = questions.map((x, i) => ({ x, i, r: results[x.questionId] })).filter(({ r }) => !r?.isCorrect);
+    const saved = misses.filter(({ r }) => r?.savedToMistakes).length;
+    return (
+      <div data-practice-end="">
+        <FinishScreen
+          meta={P.meta(props.title)}
+          value={correct}
+          valueLabel={P.valueLabel(questions.length)}
+          list={
+            misses.length ? (
+              <>
+                {saved > 0 && <p className={a.note}>{P.vaultCount(saved)}</p>}
+                <SectionHead title={P.mistakes} />
+                <RowList label={P.mistakes}>
+                  {misses.map(({ x, i, r }) => {
+                    const topic = x.topicId ? props.topicNames[x.topicId] : null;
+                    const mine = selected[x.questionId] ?? null;
+                    return (
+                      <Row
+                        key={x.questionId}
+                        title={`Q${i + 1}${topic ? ` · ${topic}` : ""}`}
+                        meta={!r ? P.notAnswered : mine === null ? P.skipped(r.correctKey) : P.picked(mine, r.correctKey)}
+                        end={
+                          r ? (
+                            <button
+                              type="button"
+                              className={a.lnk}
+                              onClick={() => {
+                                setFinished(false);
+                                setIndex(i);
+                              }}
+                              data-review-question={i + 1}
+                            >
+                              {P.review}
+                            </button>
+                          ) : null
+                        }
+                      />
+                    );
+                  })}
+                </RowList>
+              </>
+            ) : null
+          }
+          primary={{ href: props.againHref, label: P.more(questions.length) }}
+          secondary={{ href: props.chooseHref, label: P.done }}
+          headingLevel={2}
+        />
+      </div>
     );
   }
 
-  const check = () => {
+  const ask = (choice: string | null) => {
     setError(null);
-    const choice = selected[q.questionId] ?? null;
-    if (choice === null) {
-      setError(C.unanswered);
-      return;
-    }
     start(async () => {
       const timeMs = Date.now() - shownAt.current;
       const r = props.memoryLock
         ? await checkMemoryLockAnswerAction({ versionId: view.versionId, selected: choice, timeMs, sessionId: props.memoryLock.sessionId }).catch(() => ({ ok: false as const, code: "FAILED" as const }))
         : await checkPracticeAnswerAction({ versionId: view.versionId, selected: choice, timeMs, setId: props.setId, mode: props.mode }).catch(() => ({ ok: false as const, code: "FAILED" as const }));
-      if (r.ok) setResults((m) => ({ ...m, [q.questionId]: r }));
-      else setError(C.errors[r.code] ?? MEMORY_LOCK.errors[r.code] ?? C.errors.FAILED);
+      if (r.ok) {
+        setSelected((m) => ({ ...m, [q.questionId]: choice }));
+        setResults((m) => ({ ...m, [q.questionId]: r }));
+      } else setError({ text: C.errors[r.code] ?? MEMORY_LOCK.errors[r.code] ?? C.errors.FAILED, code: r.code });
     });
   };
   const next = () => {
@@ -146,12 +185,21 @@ export function PracticeRunner(props: {
     if (index + 1 >= questions.length) setFinished(true);
     else setIndex(index + 1);
   };
+  const check = () => {
+    const choice = selected[q.questionId] ?? null;
+    if (choice === null) setError({ text: C.unanswered, code: "UNANSWERED" });
+    else ask(choice);
+  };
+  const skip = () => (error && GONE.has(error.code) ? next() : ask(null));
+
   const article = q.topicId ? props.articles[q.topicId] : undefined;
   const isLast = index + 1 >= questions.length;
   const passage = q.passage ? props.passages?.[q.passage.group] : undefined;
   const setView = Boolean(passage && q.passage && !props.memoryLock); // Memory Lock: one question, the passage folded
   const members = q.passage ? questions.map((x, i) => ({ x, order: i + 1 })).filter(({ x }) => x.passage?.group === q.passage?.group) : [];
   const range = passageRangeLabel(members.map((m) => m.order));
+  const picked = selected[q.questionId] ?? null;
+  const verdict = !result ? null : result.isCorrect ? "right" : picked === null ? "skipped" : "wrong";
 
   const renderSetStrip = () => (
     <div className="flex flex-wrap items-center gap-3" data-set-strip="">
@@ -180,7 +228,7 @@ export function PracticeRunner(props: {
   );
 
   const card = (
-    <Card className="flex flex-col gap-4">
+    <div className={a.player}>
       {setView && renderSetStrip()}
       {props.memoryLock && passage && <PassageFold passage={passage} />}
       {q.alternates.length > 0 && (
@@ -199,101 +247,61 @@ export function PracticeRunner(props: {
           ))}
         </div>
       )}
-      <PastPaperTag tag={q.pyqTag} />
-      <p className="whitespace-pre-line text-body-lg text-fg" lang={view.language}>
-        <UnderlineText text={view.text} />
-      </p>
-      <QuestionImage key={view.imageUrl ?? "none"} src={view.imageUrl} alt={figureAlt(index + 1)} eager />
-      <fieldset className="flex flex-col gap-2" disabled={Boolean(result) || pending}>
-        <legend className="sr-only">{C.progress(index + 1, questions.length)}</legend>
-        {view.options.map((o) => {
-          const chosen = selected[q.questionId] === o.key;
-          const isKey = result?.correctKey === o.key;
-          return (
-            <div key={o.key} className="relative">
-            <label
-              className={cn(
-                "flex min-h-12 cursor-pointer items-center gap-3 rounded-control border px-4 py-3 text-body has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus",
-                o.imageUrl && "pr-16",
-                result && isKey ? "border-2 border-success-600 bg-success-50" : result && chosen ? "border-2 border-danger-300 bg-danger-50" : chosen ? "border-2 border-primary-600 bg-primary-50" : "border-line-control bg-surface",
-              )}
-            >
-              <input type="radio" className="sr-only" name={`q-${q.questionId}`} value={o.key} checked={chosen} onChange={() => setSelected((m) => ({ ...m, [q.questionId]: o.key }))} />
-              <span className="font-semibold text-fg">{o.key}.</span>
-              <span className="min-w-0 flex-1 space-y-2 text-fg" lang={view.language}>
-                <QuestionImage key={o.imageUrl ?? "none"} src={o.imageUrl} alt={optionImageAlt(o.key)} kind="option" zoom={false} eager />
-                {o.text && <span className="block"><UnderlineText text={o.text} /></span>}
-              </span>
-              {result && isKey && <CheckCircle2 aria-label={C.correct} className={cn("size-5 shrink-0 text-success-700", o.imageUrl && "absolute right-5 top-4")} />}
-              {result && chosen && !isKey && <XCircle aria-label={C.incorrect} className={cn("size-5 shrink-0 text-danger-700", o.imageUrl && "absolute right-5 top-4")} />}
-            </label>
-            {/* next to the label: enlarging never chooses the option */}
-            <EnlargeImageButton src={o.imageUrl} alt={optionImageAlt(o.key)} className="absolute bottom-2 right-2" />
-            </div>
-          );
-        })}
-      </fieldset>
+      <QuestionStem text={view.text} order={index + 1} language={view.language} imageUrl={view.imageUrl} tag={<PastPaperTag tag={q.pyqTag} />} eager />
+      <AnswerOptions
+        name={`q-${q.questionId}`}
+        options={view.options}
+        mode={result ? "checked" : "choose"}
+        selected={picked}
+        correctKey={result?.correctKey ?? null}
+        onSelect={(k) => setSelected((m) => ({ ...m, [q.questionId]: k }))}
+        disabled={pending}
+        language={view.language}
+        legend={C.progress(index + 1, questions.length)}
+      />
 
       {error && (
-        <Alert tone="warning" live>
-          {error}
-        </Alert>
+        <p className={a.alert} role="alert">
+          {error.text}
+        </p>
       )}
 
-      {result && (
-        <div className="flex flex-col gap-2 rounded-control border border-line bg-surface-sunken p-4" data-practice-result={result.isCorrect ? "correct" : "incorrect"}>
-          <p className="flex items-center gap-2 text-body font-semibold text-fg" role="status">
-            {result.isCorrect ? <CheckCircle2 aria-hidden="true" className="size-5 text-success-700" /> : <XCircle aria-hidden="true" className="size-5 text-danger-700" />}
-            {result.isCorrect ? C.correct : C.incorrect}
-            <span className="font-normal text-fg-secondary">· {C.correctAnswer(result.correctKey)}</span>
-          </p>
-          {/* R13 (#84): a wrong answer → a prominent "Here's why" at reading size and full-contrast text */}
-          <h3 className={result.isCorrect ? "text-body-sm font-semibold text-fg" : "text-body-lg font-semibold text-fg"}>{result.isCorrect ? C.explanation : C.heresWhy}</h3>
-          <p className="whitespace-pre-line text-body leading-[1.6] text-fg"><UnderlineText text={result.explanation ?? C.noExplanation} /></p>
-          {result.backIn ? (
-            <p className="text-body font-semibold text-fg" data-memory-lock-back-in="">
-              {result.backIn}
-            </p>
-          ) : (
-            !result.isCorrect && result.savedToMistakes && <p className="text-body-sm text-fg-secondary">{C.savedToDrills}</p>
-          )}
-          {article && (
-            <Link href={article} className="focus-ring inline-flex min-h-12 items-center gap-2 text-body-sm font-medium text-link underline underline-offset-2">
-              <BookOpen aria-hidden="true" className="size-4" />
-              {C.learnMore}
-            </Link>
-          )}
+      {result && verdict && (
+        <div data-practice-result={result.isCorrect ? "correct" : "incorrect"}>
+          <AnswerFeedback
+            verdict={verdict}
+            note={!result.isCorrect && result.savedToMistakes && !result.backIn ? P.savedToVault : null}
+            explanation={result.explanation}
+            emptyExplanation={C.noExplanation}
+            strongNote={result.backIn ?? null}
+            learn={article ? { href: article, topic: q.topicId ? props.topicNames[q.topicId] ?? null : null } : null}
+            live
+          >
+            <ReportQuestionButton questionId={q.questionId} questionVersionId={view.versionId} className={a.quiet} />
+            {props.canAddToMemoryLock && !props.memoryLock && <AddToMemoryLockButton questionId={q.questionId} className={a.quiet} />}
+          </AnswerFeedback>
         </div>
       )}
-
-      {/* ONE primary action (R4) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <ReportQuestionButton questionId={q.questionId} questionVersionId={view.versionId} />
-          {props.canAddToMemoryLock && !props.memoryLock && result && <AddToMemoryLockButton questionId={q.questionId} />}
-        </div>
-        {result ? (
-          <PillButton variant="primary" onClick={next}>
-            {isLast ? C.finish : C.next}
-          </PillButton>
-        ) : (
-          <PillButton variant="primary" onClick={check} disabled={pending}>
-            {pending ? C.checking : C.check}
-          </PillButton>
-        )}
-      </div>
-    </Card>
+    </div>
   );
 
   return (
-    <div className="flex flex-col gap-4" data-practice-question={index + 1}>
-      {/* REVIEW-STUDENT-FIXPACK F18: the question number once (left); the right shows the running score */}
-      <div className="flex flex-col gap-1.5" data-practice-progress="">
-        <div className="flex items-baseline justify-between gap-2 text-body-sm">
-          <span className="font-medium text-fg">{C.progress(index + 1, questions.length)}</span>
-          <span className="tabular-nums text-fg-secondary" data-practice-score="">{C.scoreSoFar(questions.filter((x) => results[x.questionId]?.isCorrect).length)}</span>
-        </div>
-        <ProgressBar label={C.progress(index + 1, questions.length)} hideLabel showValue={false} value={index + 1} max={questions.length} valueText={C.progress(index + 1, questions.length)} />
+    <div className={a.player} data-practice-question={index + 1}>
+      {/* REVIEW-STUDENT-FIXPACK F18: the question number once (left); the right shows the running score (+ the clock) */}
+      <div data-practice-progress="">
+        <p className={a.meta}>
+          <span>{C.progress(index + 1, questions.length)}</span>
+          <span>
+            <span data-practice-score="">{C.scoreSoFar(correct)}</span>
+            {!result && (
+              <>
+                {" · "}
+                <Clock key={q.questionId} since={shownAt.current} />
+              </>
+            )}
+          </span>
+        </p>
+        <ProgressDots states={questions.map((x) => dot(x))} current={index} />
       </div>
       {setView && passage ? (
         // ROUTE-JS-BUDGET (owner 29 Dec): only classes main already ships. Below 1280 px the column is hidden, so its
@@ -310,6 +318,26 @@ export function PracticeRunner(props: {
       ) : (
         card
       )}
+
+      {/* ONE primary action (R4) */}
+      <PlayerBar sticky>
+        {result ? (
+          <BarButton kind="primary" onClick={next} data="next">
+            {isLast ? C.finish : C.next}
+          </BarButton>
+        ) : (
+          <>
+            {!props.memoryLock && (
+              <BarButton kind="secondary" onClick={skip} disabled={pending} data="skip">
+                {P.skip}
+              </BarButton>
+            )}
+            <BarButton kind="primary" onClick={check} disabled={pending} data="check">
+              {pending ? C.checking : C.check}
+            </BarButton>
+          </>
+        )}
+      </PlayerBar>
     </div>
   );
 }

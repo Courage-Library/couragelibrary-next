@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import type { TestResultSummary } from "@/services/assessment.service";
-import { ResultViewClient } from "@/components/assessment/result-view-client";
-import { CoinsFlagProvider } from "@/lib/coins/flag-context";
+import { ResultView } from "@/components/assessment/result-view";
+import { initialReview } from "@/lib/assessment/review-filter";
 import { isCoinsEnabled } from "@/lib/coins/flag";
 import { StudentShell } from "@/components/nav/student-shell";
 import { NoGlassZone } from "@/components/ui/no-glass-zone";
@@ -18,7 +18,8 @@ import { trendGroup, type TrendSource } from "@/lib/assessment/result-ux";
  * Query: ?first=1 first attempt (no delta / trend / past attempts) · ?nowrong=1 no wrong answers · ?standing=1 a rank
  *        ?underline=1 the [[u]] marks in questions 1-3 (UNDERLINE-RENDER)
  *        ?practice=1 a later attempt: the "practice, unranked" note (MOCK-RULES-1 P1)
- *        ?coins=1 +20 coins earned (the coin chip, DESIGN-V2-1 P2; shows only in a build with COINS_ENABLED=true)
+ *        ?coins=1 +20 coins earned (the coin row; shows only in a build with COINS_ENABLED=true)
+ *        ?filter=wrong|skipped|marked|all&q=<n> the answer review's view (UI-3)
  */
 export const dynamic = "force-dynamic";
 
@@ -60,7 +61,7 @@ function questions(noWrong: boolean, underline: boolean): Q[] {
         sectionName: sec.name,
         topicId: TOPIC_ID(s, t),
         marks: 2,
-        isMarked: false,
+        isMarked: order % 11 === 0, // UI-3: a few marked questions for the "Marked" filter
         questionText:
           underline && MARKED[order] ? MARKED[order].text : sec.name === "Quant" && t === 0
             ? `Fixture question ${order}: the sum of three consecutive even numbers is ${60 + order}. What is the largest of them?`
@@ -169,6 +170,7 @@ export default async function ResultFixturePage({ searchParams }: { searchParams
     sections: sectionRows,
     reviewQuestions: qs,
   };
+  const view = initialReview(qs, { filter: sp.filter, q: sp.q });
   return (
     <StudentShell
       t={navLabels("en")}
@@ -179,10 +181,8 @@ export default async function ResultFixturePage({ searchParams }: { searchParams
       footer={<StudentFooter />}
     >
       <NoGlassZone>
-        {/* the real app gets the coins flag from AppShell; this fixture renders outside it (?coins=1 + COINS_ENABLED=true) */}
-        <CoinsFlagProvider enabled={sp.coins === "1" && isCoinsEnabled()}>
-          <ResultViewClient data={data} />
-        </CoinsFlagProvider>
+        {/* ?coins=1 shows the coin row only in a build with COINS_ENABLED=true, like the real page */}
+        <ResultView data={data} coinsEnabled={sp.coins === "1" && isCoinsEnabled()} initialFilter={view.filter} initialQ={view.q} />
       </NoGlassZone>
     </StudentShell>
   );

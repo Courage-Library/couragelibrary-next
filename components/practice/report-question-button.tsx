@@ -14,11 +14,11 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { Field, FieldGroup } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/input";
 import { Radio } from "@/components/ui/radio";
-import { PRACTICE_COPY } from "@/content/practice";
+import { PRACTICE_REPORT_COPY } from "@/content/practice";
 import { REPORT_NOTE_MAX, REPORT_REASONS, type ReportReason } from "@/lib/practice/engine";
 import { reportQuestionAction } from "@/app/(site)/practice/actions";
 
-const C = PRACTICE_COPY.report;
+const C = PRACTICE_REPORT_COPY;
 const DONE = new Set(["REPORTED", "ALREADY_REPORTED"]);
 
 /** RESULT-UX-1: `iconOnly` = the same control as a 44 px icon button with an aria-label + tooltip (mock result review);

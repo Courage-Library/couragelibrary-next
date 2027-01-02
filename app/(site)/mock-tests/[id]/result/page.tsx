@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { AssessmentService } from "@/services/assessment.service";
-import { ResultViewClient } from "@/components/assessment/result-view-client";
+import { ResultView } from "@/components/assessment/result-view";
 import { UnsentAnswersNotice } from "@/components/assessment/unsent-answers-notice";
 import { Container } from "@/components/ui/legacy/container";
 import { Card } from "@/components/ui/legacy/card";
@@ -16,14 +16,20 @@ import { MockAttemptsPanel } from "@/components/assessment/mock-rule-box";
 import { MockRulesService } from "@/services/mock-rules.service";
 import { isRefusalCode } from "@/lib/mocks/rules";
 import { isPaymentsEnabled } from "@/config/payments";
+import { isCoinsEnabled } from "@/lib/coins/flag";
+import { initialReview } from "@/lib/assessment/review-filter";
 
 export const revalidate = 0;
 
+const reviewStart = (v: ReturnType<typeof initialReview>) => ({ initialFilter: v.filter, initialQ: v.q });
+
 interface Props {
   params: Promise<{ id: string }>;
+  /** UI-3: the answer review's first view (?filter=&q=) — read on the server, never a client search-params hook */
+  searchParams: Promise<{ filter?: string | string[]; q?: string | string[] }>;
 }
 
-export default async function MockTestResultPage({ params }: Props) {
+export default async function MockTestResultPage({ params, searchParams }: Props) {
   const { id } = await params;
   // RESULT-SEC-1 (same guard as /take): tri-state session — signed out → sign in; a Supabase outage → retry state, never
   // data. The loader then reads ONLY the signed-in user's own attempt (session client + owner check, no service role).
@@ -118,7 +124,8 @@ export default async function MockTestResultPage({ params }: Props) {
     <NoGlassZone>
       {/* RESIL-MOCK R7: answers not received by the server before the time limit — named, not counted */}
       <UnsentAnswersNotice attemptId={id} />
-      <ResultViewClient data={data}>{attemptsSlot}</ResultViewClient>
+      {/* UI-3: the result is server-rendered; only the answer review runs in the browser (cap 147,968 B, no raise) */}
+      <ResultView data={data} attempts={attemptsSlot} coinsEnabled={isCoinsEnabled()} {...reviewStart(initialReview(data.reviewQuestions, (await searchParams) ?? {}))} />
     </NoGlassZone>
   );
 }

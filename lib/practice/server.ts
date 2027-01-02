@@ -34,6 +34,27 @@ export async function practiceExams(supabase: AppSupabaseClient, userId: string 
     .sort((a, b) => Number(b.mine) - Number(a.mine) || (rank.get(a.id) ?? 99) - (rank.get(b.id) ?? 99) || a.title.localeCompare(b.title));
 }
 
+/**
+ * UI-3 (owner D7, 1 Jan 2027): "Suggested for you" on /practice — the student's OPEN mistakes per topic (Mistake Vault rows
+ * with at least one real mistake, not yet mastered), for the given topics only. The session client: RLS returns the
+ * student's own rows and nothing else. A read error → an empty map (the section is hidden, never guessed).
+ */
+export async function openMistakesByTopic(supabase: AppSupabaseClient, userId: string, topicIds: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (!topicIds.length) return out;
+  const { data, error } = await supabase
+    .from("user_mistake_vault")
+    .select("topic_id")
+    .eq("user_id", userId)
+    .gte("total_mistakes_count", 1)
+    .in("lifecycle_status", ["UNRESOLVED", "REVISITING"])
+    .in("topic_id", topicIds)
+    .limit(2000);
+  if (error || !data) return out;
+  for (const r of data as Array<{ topic_id: string | null }>) if (r.topic_id) out.set(r.topic_id, (out.get(r.topic_id) ?? 0) + 1);
+  return out;
+}
+
 /** Sections (SUBJECT nodes of the exam's active pattern sections) with their topics; topics with 0 servable questions hidden. */
 export async function examSections(supabase: AppSupabaseClient, examId: string): Promise<PracticeSection[]> {
   const { data: patterns } = await supabase

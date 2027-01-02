@@ -1,0 +1,224 @@
+/*
+ * UI-3 — the practice chooser (approved mockup tab "Practice · choose", owner D7, 1 Jan 2027). A route-level CSS Module
+ * (this page only), never the root stylesheet (gate UI0-ROOT-CSS). Design tokens only.
+ */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 760px;
+  padding-top: 24px;
+  padding-bottom: 48px;
+}
+.title {
+  margin: 0;
+  font: 600 24px/1.3 var(--font-poppins), var(--font-devanagari), sans-serif;
+  color: var(--color-cl-charcoal);
+}
+.lead {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--color-cl-slate);
+}
+.exams {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.exam {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--color-cl-line);
+  border-radius: 999px;
+  background: var(--color-cl-white);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--color-cl-slate);
+  text-decoration: none;
+}
+.exam[aria-current="page"] {
+  border-color: var(--color-cl-blue-line);
+  background: var(--color-cl-blue-tint);
+  color: var(--color-cl-blue-text);
+}
+.seg {
+  display: flex;
+  margin-top: 4px;
+  overflow: hidden;
+  border: 1px solid var(--color-cl-line);
+  border-radius: var(--radius-control);
+  background: var(--color-cl-white);
+}
+.seg a {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  min-height: 48px;
+  border-left: 1px solid var(--color-cl-line);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-cl-charcoal);
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+.seg a:first-child {
+  border-left: 0;
+}
+.seg a[aria-current="true"] {
+  background: var(--color-cl-blue-tint);
+  color: var(--color-cl-blue-text);
+}
+.subject {
+  border-top: 1px solid var(--color-cl-line);
+}
+.subject:first-of-type {
+  border-top: 0;
+}
+.subject summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 0;
+  cursor: pointer;
+  list-style: none;
+}
+.subject summary::-webkit-details-marker {
+  display: none;
+}
+.subject[open] .chev {
+  transform: rotate(90deg);
+}
+.chev {
+  flex: none;
+  color: var(--color-cl-slate);
+}
+.topics {
+  padding: 0 0 8px 12px;
+}
+.start {
+  margin-top: 16px;
+}
+.exam:focus-visible,
+.seg a:focus-visible,
+.subject summary:focus-visible {
+  outline: 2px solid var(--color-cl-blue);
+  outline-offset: 2px;
+}
+
+/*
+ * The UI-0 button / list pieces on this page (chooser-parts.tsx), styled through their data hooks under .page — the
+ * values are exactly components/student/student-ui.module.css (no new sizes, colours or radii), the selectors are
+ * attributes so this module's class map does not grow. Back to the UI-0 components when UI-CSS-MAP-WEIGHT lands.
+ */
+.page [data-student-button] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: var(--radius-control);
+  font: 600 14.5px var(--font-inter), var(--font-devanagari), sans-serif;
+  text-decoration: none;
+  cursor: pointer;
+}
+.page [data-student-button="primary"] {
+  border: 1px solid var(--color-cl-blue);
+  background: var(--color-cl-blue);
+  color: var(--color-cl-white);
+}
+.page [data-student-button="primary"]:hover {
+  background: var(--color-cl-blue-hover);
+}
+.page [data-student-button="secondary"] {
+  border: 1px solid var(--color-cl-line);
+  background: var(--color-cl-white);
+  color: var(--color-cl-charcoal);
+}
+.page [data-student-button="secondary"]:hover {
+  background: var(--color-cl-cloud);
+}
+.page [data-section-head] {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 20px 0 4px;
+}
+.page [data-section-head] h2 {
+  margin: 0;
+  font: 600 12px var(--font-inter), var(--font-devanagari), sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-cl-slate);
+}
+.page [data-row-list] {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.page [data-row] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 11px 0;
+  border-top: 1px solid var(--color-cl-line);
+}
+.page [data-row-list] > [data-row]:first-child {
+  border-top: 0;
+}
+.page [data-row-link] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  color: inherit;
+  text-decoration: none;
+}
+.page [data-row-text] {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.page [data-row-title] {
+  font: 600 14.5px/1.35 var(--font-inter), var(--font-devanagari), sans-serif;
+  color: var(--color-cl-charcoal);
+}
+.page [data-row-meta] {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--color-cl-slate);
+}
+.page [data-row-end] {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.page [data-row-chevron] {
+  color: var(--color-cl-slate);
+  font-size: 18px;
+}
+.page [data-row-card] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-cl-line);
+  border-radius: 14px;
+  background: var(--color-cl-white);
+}
+.page [data-student-button]:focus-visible,
+.page [data-row-link]:focus-visible {
+  outline: 2px solid var(--color-cl-blue);
+  outline-offset: 2px;
+}

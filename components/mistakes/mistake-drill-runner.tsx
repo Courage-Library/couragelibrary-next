@@ -10,8 +10,6 @@ import { DrillQuestion, DrillSubmissionResult } from "@/services/mistake.service
 import { submitDrillAction } from "@/app/(site)/mistakes/actions";
 import { MistakeBookmarkButton } from "@/components/mistakes/mistake-bookmark-button";
 import { MistakeDrillResult } from "@/components/mistakes/mistake-drill-result";
-import { EnlargeImageButton, QuestionImage } from "@/components/questions/question-image";
-import { figureAlt, optionImageAlt } from "@/lib/images/question-image";
 import {
   ChevronLeft,
   ChevronRight,
@@ -25,7 +23,8 @@ import {
   AlertTriangle,
   Send,
 } from "lucide-react";
-import { UnderlineText } from "@/components/questions/underline-text";
+import { QuestionStem } from "@/components/student/answer/question-stem";
+import { OptionList } from "@/components/student/answer/option-list";
 import { PassageFold } from "@/components/assessment/passage-fold";
 
 interface MistakeDrillRunnerProps {
@@ -245,10 +244,9 @@ export function MistakeDrillRunner({
           </span>
           {/* PASSAGE-GROUPS P2b: a question of a reading / cloze set — one question, its passage folded (mockup "P2b · Practice") */}
           {currentQ.passage && <PassageFold key={currentQ.question_id} passage={currentQ.passage} />}
-          <p className="text-base sm:text-lg font-medium text-slate-900 leading-relaxed whitespace-pre-line">
-            <UnderlineText text={currentQ.question_text} />
-          </p>
-          <QuestionImage key={currentQ.image_url ?? "none"} src={currentQ.image_url} alt={figureAlt(currentIndex + 1)} eager />
+          {/* UI-3 (owner D5): the drill's question area is THE shared answer player — the drill flow (answer all, one
+              submit), its timers and the RPC are unchanged */}
+          <QuestionStem text={currentQ.question_text} order={currentIndex + 1} imageUrl={currentQ.image_url} eager />
           {/* MISTAKE-VERSION-1: this drill was created before the question was corrected — never shown as current */}
           {currentQ.corrected && (
             <p className="rounded-control border border-primary-200 bg-primary-50 px-3 py-2 text-body-sm text-primary-800" data-question-corrected="">
@@ -257,40 +255,15 @@ export function MistakeDrillRunner({
           )}
         </div>
 
-        {/* Options List (Manual selection, no auto-advance) */}
-        <div className="space-y-2.5 pt-2">
-          {currentQ.options.map((opt) => {
-            const isSelected = currentSelected === opt.option_key;
-            return (
-              <div key={opt.id || opt.option_key} className="relative">
-              <button
-                type="button"
-                onClick={() => handleSelectOption(opt.option_key)}
-                className={`w-full text-left p-4 rounded-2xl border transition-all flex items-start gap-3.5 select-none ${opt.image_url ? "pr-16 " : ""}${
-                  isSelected
-                    ? "bg-blue-50/80 border-blue-600 ring-2 ring-blue-600/20 shadow-xs"
-                    : "bg-slate-50/60 border-slate-200 hover:bg-slate-100/80 hover:border-slate-300"
-                }`}
-              >
-                <div
-                  className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 transition-colors ${
-                    isSelected
-                      ? "bg-primary-700 text-white"
-                      : "bg-white border border-slate-300 text-slate-700"
-                  }`}
-                >
-                  {opt.option_key}
-                </div>
-                <div className="min-w-0 flex-1 space-y-2 text-xs sm:text-sm text-slate-800 leading-relaxed pt-0.5 font-medium">
-                  <QuestionImage key={opt.image_url ?? "none"} src={opt.image_url} alt={optionImageAlt(opt.option_key)} kind="option" zoom={false} eager />
-                  {(opt.content_text || opt.option_text) && <span className="block"><UnderlineText text={opt.content_text || opt.option_text} /></span>}
-                </div>
-              </button>
-              <EnlargeImageButton src={opt.image_url} alt={optionImageAlt(opt.option_key)} className="absolute bottom-2 right-2" />
-              </div>
-            );
-          })}
-        </div>
+        {/* Options (a choice only selects; nothing advances by itself) */}
+        <OptionList
+          name={`drill-${currentQ.question_id}`}
+          options={currentQ.options.map((opt) => ({ key: opt.option_key, text: opt.content_text || opt.option_text || "", imageUrl: opt.image_url ?? null }))}
+          mode="choose"
+          selected={currentSelected}
+          onSelect={handleSelectOption}
+          legend={`Question ${currentIndex + 1} of ${questions.length}`}
+        />
       </Card>
 
       {/* 4. Navigation & Question Grid Palette */}

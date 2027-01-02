@@ -1,19 +1,22 @@
 ﻿import React from "react";
 import Link from "next/link";
-import { Bookmark, BookOpen, Repeat, Zap } from "lucide-react";
+import { Bookmark, BookOpen, ChevronRight, Zap } from "lucide-react";
+import { Icon } from "@/components/icons/icon";
 import { Container } from "@/components/ui/layout";
-import { Card, CardBody, CardDescription, CardFooter, CardHeader, CardLink, CardTitle } from "@/components/ui/card";
+import { Card, CardBody, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PillLink } from "@/components/ui/pill-button";
-import { cn } from "@/components/ui/cn";
-import { PRACTICE_COPY } from "@/content/practice";
+// UI-3 (owner, 2 Jan 2027): the chooser's copies of the UI-0 pieces (no student-ui class map as JS on this route);
+// back to components/student/buttons + row-list when UI-CSS-MAP-WEIGHT lands
+import { ChooserButton, Row, RowCard, RowList, RowText, SectionHead } from "./chooser-parts";
+import ch from "./chooser.module.css";
+import { PRACTICE_CHOOSER_COPY as CH, PRACTICE_COPY } from "@/content/practice";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getSessionState } from "@/lib/auth/session-state";
 import { formatNumber } from "@/lib/format";
 import { isPracticeEnabled } from "@/lib/practice/flag";
 import { SET_SIZES, parseSetSize } from "@/lib/practice/engine";
-import { examSections, practiceExams } from "@/lib/practice/server";
+import { examSections, openMistakesByTopic, practiceExams } from "@/lib/practice/server";
 import { constructMetadata } from "@/lib/seo/metadata";
 
 export const dynamic = "force-dynamic";
@@ -51,8 +54,12 @@ interface Props {
 
 /**
  * F2 (#79): with PRACTICE_ENABLED, /practice is topic practice — exam (the student's goals first) → section → topic
- * (servable question count; topics with 0 hidden), set size 5 / 10 / 20, a 10-question diagnostic as the ONE primary
- * action (R4), and Mistake drills as a clear second entry. With the flag off it is the Mistake-drills hub below.
+ * (servable question count; topics with 0 hidden), set size 5 / 10 / 20, a 10-question diagnostic, and Mistake drills as
+ * a clear second entry. With the flag off it is the Mistake-drills hub below.
+ * UI-3 (approved mockup tab "Practice · choose", owner D7, 1 Jan 2027): "Suggested for you" = this exam's topics with the
+ * most OPEN mistakes in the student's Mistake Vault (no accuracy and no topic rail until their data is on main); 5 / 10 / 20
+ * as one segmented choice; subjects fold open to their topics (a native <details>: no script); ONE blue button that says
+ * exactly what starts (the top suggestion, else the diagnostic). Question counts are the real servable counts.
  */
 export default async function PracticePage({ searchParams }: Props) {
   if (!isPracticeEnabled()) return <MistakeDrillsHub />;
@@ -67,14 +74,22 @@ export default async function PracticePage({ searchParams }: Props) {
   const sections = exam ? await examSections(supabase, exam.id) : [];
   const anyTopic = sections.some((s) => s.topics.length > 0);
   const q = (over: Record<string, string>) => `/practice?${new URLSearchParams({ ...(exam ? { exam: exam.slug } : {}), n: String(n), ...over }).toString()}`;
+  const topicHref = (topicId: string) => `/practice/session?${new URLSearchParams({ topic: topicId, ...(exam ? { exam: exam.slug } : {}), n: String(n) })}`;
+  const all = sections.flatMap((s) => s.topics.map((t) => ({ ...t, section: s.name })));
+  const open = userId && all.length ? await openMistakesByTopic(supabase, userId, all.map((t) => t.id)) : new Map<string, number>();
+  const suggested = all
+    .filter((t) => (open.get(t.id) ?? 0) > 0)
+    .sort((x, y) => (open.get(y.id) ?? 0) - (open.get(x.id) ?? 0) || x.name.localeCompare(y.name))
+    .slice(0, 3);
+  const diagnosticHref = exam ? `/practice/session?${new URLSearchParams({ exam: exam.slug, mode: "diagnostic" })}` : null;
 
   return (
-    <Container className="flex flex-col gap-8 py-8 lg:py-12" data-practice-chooser="">
-      <header className="flex max-w-2xl flex-col gap-2">
-        <h1 className="text-h1 font-bold text-fg">{C.title}</h1>
-        <p className="text-body text-fg-secondary">{C.lead}</p>
+    <Container className={ch.page} data-practice-chooser="">
+      <header>
+        <h1 className={ch.title}>{C.title}</h1>
+        <p className={ch.lead}>{exam ? CH.lead(exam.title) : C.lead}</p>
         {!userId && (
-          <p className="text-body-sm text-fg-secondary">
+          <p className={ch.lead}>
             <Link href="/auth/login?next=%2Fpractice" className="focus-ring inline-flex min-h-12 items-center font-medium text-link underline underline-offset-2">
               {C.signIn}
             </Link>{" "}
@@ -88,89 +103,77 @@ export default async function PracticePage({ searchParams }: Props) {
       ) : (
         <>
           {exams.length > 1 && (
-            <nav aria-label={C.examLabel} className="flex flex-wrap gap-2">
+            <nav aria-label={C.examLabel} className={ch.exams}>
               {exams.map((e) => (
-                <Link
-                  key={e.id}
-                  href={`/practice?${new URLSearchParams({ exam: e.slug, n: String(n) })}`}
-                  aria-current={e.id === exam.id ? "page" : undefined}
-                  className={cn("focus-ring inline-flex min-h-12 items-center rounded-full border px-4 text-body-sm font-medium", e.id === exam.id ? "border-2 border-primary-600 bg-primary-50 text-fg" : "border-line-control bg-surface text-fg")}
-                >
+                <Link key={e.id} href={`/practice?${new URLSearchParams({ exam: e.slug, n: String(n) })}`} aria-current={e.id === exam.id ? "page" : undefined} className={ch.exam}>
                   {e.title}
                 </Link>
               ))}
             </nav>
           )}
 
-          {anyTopic && (
-            <section aria-labelledby="diagnostic-title" className="flex flex-col items-start gap-2 rounded-card border border-line bg-surface p-4 sm:p-6">
-              <h2 id="diagnostic-title" className="text-h3 font-semibold text-fg">
-                {C.diagnostic.title(exam.title)}
-              </h2>
-              <p className="text-body text-fg-secondary">{C.diagnostic.lead}</p>
-              <PillLink href={`/practice/session?${new URLSearchParams({ exam: exam.slug, mode: "diagnostic" })}`} variant="primary">
-                {C.diagnostic.cta}
-              </PillLink>
+          {suggested.length > 0 && (
+            <section aria-labelledby="suggested-title" data-practice-suggested="">
+              <SectionHead id="suggested-title" title={CH.suggested} />
+              <RowList labelledBy="suggested-title">
+                {suggested.map((t) => (
+                  <Row key={t.id} title={t.name} meta={`${t.section} · ${CH.openMistakes(open.get(t.id) ?? 0)}`} href={topicHref(t.id)} />
+                ))}
+              </RowList>
             </section>
           )}
 
-          <section aria-labelledby="topics-title" className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 id="topics-title" className="text-h2 font-bold text-fg">
-                {C.sectionsTitle}
-              </h2>
-              <nav aria-label={C.setSize} className="flex items-center gap-2">
-                <span className="text-body-sm text-fg-secondary">{C.setSize}</span>
-                {SET_SIZES.map((s) => (
-                  <Link
-                    key={s}
-                    href={q({ n: String(s) })}
-                    aria-current={s === n ? "true" : undefined}
-                    className={cn("focus-ring inline-flex size-12 items-center justify-center rounded-full border text-body-sm font-semibold", s === n ? "border-2 border-primary-600 bg-primary-50 text-fg" : "border-line-control bg-surface text-fg")}
-                  >
-                    {s}
-                  </Link>
-                ))}
-              </nav>
-            </div>
+          <section aria-labelledby="size-title">
+            <SectionHead id="size-title" title={CH.howMany} />
+            <nav aria-label={C.setSize} className={ch.seg}>
+              {SET_SIZES.map((s) => (
+                <Link key={s} href={q({ n: String(s) })} aria-current={s === n ? "true" : undefined}>
+                  {s}
+                </Link>
+              ))}
+            </nav>
+          </section>
+
+          <section aria-labelledby="topics-title">
+            <SectionHead id="topics-title" title={CH.browse} />
             {sections.map((s) => (
-              <section key={s.id} aria-label={s.name} className="flex flex-col gap-3">
-                <h3 className="text-h3 font-semibold text-fg">{s.name}</h3>
-                {s.topics.length === 0 ? (
-                  <p className="text-body-sm text-fg-secondary">{C.noTopics}</p>
-                ) : (
-                  <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <details key={s.id} className={ch.subject} data-practice-subject="">
+                <summary>
+                  <RowText title={s.name} meta={s.topics.length ? CH.subjectMeta(s.topics.length, formatNumber(s.topics.reduce((m, t) => m + t.count, 0))) : C.noTopics} />
+                  <Icon icon={ChevronRight} size={20} className={ch.chev} />
+                </summary>
+                <div className={ch.topics}>
+                  <RowList label={s.name}>
                     {s.topics.map((t) => (
-                      <li key={t.id} className="flex">
-                        <Card variant="interactive" padding="sm" className="min-h-12 w-full" data-topic-card="">
-                          <CardTitle as="h4" className="text-body font-semibold">
-                            <CardLink href={`/practice/session?${new URLSearchParams({ topic: t.id, exam: exam.slug, n: String(n) })}`}>{t.name}</CardLink>
-                          </CardTitle>
-                          <CardDescription>{C.questionCount(formatNumber(t.count))}</CardDescription>
-                        </Card>
-                      </li>
+                      <Row key={t.id} title={t.name} meta={C.questionCount(formatNumber(t.count))} href={topicHref(t.id)} />
                     ))}
-                  </ul>
-                )}
-              </section>
+                  </RowList>
+                </div>
+              </details>
             ))}
           </section>
+
+          {anyTopic && diagnosticHref && (
+            <section aria-labelledby="diagnostic-title">
+              <SectionHead id="diagnostic-title" title={C.diagnostic.title(exam.title)} />
+              <RowCard title={C.diagnostic.cta} meta={C.diagnostic.lead} end={suggested.length ? <ChooserButton kind="secondary" href={diagnosticHref}>Start</ChooserButton> : null} />
+            </section>
+          )}
         </>
       )}
 
-      <section aria-labelledby="drills-title" className="flex">
-        <Card variant="interactive" className="w-full" data-drills-entry="">
-          <div className="flex items-start gap-3">
-            <Repeat aria-hidden="true" className="mt-0.5 size-6 shrink-0 text-primary-600" />
-            <div className="flex flex-col gap-1">
-              <CardTitle as="h2" className="text-h3" id="drills-title">
-                <CardLink href="/mistakes/drill">{C.drills.title}</CardLink>
-              </CardTitle>
-              <CardDescription>{C.drills.text}</CardDescription>
-            </div>
-          </div>
-        </Card>
+      <section aria-labelledby="drills-title" data-drills-entry="">
+        <SectionHead id="drills-title" title={C.drills.title} />
+        <RowList label={C.drills.title}>
+          <Row title={C.drills.cta} meta={C.drills.text} href="/mistakes/drill" />
+        </RowList>
       </section>
+
+      {exam && (suggested[0] || (anyTopic && diagnosticHref)) && (
+        <div className={ch.start}>
+          {suggested[0] ? <ChooserButton kind="primary" href={topicHref(suggested[0].id)}>{CH.start(n, suggested[0].name)}</ChooserButton> : <ChooserButton kind="primary" href={diagnosticHref!}>{C.diagnostic.cta}</ChooserButton>}
+        </div>
+      )}
     </Container>
   );
 }

@@ -5,6 +5,7 @@
  *
  *   node scripts/fixtures/screenshots/run-screens.cjs --label before|after [--build] [--port 3390] [--fake-port 54399]
  *        [--project <dir>] [--out <dir>] [--data student|owner-team] [--targets targets.cjs|targets-team.cjs]
+ *        [--phone 360] [--desktop 1366]
  *   (RBAC-RB: --data picks the fixture data set under fake-supabase/data, --targets the target list; a target may have
  *   steps(page) — clicks that open a dialog / a tab before the shot, never a write the fake would keep)
  *
@@ -58,7 +59,13 @@ if (!(PHONE_W >= 320 && PHONE_W <= 430)) {
   console.log('refused: --phone must be a phone width between 320 and 430');
   process.exit(2);
 }
-const VIEWPORTS = { phone: { width: PHONE_W, height: PHONE_W === 390 ? 844 : 800 }, desktop: { width: 1440, height: 900 } };
+// UI-3: --desktop <width> (e.g. 1366) changes the desktop width only; the default stays 1440 × 900
+const DESKTOP_W = Number(arg('desktop', 1440));
+if (!(DESKTOP_W >= 1024 && DESKTOP_W <= 1920)) {
+  console.log('refused: --desktop must be a desktop width between 1024 and 1920');
+  process.exit(2);
+}
+const VIEWPORTS = { phone: { width: PHONE_W, height: PHONE_W === 390 ? 844 : 800 }, desktop: { width: DESKTOP_W, height: DESKTOP_W === 1440 ? 900 : 768 } };
 
 function run(cmd, args, env, { quiet = true, timeoutMs = 20 * 60 * 1000 } = {}) {
   return new Promise((resolve, reject) => {

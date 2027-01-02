@@ -140,10 +140,11 @@ export default async function PracticeSessionPage({ searchParams }: Props) {
   const articles = await topicArticles([...new Set(questions.map((q) => q.topicId).filter((t): t is string => Boolean(t)))]);
 
   return (
-    <Container className="flex max-w-3xl flex-col gap-6 py-8 lg:py-10" style={hasSet ? PRACTICE_SET_CONTAINER_STYLE : undefined}>
+    <Container className="flex max-w-3xl flex-col gap-4 py-6 lg:py-8" style={hasSet ? PRACTICE_SET_CONTAINER_STYLE : undefined}>
+      {/* UI-3: the question first — a quiet header (the set's name), then the player */}
       <header className="flex flex-col gap-1">
         <p className="text-body-sm font-semibold text-fg-secondary">{C.title}</p>
-        <h1 className="text-h1 font-bold text-fg">{title}</h1>
+        <h1 className="font-heading text-h3 font-semibold text-fg">{title}</h1>
       </header>
       {questions.length === 0 ? (
         <EmptyState icon={<ClipboardList />} title={C.end.empty} action={<ButtonLink href={back}>{C.end.allTopics}</ButtonLink>} />
