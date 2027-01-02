@@ -332,7 +332,7 @@ function checkPage(cardSrc = SRC.card) {
   assert(t.includes('Your position shows once enough students take this mock.') && !/data-standing/.test(html), 'rank note without standing');
   // ONE next step (practice preferred), by topic, by section
   eq([...html.matchAll(/data-step="(\w+)"/g)].map((m) => m[1]), ['practice'], 'one next step');
-  eq((html.slice(0, html.indexOf('data-result-section="review"')).match(/class="primary"/g) || []).length, 1, 'one blue button above the review');
+  eq((html.slice(0, html.indexOf('data-result-section="review"')).match(/class="sui-primary"/g) || []).length, 1, 'one blue button above the review');
   assert(new RegExp(`href="/practice/session\\?topic=${TOPIC.ns}[^"]*"`).test(html.replace(/&amp;/g, '&')), 'next step practises the slowest practicable topic');
   assert(t.includes('Average 1 of 4 right') && t.includes('Number System 2 of 6 right · 2m 10s per question · slowest'), 'by topic: right of attempted, the slowest named');
   assert(t.includes('2.5 / 20 · 30% accuracy · 2m 10s per question · too slow') && t.includes('on pace'), 'pace labels as text');

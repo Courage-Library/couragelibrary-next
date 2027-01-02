@@ -16,7 +16,7 @@
  *        the exam's sections (round-robin, no duplicates, 10)
  *   T-08 topics with 0 servable questions are hidden (examSections with a fake PostgREST)
  *   T-09 one primary per screen (question, result, end of set, chooser); touch targets ≥ 48 px (UI-3: the shared answer
- *        player + the finish-screen pattern; the primary is the student-ui "primary" button)
+ *        player + the finish-screen pattern; the primary is the student-ui "sui-primary" button)
  *   T-10 end of set (UI-3, approved mockup "Practice · summary"): the score, the vault count, "Your mistakes" with a
  *        Review each; every line about the task, nothing about the person (R3); no generated takeaways
  *   T-11 flag OFF: /practice is the Mistake-drills hub, /practice/session is 404, reports use the pre-093 path
@@ -89,8 +89,8 @@ const html = (el) => renderToStaticMarkup(el);
 const text = (s) => s.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ').replace(/&#x27;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ');
 // BRAND-3 (#84, R4 revised): the ONE primary = solid blue-700 (bg-brand; it was the amber fill). Name kept for history.
 // a native <dialog> (e.g. "Report this question") is its own screen when open — its primary is not counted here
-// UI-3: + the student-ui "primary" button (components/student/buttons.tsx; a CSS Module class, here its key)
-const amber = (s) => (s.replace(/<dialog\b[\s\S]*?<\/dialog>/g, '').match(/class="(?:[^"]*\s)?(?:bg-brand|primary)(?=[\s"])/g) || []).length;
+// UI-3: + the student-ui primary button (components/student/buttons.tsx; the plain sui-primary class since UI-CSS-MAP-WEIGHT)
+const amber = (s) => (s.replace(/<dialog\b[\s\S]*?<\/dialog>/g, '').match(/class="(?:[^"]*\s)?(?:bg-brand|sui-primary)(?=[\s"])/g) || []).length;
 
 /** A fake PostgREST: from(table) → chainable filters; the result is whatever `data[table]` returns for the filters. */
 function fakeSupabase(data) {

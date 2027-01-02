@@ -234,7 +234,7 @@ const input = (o = {}) => ({ questions: paper(), maxScore: 50, accuracyPercentag
     const order = [...html.matchAll(/data-result-section="([\w-]+)"/g)].map((m) => m[1]);
     eq(order, ['summary', 'next-step', 'topics', 'sections', 'review'], 'section order (no past attempts without a series)');
     const top = html.slice(html.indexOf('data-result-section="summary"'), html.indexOf('data-result-section="topics"'));
-    eq((top.match(/class="primary"/g) || []).length, 1, 'exactly one primary action in the summary + next step');
+    eq((top.match(/class="sui-primary"/g) || []).length, 1, 'exactly one primary action in the summary + next step');
     const ambers = html.match(/\b(?:bg|text|border|border-l|from|to|via|ring)-(?:accent|amber|yellow|warning)-\d+|cl-timer-amber/g) || [];
     eq(ambers.length, 0, `ambers: ${ambers.join(', ')}`);
     const t = text(html);
