@@ -4,7 +4,10 @@ import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { Search } from "lucide-react";
 import { lessonLine, plural, searchLessons, type LearnSubject } from "@/lib/learning/learn-index";
-import l from "./learn-ui.module.css";
+
+/** The island's own plain class names (the shared Learn stylesheet, lesson-reader.css, styles them under
+ * [data-learn-index]; the page imports it). Not a CSS Module: no class-name map for the whole tab in client JS. */
+const l = { chev: "lx-chev", count: "lx-count", item: "lx-item", line: "lx-line", lineMeta: "lx-line-meta", lineText: "lx-line-text", lineTitle: "lx-line-title", link: "lx-link", rows: "lx-rows", search: "lx-search", searchIcon: "lx-search-icon", searchInput: "lx-search-input" } as const;
 
 /**
  * UI-4 LEARN (owner D1–D15, 1 Jan 2027): the Learn tab's ONLY client island — the simple search over the lessons already

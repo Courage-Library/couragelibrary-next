@@ -8,10 +8,14 @@ import { TopicRail } from "@/components/student/topic-rail";
 import { StatusChip } from "@/components/student/status-chip";
 import { getTopicMastery, type TopicMastery } from "@/lib/mastery/topic-status";
 import { LearnSearch } from "@/components/learning/learn-search";
-import l from "@/components/learning/learn-ui.module.css";
+import "@/components/learning/lesson-reader.css";
 import { constructMetadata } from "@/lib/seo/metadata";
 import { lessonLine, plural, practiceShortLabel, subjectLine, topicLearned, topicLine, type LearnSubject, type LearnTopic } from "@/lib/learning/learn-index";
 import { LEARN_ALL, loadLearnIndex } from "@/services/learning/learn-index.service";
+
+/** Plain class names, styled only under [data-learn-index] in the one shared Learn stylesheet (lesson-reader.css). A
+ * server-side constant: unlike a CSS Module map, nothing here ships as client JS. */
+const l = { chev: "lx-chev", chip: "lx-chip", chips: "lx-chips", crumb: "lx-crumb", go: "lx-go", head: "lx-head", item: "lx-item", lead: "lx-lead", line: "lx-line", lineEnd: "lx-line-end", lineMeta: "lx-line-meta", lineText: "lx-line-text", lineTitle: "lx-line-title", link: "lx-link", nested: "lx-nested", note: "lx-note", noteText: "lx-note-text", noteTitle: "lx-note-title", page: "lx-page", practice: "lx-practice", rows: "lx-rows", soon: "lx-soon", title: "lx-title", titleRow: "lx-title-row" } as const;
 
 /**
  * LEARN-CANONICAL L2 (decision 118) — the Learn tab: one place for every lesson, exam → subject → topic → lesson.

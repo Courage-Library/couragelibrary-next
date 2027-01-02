@@ -1,13 +1,254 @@
 /*
- * UI-4 LEARN (owner D8 / D12 / D15, 1 Jan 2027; plain scoped stylesheet, owner 2 Jan 2027) — the lesson reader (reading
- * mode). A plain route stylesheet imported only by the lesson page (master-lesson-page.tsx), never the root stylesheet
- * (gate UI0-ROOT-CSS). EVERY selector starts with [data-master-lesson] (the lesson page's root) — no bare element or class
- * selector, no :root / html / body — so it styles nothing else even if Next bundles it with another route's CSS. Not a CSS
- * Module on purpose: a module's class-name map ships as client JS, and the lesson route has 40 B of headroom (backlog
- * UI-CSS-MAP-WEIGHT). The lesson blocks are styled from OUTSIDE the shared block renderer, so the admin editors and
- * /articles keep their look. Design tokens only; no gradient, no glow, no hover lift (gate UI0-NO-EMOJI-GRADIENT).
+ * UI-4 LEARN (owner D1–D15, 1 Jan 2027; plain scoped stylesheet 2 Jan 2027; ONE shared Learn stylesheet, owner 2 Jan
+ * 2027) — the one stylesheet for the Learn tab + subject screen (/learn) AND the lesson reader (reading mode). A plain
+ * route stylesheet imported by app/(site)/learn/page.tsx and master-lesson-page.tsx only, never the root stylesheet (gate
+ * UI0-ROOT-CSS). One file = one CSS chunk: every CSS chunk adds an entry to the webpack runtime that EVERY route loads
+ * (/exams/[slug] had 14 B of headroom). EVERY selector starts with [data-learn-index] (the /learn root) or
+ * [data-master-lesson] (the lesson page root) — no bare element or class selector, no :root / html / body — so it styles
+ * nothing else. Not a CSS Module on purpose: a module ships its class-name map as client JS (backlog UI-CSS-MAP-WEIGHT);
+ * /learn uses plain lx- class names from a server-side constant instead. The lesson blocks are styled from OUTSIDE the
+ * shared block renderer, so the admin editors and /articles keep their look. Design tokens only; no gradient, no glow, no
+ * hover lift (gate UI0-NO-EMOJI-GRADIENT).
  */
 
+/* ------------------------------------------------------------------ the Learn tab + subject screen */
+[data-learn-index] {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 20px 16px 40px;
+  color: var(--color-cl-charcoal);
+}
+[data-learn-index] .lx-head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+[data-learn-index] .lx-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+[data-learn-index] .lx-title {
+  margin: 0;
+  font: 600 24px/1.25 var(--font-poppins), var(--font-devanagari), sans-serif;
+  color: var(--color-cl-charcoal);
+}
+[data-learn-index] .lx-lead {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--color-cl-slate);
+}
+[data-learn-index] .lx-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  font-size: 13px;
+  color: var(--color-cl-slate);
+  text-decoration: none;
+}
+[data-learn-index] .lx-crumb:hover {
+  color: var(--color-cl-charcoal);
+}
+[data-learn-index] .lx-chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  margin: 0 -16px;
+  padding: 0 16px 2px;
+}
+[data-learn-index] .lx-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--color-cl-line);
+  border-radius: 999px;
+  background: var(--color-cl-white);
+  font: 600 13px var(--font-inter), var(--font-devanagari), sans-serif;
+  color: var(--color-cl-slate);
+  text-decoration: none;
+  white-space: nowrap;
+}
+[data-learn-index] .lx-chip[aria-current="page"] {
+  border-color: var(--color-cl-blue-line);
+  background: var(--color-cl-blue-tint);
+  color: var(--color-cl-blue-text);
+}
+[data-learn-index] .lx-note {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-cl-line);
+  border-radius: 14px;
+  background: var(--color-cl-white);
+}
+[data-learn-index] .lx-note-title {
+  margin: 0;
+  font: 600 15px/1.4 var(--font-inter), var(--font-devanagari), sans-serif;
+}
+[data-learn-index] .lx-note-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-cl-slate);
+}
+[data-learn-index] .lx-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  font: 600 14px var(--font-inter), var(--font-devanagari), sans-serif;
+  color: var(--color-cl-blue-text);
+  text-decoration: none;
+}
+[data-learn-index] .lx-link:hover {
+  text-decoration: underline;
+}
+
+/* search (the one client island on /learn) */
+[data-learn-index] .lx-search {
+  position: relative;
+  display: block;
+  margin-top: 14px;
+}
+[data-learn-index] .lx-search-icon {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  transform: translateY(-50%);
+  color: var(--color-cl-slate);
+  pointer-events: none;
+}
+[data-learn-index] .lx-search-input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px 0 40px;
+  border: 1px solid var(--color-cl-line);
+  border-radius: 12px;
+  background: var(--color-cl-white);
+  font: 400 14.5px var(--font-inter), var(--font-devanagari), sans-serif;
+  color: var(--color-cl-charcoal);
+}
+[data-learn-index] .lx-search-input::placeholder {
+  color: var(--color-cl-slate);
+}
+[data-learn-index] .lx-search-input:focus-visible,
+[data-learn-index] .lx-chip:focus-visible,
+[data-learn-index] .lx-crumb:focus-visible,
+[data-learn-index] .lx-link:focus-visible,
+[data-learn-index] .lx-line:focus-visible {
+  outline: 2px solid var(--color-cl-blue);
+  outline-offset: 2px;
+}
+[data-learn-index] .lx-count {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--color-cl-slate);
+}
+
+/* register rows (same rhythm as the UI-0 row list), with the lesson rows nested under a topic */
+[data-learn-index] .lx-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+[data-learn-index] .lx-item {
+  border-top: 1px solid var(--color-cl-line);
+}
+[data-learn-index] .lx-rows > .lx-item:first-child {
+  border-top: 0;
+}
+[data-learn-index] .lx-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 0;
+  color: inherit;
+  text-decoration: none;
+}
+[data-learn-index] a.lx-line:hover .lx-line-title {
+  color: var(--color-cl-blue-text);
+}
+[data-learn-index] .lx-line-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+[data-learn-index] .lx-line-title {
+  font: 600 14.5px/1.35 var(--font-inter), var(--font-devanagari), sans-serif;
+  color: var(--color-cl-charcoal);
+}
+[data-learn-index] .lx-line-meta {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--color-cl-slate);
+}
+[data-learn-index] .lx-line-end {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+}
+[data-learn-index] .lx-go {
+  font: 600 13.5px var(--font-inter), var(--font-devanagari), sans-serif;
+  color: var(--color-cl-blue-text);
+}
+[data-learn-index] .lx-chev {
+  color: var(--color-cl-slate);
+}
+[data-learn-index] .lx-nested {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0 0 0 14px;
+  border-left: 2px solid var(--color-cl-line);
+}
+[data-learn-index] .lx-nested .lx-line {
+  min-height: 48px;
+  padding: 6px 0;
+}
+[data-learn-index] .lx-soon .lx-line-title {
+  color: var(--color-cl-slate);
+  font-weight: 500;
+}
+[data-learn-index] .lx-practice {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 4px;
+  font: 600 13.5px var(--font-inter), var(--font-devanagari), sans-serif;
+  color: var(--color-cl-blue-text);
+  text-decoration: none;
+}
+
+@media (min-width: 1024px) {
+  [data-learn-index] {
+    padding-top: 32px;
+  }
+  [data-learn-index] .lx-title {
+    font-size: 30px;
+  }
+  [data-learn-index] .lx-chips {
+    flex-wrap: wrap;
+    margin: 0;
+    padding: 0;
+  }
+}
+
+/* ------------------------------------------------------------------ the lesson reader */
 [data-master-lesson] [data-article] {
   display: flex;
   flex-direction: column;
