@@ -51,6 +51,12 @@ machine exclusive is the laptop's RAM limit: stop and report. Gate: RELEASE-TRAI
    dispatch 43621861577 caught it.
 5. **Server-checks locally (owner rule, 2026-11-24):** for any phase that changes pages or markup, run the FULL
    server-checks sequence of `.github/workflows/ci-gates.yml` locally — all four modes — BEFORE asking for a push.
+   **LOCAL-SERVER-CHECKS-POLICY (owner, 2027-01-02, until the RAM upgrade):** a lane whose diff touches NONE of
+   app/, components/, lib/, middleware*, next.config*, package*.json, open-next*, wrangler*, public/ may skip the local run (list every
+   changed path in the report as proof). Its proof is the push CI `server-checks` job of main (4 GB heap;
+   `cloudflare-deploy.yml` waits for it); a failure there = STOP and report: main is red and frozen, no rerun without
+   the owner's OK. `prepush.yml` has no server-checks job, so it is not that proof. Lanes with app changes still run
+   the local server checks (HEAVY-LOCK `kind=exclusive`). First used by RELEASE-TRAIN-2 (push CI 53252348593).
    **One command (ROUTE-BUDGET-STABLE-KEY, 2026-12-21):** `node scripts/ci/server-checks-local.cjs` — the job's own env
    (read from the workflow), the fixed CI-only server-action key, the build and every check in CI order
    (`--no-build --build-log=<file>` reuses a build; `--port=<n>` if 3300 is busy). The manual steps below stay valid.

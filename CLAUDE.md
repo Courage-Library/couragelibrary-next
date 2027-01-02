@@ -42,6 +42,11 @@ live in the runbooks: `docs/ops/RELEASE_RUNBOOK.md` (push, CI, deploy) and `docs
   and every other job waits while it runs (while it waits it leaves a `<LANE>.pending-exclusive` marker, and new jobs
   wait behind it); its build gets a 3 GB heap only when ≥ 3 GB is free at start. An
   out-of-memory build is a failed run, never a pass (out of memory with the machine exclusive = the RAM limit: stop and report). Never kill another lane's process. Text: `E:\cl-tools\notes\HEAVY-LOCK.md`.
+- **LOCAL-SERVER-CHECKS-POLICY (owner, 2027-01-02, until the RAM upgrade):** a lane whose diff touches NONE of
+  app/, components/, lib/, middleware*, next.config*, package*.json, open-next*, wrangler*, public/ may skip the local server checks; the push CI
+  `server-checks` job (main) is its proof, and a failure there = STOP (main red and frozen, no rerun without the
+  owner's OK). Prove it with the changed-path list in the report. Lanes with app changes still run the local server
+  checks (exclusive lock). Prepush has no server-checks job.
 - **Release train (#141 v2, owner 2027-01-01, RELEASE-TRAIN-2):** CODE-ONLY lanes release together in a train; DB /
   migration, auth / security / RLS, payment and CI / deploy lanes (incl. `scripts/ci/**`, packages, Next / OpenNext /
   wrangler config) still release alone. A lane finishes with a `READY-TRAIN` line in its backlog entry (branch, code

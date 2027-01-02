@@ -174,7 +174,7 @@ Each item has an owner condition. It is not started until the architect schedule
   `E:\cl-tools\notes\HEAVY-LOCK.md` (owner text kept; a "How" section added). Until RELEASE-TRAIN-2 is on main the
   note points lanes to the script in C:\cl-release-train-2.
 
-## LOCAL-SERVER-CHECKS-POLICY (owner to decide, 2027-01-02 — from RELEASE-TRAIN-2) (OPEN)
+## LOCAL-SERVER-CHECKS-POLICY (owner to decide, 2027-01-02 — from RELEASE-TRAIN-2) (DECIDED 2027-01-02)
 
 - **Seen:** the local server checks cannot build on the 8 GB laptop even with the machine exclusive: 7b5e305c, HEAVY-LOCK
   kind=exclusive, free 2.47 GB at start (< 3 GB, so Node's default heap), SC-BUILD exit 134 HeapOutOfMemory, free min
@@ -186,6 +186,10 @@ Each item has an owner condition. It is not started until the architect schedule
   server-checks job runs in push CI of main, and cloudflare-deploy.yml waits for it before any deploy.
 - **Owner decides:** may tooling / docs-only lanes (the same path list) always use the CI server-checks job instead of
   the local run, until the RAM upgrade? Today's rule (RELEASE_RUNBOOK "Before every push" item 5) still requires local.
+- **Decided (owner, 2 Jan):** yes, until the RAM upgrade — a lane whose diff touches none of those paths may skip the
+  local server checks; the push CI `server-checks` job is its proof and a failure there = STOP (main red, frozen, no
+  rerun without the owner's OK). Lanes with app changes still run them locally (exclusive lock). Written into
+  CLAUDE.md + RELEASE_RUNBOOK item 5. Close when the RAM upgrade lets every lane build locally again.
 
 ## EXCLUSIVE-STARVATION (owner named OK, 2027-01-02 — from RELEASE-TRAIN-2) (BUILT in RELEASE-TRAIN-2)
 
