@@ -2,6 +2,23 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## FIXTURE-MEMLOCK-500 (owner, UI-CSS-MAP-WEIGHT, 2027-01-02): Memory Lock session is HTTP 500 under the fixture only (OPEN, for UI-6)
+
+- **What:** in an EXAM_UX_FIXTURE build against the fake Supabase (student data set), `/memory-lock/session` answers 500
+  (same on unmodified main 40c7f1fe). Server log: `RangeError: Invalid time value` at `istDay()`
+  (lib/memory-lock/scheduler.ts), called from `loadMemoryLock()` (lib/memory-lock/server.ts) for each vault row's `ml_due_at`.
+- **Cause: fixture-only, not a production error.** The fake's `user_mistake_vault` rows
+  (scripts/fixtures/fake-supabase/data/student.cjs) have no `ml_due_at` / `ml_state` / `ml_lapses`, so `istDay(undefined)`
+  throws. In the database `ml_due_at` is NOT NULL with a default (migration 095 backfills, then sets NOT NULL), so a real row
+  always has it.
+- **Why the overview page does not show it:** `/memory-lock` calls `accessState("FEATURE", "MEMORY_LOCK")` first; the fake
+  does not model `fn_access_allowed`, so the page stops at the "could not check" state and never reaches `loadMemoryLock()`.
+  The session page has no such check (it relies on `fn_memory_lock_servable_ids` and the answer RPC refusing).
+- **Fix (UI-6, fixture data only):** give the fixture vault rows `ml_state`, `ml_due_at` (some due today, some later) and
+  `ml_lapses`, and model `fn_access_allowed` (allowed) in the student data set, so both Memory Lock pages render real states
+  for UI-6's screenshots. No app change needed. Optional, owner's call: whether the session page should also run the
+  MEMORY_LOCK access check the overview runs.
+
 ## EXAMS-ROUTE-HEADROOM (owner, UI-1 TODAY, 2027-01-01): /(site)/exams/[slug] has 14 B left (OPEN)
 
 - **Why:** ROUTE-JS-BUDGET after UI-1: `/(site)/exams/[slug]/page` is 124,402 B of its 124,416 B cap (14 B left). Any shared
